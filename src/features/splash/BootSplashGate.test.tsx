@@ -138,22 +138,19 @@ describe('BootSplashGate', () => {
     expect(splash()?.dataset.leaving).toBe('true')
   })
 
-  it('cada variante monta a sua cena', () => {
-    const lights = setup({ introVariant: 'lights' })
-    expect(lights.container.querySelectorAll('.spl-lamp')).toHaveLength(5)
-    expect(lights.container.querySelector('.spl-streak')).toBeNull()
-    lights.unmount()
-    sessionStorage.clear()
-
-    const streaks = setup({ introVariant: 'streaks' })
-    expect(streaks.container.querySelectorAll('.spl-streak')).toHaveLength(8)
-    expect(streaks.container.querySelector('.spl-lamp')).toBeNull()
+  it('a cena tem as faixas que convergem, as que cruzam a tela e o clarão', () => {
+    const { container } = setup()
+    expect(container.querySelectorAll('.spl-streak')).toHaveLength(8)
+    expect(container.querySelectorAll('.spl-flyby')).toHaveLength(4)
+    expect(container.querySelector('.spl-camera .spl-flash')).not.toBeNull()
   })
 
   it('GPU desligada → versão lite, sem as camadas grandes de brilho', () => {
     const { splash, container } = setup({ gpuOff: true })
     expect(splash()?.dataset.mode).toBe('lite')
-    expect(container.querySelector('.spl-aura, .spl-bloom, .spl-streak, .spl-shine')).toBeNull()
+    expect(
+      container.querySelector('.spl-aura, .spl-flash, .spl-bloom, .spl-trail, .spl-shine'),
+    ).toBeNull()
     expect(container.querySelector('.spl-mark')).not.toBeNull()
   })
 
@@ -161,6 +158,6 @@ describe('BootSplashGate', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }))
     const { splash, container } = setup()
     expect(splash()?.dataset.mode).toBe('reduced')
-    expect(container.querySelector('.spl-aura, .spl-streak')).toBeNull()
+    expect(container.querySelector('.spl-aura, .spl-trail, .spl-flash')).toBeNull()
   })
 })

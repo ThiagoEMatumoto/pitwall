@@ -116,7 +116,6 @@ import {
   SHOW_INTRO_ON_BOOT_KEY,
   THEME_PREF_KEY,
   toBootThemePref,
-  toIntroVariant,
 } from '../../shared/boot-prefs'
 import { resolveTokens } from '../../src/lib/themes'
 
@@ -197,7 +196,6 @@ function bootArg(theme: BootThemePref | null): string {
     showIntro,
     theme,
     gpuOff,
-    introVariant: toIntroVariant(process.env.CM_INTRO_VARIANT),
   })
 }
 

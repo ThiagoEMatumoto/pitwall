@@ -2,12 +2,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { markBootSettled } from './boot-sequence'
 import { Splash, type SplashMode } from './Splash'
 import { onSteadyFrames } from './steady-frames'
-import type { IntroVariant } from '../../../shared/boot-prefs'
-
-interface Intro {
-  variant: IntroVariant
-  mode: SplashMode
-}
 
 // Reload e recuperação de crash recarregam a mesma janela com o mesmo argv; a
 // sessionStorage vive enquanto a janela existir, então a marca segura a intro só
@@ -17,12 +11,11 @@ const APP_SETTLE_CEILING_MS = 700
 
 // window.api.boot chega síncrono do main (shared/boot-prefs.ts): a decisão sai
 // no 1º render, sem cobertura nem espera de IPC.
-function resolveIntro(): Intro | null {
+function resolveIntro(): SplashMode | null {
   const boot = window.api?.boot
   if (!boot?.showIntro || sessionStorage.getItem(INTRO_PLAYED_KEY)) return null
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-  const mode: SplashMode = reduced ? 'reduced' : boot.gpuOff ? 'lite' : 'full'
-  return { variant: boot.introVariant, mode }
+  return reduced ? 'reduced' : boot.gpuOff ? 'lite' : 'full'
 }
 
 // Avisa quando a árvore do app já está no DOM (effect = depois do commit).
@@ -69,8 +62,7 @@ export function BootSplashGate({ children }: { children: ReactNode }) {
       {introEnded && <Mounted onMounted={onAppMounted}>{children}</Mounted>}
       {splashOn && intro && (
         <Splash
-          variant={intro.variant}
-          mode={intro.mode}
+          mode={intro}
           appReady={appSettled}
           onEnded={onIntroEnded}
           onGone={onSplashGone}

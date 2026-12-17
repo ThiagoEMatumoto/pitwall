@@ -7,7 +7,6 @@ describe('boot prefs via argv', () => {
       showIntro: false,
       theme: { presetId: 'ember', accent: '#ff00aa' },
       gpuOff: true,
-      introVariant: 'lights',
     }
     expect(parseBootArg(['electron', '--foo', encodeBootArg(prefs)])).toEqual(prefs)
   })
@@ -24,7 +23,7 @@ describe('boot prefs via argv', () => {
 
   it('drops fields outside the contract one by one', () => {
     const arg = `--pitwall-boot=${encodeURIComponent(
-      JSON.stringify({ showIntro: 'no', theme: { accent: '#fff' }, gpuOff: 1, introVariant: 'x' }),
+      JSON.stringify({ showIntro: 'no', theme: { accent: '#fff' }, gpuOff: 1 }),
     )}`
     expect(parseBootArg([arg])).toEqual(DEFAULT_BOOT_PREFS)
   })

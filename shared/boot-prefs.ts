@@ -6,10 +6,6 @@ export const SHOW_INTRO_ON_BOOT_KEY = 'app.showIntroOnBoot'
 export const THEME_PREF_KEY = 'theme'
 export const BOOT_ARG_PREFIX = '--pitwall-boot='
 
-export const INTRO_VARIANTS = ['lights', 'streaks'] as const
-export type IntroVariant = (typeof INTRO_VARIANTS)[number]
-export const DEFAULT_INTRO_VARIANT: IntroVariant = 'streaks'
-
 // Mesmo formato do ThemePref do renderer (src/lib/themes.ts).
 export interface BootThemePref {
   presetId: string
@@ -20,14 +16,12 @@ export interface BootPrefs {
   showIntro: boolean
   theme: BootThemePref | null
   gpuOff: boolean
-  introVariant: IntroVariant
 }
 
 export const DEFAULT_BOOT_PREFS: BootPrefs = {
   showIntro: true,
   theme: null,
   gpuOff: false,
-  introVariant: DEFAULT_INTRO_VARIANT,
 }
 
 export function toBootThemePref(raw: unknown): BootThemePref | null {
@@ -35,10 +29,6 @@ export function toBootThemePref(raw: unknown): BootThemePref | null {
   const { presetId, accent } = raw as Record<string, unknown>
   if (typeof presetId !== 'string') return null
   return typeof accent === 'string' ? { presetId, accent } : { presetId }
-}
-
-export function toIntroVariant(raw: unknown): IntroVariant {
-  return INTRO_VARIANTS.find((v) => v === raw) ?? DEFAULT_INTRO_VARIANT
 }
 
 export function encodeBootArg(prefs: BootPrefs): string {
@@ -61,6 +51,5 @@ export function parseBootArg(argv: readonly string[]): BootPrefs {
     showIntro: r.showIntro !== false,
     theme: toBootThemePref(r.theme),
     gpuOff: r.gpuOff === true,
-    introVariant: toIntroVariant(r.introVariant),
   }
 }
