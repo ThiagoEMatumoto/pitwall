@@ -2642,7 +2642,8 @@ export interface Api {
   }
   metrics: {
     get(window: MetricsWindow): Promise<MetricsSnapshot>
-    refresh(): Promise<MetricsSnapshot>
+    /** Reescaneia os transcripts; o snapshot vem do get da janela de quem chamou. */
+    refresh(): Promise<void>
     onProgress(handler: (p: MetricsScanProgress) => void): () => void
   }
   features: {
