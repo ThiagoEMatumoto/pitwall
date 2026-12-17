@@ -163,6 +163,7 @@ describe('flag ligada', () => {
     expect(window.__cmPerf).toEqual({
       counters: { ChatView: 2 },
       spans: { 'tui-parse': { n: 2, totalMs: 0, maxMs: 0 } },
+      bootLongTasks: [],
     })
   })
 

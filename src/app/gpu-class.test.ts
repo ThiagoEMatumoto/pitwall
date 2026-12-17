@@ -1,45 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GpuStatus } from '../../shared/types/ipc'
-
-const status = vi.fn<() => Promise<GpuStatus>>()
-vi.mock('@/lib/ipc', () => ({ gpuApi: { status: () => status() } }))
-
-const { applyGpuClass } = await import('./gpu-class')
-
-function gpuStatus(hwAccelDisabled: boolean): GpuStatus {
-  return {
-    hwAccelDisabled,
-    envDisabled: false,
-    ozoneWayland: false,
-    prefDisabled: hwAccelDisabled,
-    prefOzone: false,
-    autoDisabled: null,
-  }
-}
+import { beforeEach, describe, expect, it } from 'vitest'
+import { applyGpuClass } from './gpu-class'
 
 describe('applyGpuClass', () => {
   beforeEach(() => {
     document.documentElement.classList.remove('gpu-off')
-    status.mockReset()
   })
 
-  it('marks <html> when hardware acceleration is off in this process', async () => {
-    status.mockResolvedValue(gpuStatus(true))
-    await applyGpuClass()
+  it('marks <html> when hardware acceleration is off in this process', () => {
+    applyGpuClass(true)
     expect(document.documentElement.classList.contains('gpu-off')).toBe(true)
   })
 
-  it('leaves <html> unmarked when the GPU is on', async () => {
+  it('leaves <html> unmarked when the GPU is on', () => {
     document.documentElement.classList.add('gpu-off')
-    status.mockResolvedValue(gpuStatus(false))
-    await applyGpuClass()
+    applyGpuClass(false)
     expect(document.documentElement.classList.contains('gpu-off')).toBe(false)
   })
 
-  it('keeps the blur path when gpu:status fails', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    status.mockRejectedValue(new Error('ipc down'))
-    await applyGpuClass()
+  it('keeps the blur path when the boot prefs are missing', () => {
+    applyGpuClass(undefined)
     expect(document.documentElement.classList.contains('gpu-off')).toBe(false)
   })
 })

@@ -9,6 +9,9 @@ import {
   HIBERNATE_AFTER_MIN_PREF,
   sanitizeHibernateAfterMin,
 } from '../../shared/hibernate'
+// Intro de boot: default ligada. O main a lê ao criar a janela (window.api.boot);
+// daqui só o Settings a muda.
+import { SHOW_INTRO_ON_BOOT_KEY } from '../../shared/boot-prefs'
 
 const DEFAULT_MODEL_KEY = 'session.defaultModel'
 const DEFAULT_EFFORT_KEY = 'session.defaultEffort'
@@ -16,10 +19,6 @@ const DEFAULT_PERMISSION_KEY = 'session.defaultPermission'
 const DEFAULT_ADVISOR_KEY = 'session.defaultAdvisor'
 const KEYBOARD_MODE_KEY = 'session.keyboardMode'
 const DEFAULT_PANE_MODE_KEY = 'session.defaultPaneMode'
-// Exibir a intro/splash de boot da Pitwall. Default ligado; a própria splash tem
-// um checkbox pra desligar. Lido direto (prefsApi) pelo BootSplashGate no boot,
-// antes deste store carregar — por isso a chave é exportada.
-export const SHOW_INTRO_ON_BOOT_KEY = 'app.showIntroOnBoot'
 
 // Preferência de teclado do composer (consumida pela Fase 2). 'enter-sends' =
 // Enter envia / Shift+Enter quebra; 'enter-newline' inverte (Enter quebra /

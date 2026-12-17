@@ -766,11 +766,8 @@ interface AppState {
   // merge incremental via onGlobalActivity, refetch nas mutações de pane.
   liveSessions: LiveSessionInfo[]
   restoreBlocked: boolean
-  // Número de sessões que o boot vai restaurar (lido do snapshot). null até o
-  // getBootState resolver. Consumido pela splash de boot ("restaurando N sessões").
-  bootSessionCount: number | null
   // true quando o fluxo de restore terminou (ou não havia nada a restaurar, ou
-  // ficou bloqueado). A splash usa pra auto-avançar quando a animação já passou.
+  // ficou bloqueado).
   restoreComplete: boolean
   // Pref sessions.lazyRestore, lida uma vez no restore e congelada para o processo
   // (vale a partir do próximo boot). null = ainda não lida. Fora do true o renderer
@@ -906,7 +903,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   panes: [],
   liveSessions: [],
   restoreBlocked: false,
-  bootSessionCount: null,
   restoreComplete: false,
   lazyRestore: null,
   pendingLayout: null,
@@ -943,7 +939,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       const boot = await workspaceApi.getBootState()
       openPanes = boot.openPanes
       dockLayout = boot.dockLayout
-      set({ bootSessionCount: openPanes.length })
       if (openPanes.length === 0) {
         set({ restoreComplete: true })
         void collectDraftGarbage()

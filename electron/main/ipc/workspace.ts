@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { getDb } from '../services/db'
 import { saveDockLayout, saveOpenPanes } from '../services/workspace-state'
+import { bootScopeProbeSettled } from '../services/systemd-scope'
 import type { PaneSnapshot, WorkspaceBootState } from '../../../shared/types/ipc'
 
 interface ActiveRow {
@@ -81,7 +82,10 @@ export function registerWorkspaceIpc(): void {
     saveDockLayout(getDb(), layout)
   })
 
-  ipcMain.handle('workspace:get-boot-state', (): WorkspaceBootState => {
+  // O restore spawna as sessões assim que recebe isto: esperar o probe do boot
+  // (teto de 2s) é o que garante o scope de cada uma, já que a janela não o espera.
+  ipcMain.handle('workspace:get-boot-state', async (): Promise<WorkspaceBootState> => {
+    await bootScopeProbeSettled()
     const row = getDb()
       .prepare('SELECT open_panes, restore_attempts, dock_layout FROM workspace_state WHERE id = 1')
       .get() as Pick<BootRow, 'open_panes' | 'restore_attempts' | 'dock_layout'> | undefined

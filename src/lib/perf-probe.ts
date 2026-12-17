@@ -30,12 +30,20 @@ let keydowns = 0
 let keyToPaint: number[] = []
 let keyToWrite: number[] = []
 let pendingKeyAt: number | null = null
-const totals: PerfRendererTotals = { counters: {}, spans: {} }
+const totals: PerfRendererTotals = { counters: {}, spans: {}, bootLongTasks: [] }
+// O boot cabe folgado nisto; depois as long tasks seguem só nos resumos por janela.
+const BOOT_LONG_TASKS_MAX = 200
 
 export function perfCount(name: string, by = 1): void {
   if (!enabled) return
   counters[name] = (counters[name] ?? 0) + by
   totals.counters[name] = (totals.counters[name] ?? 0) + by
+}
+
+/** Marca um instante (intro, restore) na timeline como `pitwall:<name>`. */
+export function perfMark(name: string): void {
+  if (!enabled) return
+  performance.mark(`pitwall:${name}`)
 }
 
 /** Início de um trecho cronometrado, fechado por perfEnd; 0 com a flag desligada. */
@@ -95,7 +103,12 @@ export function startPerfProbe(): void {
   if (!enabled) return
   window.__cmPerf = totals
 
-  observe({ type: 'longtask' }, (entry) => longTasks.push(entry.duration))
+  observe({ type: 'longtask' }, (entry) => {
+    longTasks.push(entry.duration)
+    if (totals.bootLongTasks.length < BOOT_LONG_TASKS_MAX) {
+      totals.bootLongTasks.push({ startMs: roundMs(entry.startTime), ms: roundMs(entry.duration) })
+    }
+  })
   observe(
     // durationThreshold ainda não está no lib.dom do TypeScript.
     { type: 'event', durationThreshold: EVENT_THRESHOLD_MS } as PerformanceObserverInit,

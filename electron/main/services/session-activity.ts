@@ -566,6 +566,8 @@ async function attentionReasonForCc(
 // Status de uma PTY sem índice nativo (Codex), pela estabilidade da tela. A
 // chave é o sessions.id — não existe cc_session_id para essas sessões.
 export function ptyStatusFor(sessionId: string): SessionActivity['status'] {
+  // Ainda esperando o probe do scope para nascer: sem amostra, mas não acabou.
+  if (ptyManager.isPending(sessionId)) return 'starting'
   const sample = ptyManager.getActivitySample(sessionId)
   if (!sample || !ptyManager.isRunning(sessionId)) return 'ended'
   return derivePtyStatus(sample, Date.now())

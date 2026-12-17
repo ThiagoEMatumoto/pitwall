@@ -105,7 +105,19 @@ import {
 import * as designStore from './services/design/design-store'
 import * as designAssets from './services/design/asset-store'
 import { installThumbnailScheduler } from './services/design/thumbnails'
-import { armOrphanSweep, ensureScopeProbe } from './services/systemd-scope'
+import {
+  armOrphanSweep,
+  bootScopeProbeSettled,
+  startBootScopeProbe,
+} from './services/systemd-scope'
+import {
+  type BootThemePref,
+  encodeBootArg,
+  SHOW_INTRO_ON_BOOT_KEY,
+  THEME_PREF_KEY,
+  toBootThemePref,
+} from '../../shared/boot-prefs'
+import { resolveTokens } from '../../src/lib/themes'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -170,25 +182,47 @@ setGpuState({
 // Scheme privilegiado precisa ser registrado antes do ready.
 registerDesignScheme()
 
+// A intro é da abertura do app: só a 1ª janela do processo a oferece (o activate
+// do macOS recria a janela sem relançar). Reload e recuperação de crash da mesma
+// janela são barrados no renderer.
+let introOffered = false
+
+// O que a intro precisa no 1º frame, sem esperar IPC (ver shared/boot-prefs.ts).
+// Fixado na criação da janela; o tema async do App corrige um reload com tema trocado.
+function bootArg(theme: BootThemePref | null): string {
+  const showIntro = !introOffered && safeGetPref<unknown>(SHOW_INTRO_ON_BOOT_KEY, true) !== false
+  introOffered = true
+  return encodeBootArg({
+    showIntro,
+    theme,
+    gpuOff,
+  })
+}
+
 function createMainWindow(): BrowserWindow {
+  const theme = toBootThemePref(safeGetPref<unknown>(THEME_PREF_KEY, null))
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    show: false,
     frame: false,
     autoHideMenuBar: true,
-    backgroundColor: '#08080b',
+    // O fundo do tema ativo: a janela aparece antes do HTML, e do fundo dela ao
+    // da página e ao da intro é a mesma cor, sem flash.
+    backgroundColor: resolveTokens(theme).bg,
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: [bootArg(theme)],
     },
   })
 
-  win.on('ready-to-show', () => win.show())
+  // A janela aparece já na criação, só com o fundo. Com ready-to-show ela era
+  // mapeada depois do 1º paint, e o handshake do mapeamento no Wayland (60 a
+  // 150 ms sem quadro) caía dentro da intro; assim ele passa enquanto o HTML carrega.
 
   setMainWindow(win)
   wireWindowMaximizeBroadcast(win)
@@ -347,11 +381,12 @@ app.whenReady().then(async () => {
   registerProjectIpc()
   registerRepoDependenciesIpc()
   registerHandoffsIpc()
-  // Antes das sessões: o restore do renderer spawna logo depois da janela, e o
-  // probe (≤2s) decide se cada sessão ganha o próprio scope systemd. Depois de um
-  // boot que não veio de quit limpo, o primeiro probe ok varre os scopes órfãos.
+  // O probe decide se cada sessão ganha o próprio scope systemd. Não segura a
+  // janela: todo spawn feito com ele no ar espera no ptyManager (teto de 2,5s, aí
+  // nasce direto). Depois de um boot que não veio de quit limpo, o primeiro probe
+  // ok varre os scopes órfãos.
   armOrphanSweep(previousShutdownWasClean())
-  await ensureScopeProbe()
+  void startBootScopeProbe()
   registerSessionIpc()
   registerBatonIpc()
   registerSessionGraphIpc()
@@ -420,8 +455,9 @@ app.whenReady().then(async () => {
   createMainWindow()
   // Filhas em voo sem aba voltam vivas (a lazy restore só sobe quem tinha pane).
   // Depois do MCP no ar (o --mcp-config da filha aponta pra ele) e do attach do
-  // tuiMenuWatch (registerSessionIpc), pra a tela dela ser vigiada desde o spawn.
-  void mcpReady.then(() => {
+  // tuiMenuWatch (registerSessionIpc), pra a tela dela ser vigiada desde o spawn,
+  // e do probe do scope, pra cada filha subir no próprio scope.
+  void Promise.all([mcpReady, bootScopeProbeSettled()]).then(() => {
     if (driveSafeBlocks('boot child resume')) return
     resumeSweptChildren(handoffsInterruptedAtOpen(), resumeHandoffChild)
   })

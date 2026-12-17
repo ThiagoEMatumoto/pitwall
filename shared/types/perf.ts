@@ -63,6 +63,9 @@ export interface PerfRendererSummary {
 export interface PerfRendererTotals {
   counters: Record<string, number>
   spans: Record<string, PerfSpanStats>
+  /** Long tasks do boot com o instante de início (performance.now), para cruzar
+   *  com as marcas `pitwall:*` (perfMark). Só as primeiras BOOT_LONG_TASKS_MAX. */
+  bootLongTasks: Array<{ startMs: number; ms: number }>
 }
 
 const spanStatsSchema = z.strictObject({

@@ -1,7 +1,6 @@
 import { prefsApi } from '@/lib/ipc'
 import { resolveTokens, type ThemePref, type ThemeTokens } from '@/lib/themes'
-
-const THEME_PREF_KEY = 'theme'
+import { THEME_PREF_KEY } from '../../shared/boot-prefs'
 
 // Sinal de mudança de tema: consumidores que não leem CSS vars (ex: o tema do
 // xterm) assinam aqui e recebem os tokens a cada applyTheme. Module-level
