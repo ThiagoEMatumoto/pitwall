@@ -8,7 +8,7 @@
 
 .spl-gantry {
   margin-bottom: var(--spl-mark-lift);
-  animation: spl-fade-up 220ms ease-out 60ms both;
+  animation: spl-fade-up 200ms ease-out 100ms both;
 }
 
 .spl-gantry-recede {
@@ -41,7 +41,7 @@
   position: relative;
   width: 22px;
   height: 22px;
-  animation: spl-lamp-on 120ms ease-out calc(160ms + var(--i) * 170ms) both;
+  animation: spl-lamp-on 120ms ease-out calc(200ms + var(--i) * 170ms) both;
 }
 
 .spl-lamp-core {
