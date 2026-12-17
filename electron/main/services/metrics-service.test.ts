@@ -12,9 +12,22 @@ import { migrations } from './migrations/index'
 const { ROOT } = vi.hoisted(() => ({
   ROOT: `${process.env.TMPDIR ?? '/tmp'}/cm-metrics-${process.pid}-${Date.now()}/projects`,
 }))
-const seam = vi.hoisted(() => ({ db: null as unknown as import('better-sqlite3').Database }))
+const seam = vi.hoisted(() => ({
+  db: null as unknown as import('better-sqlite3').Database,
+  sent: [] as Array<{ channel: string; payload: unknown }>,
+}))
 
-vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
+vi.mock('electron', () => ({
+  BrowserWindow: {
+    getAllWindows: () => [
+      {
+        webContents: {
+          send: (channel: string, payload: unknown) => seam.sent.push({ channel, payload }),
+        },
+      },
+    ],
+  },
+}))
 vi.mock('./db', () => ({ getDb: () => seam.db }))
 vi.mock('./session-activity', () => ({ PROJECTS_ROOT: ROOT }))
 
@@ -150,6 +163,24 @@ describe('aggregate paginado', () => {
 })
 
 describe('refreshMetrics', () => {
+  it('dois refresh concorrentes rodam um scan só e emitem um done só', async () => {
+    writeTranscripts(30)
+    seam.sent.length = 0
+    await Promise.all([refreshMetrics(), refreshMetrics()])
+    const progress = () =>
+      seam.sent
+        .filter((m) => m.channel === 'metrics:progress')
+        .map((m) => m.payload as { processed: number; total: number; done: boolean })
+    expect(progress()).toEqual([
+      { processed: 25, total: 30, done: false },
+      { processed: 30, total: 30, done: false },
+      { processed: 30, total: 30, done: true },
+    ])
+    // Terminado, a vaga se libera: o próximo refresh roda um scan novo.
+    await refreshMetrics()
+    expect(progress().filter((p) => p.done)).toHaveLength(2)
+  })
+
   it('só reescaneia: não devolve snapshot e não reprocessa transcript sem mudança', async () => {
     const [path] = writeTranscripts(3)
     expect(await refreshMetrics()).toBeUndefined()

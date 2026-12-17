@@ -305,7 +305,21 @@ async function parseTranscript(path: string): Promise<SessionAgg> {
 // bloco síncrono único quando nada tinha mudado (nenhum await no caminho).
 const STAT_BATCH = 64
 
-export async function scan(): Promise<void> {
+// Um scan por vez: o boot (useHomeMetrics) e a área de Métricas (metricsStore)
+// podem pedir refresh juntos. O 2º recebe a mesma promise em vez de reparsear em
+// dobro e misturar o progresso (o done:true do 1º chegaria antes do fim do 2º).
+let inflightScan: Promise<void> | null = null
+
+export function scan(): Promise<void> {
+  inflightScan ??= runScan().finally(() => {
+    inflightScan = null
+  })
+  return inflightScan
+}
+
+// Cada upsert é um autocommit: com WAL e synchronous=NORMAL o commit não faz
+// fsync, e uma transação não pode atravessar o await do parse.
+async function runScan(): Promise<void> {
   const db = getDb()
   const transcripts = await listTranscripts()
   const total = transcripts.length

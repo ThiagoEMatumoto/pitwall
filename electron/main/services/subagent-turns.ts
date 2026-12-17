@@ -56,20 +56,26 @@ async function countAssistantLines(path: string): Promise<number> {
   const fh = await open(path, 'r')
   try {
     const buf = Buffer.allocUnsafe(COUNT_CHUNK)
-    let carry = Buffer.alloc(0)
+    // Pedaços da linha em aberto, juntados uma vez só na quebra de linha: concatenar
+    // a cada bloco seria quadrático numa linha muito maior que o bloco.
+    const pending: Buffer[] = []
     let count = 0
     for (;;) {
       const { bytesRead } = await fh.read(buf, 0, buf.length, null)
       if (bytesRead === 0) break
-      const chunk = Buffer.concat([carry, buf.subarray(0, bytesRead)])
+      const chunk = buf.subarray(0, bytesRead)
       let start = 0
       for (let nl = chunk.indexOf(0x0a); nl !== -1; nl = chunk.indexOf(0x0a, start)) {
-        count += assistantTurn(chunk.toString('utf8', start, nl))
+        const tail = chunk.subarray(start, nl)
+        const line = pending.length > 0 ? Buffer.concat([...pending, tail]) : tail
+        pending.length = 0
+        count += assistantTurn(line.toString('utf8'))
         start = nl + 1
       }
-      carry = chunk.subarray(start)
+      // Cópia: buf é reaproveitado na próxima leitura.
+      if (start < chunk.length) pending.push(Buffer.from(chunk.subarray(start)))
     }
-    if (carry.length > 0) count += assistantTurn(carry.toString('utf8'))
+    if (pending.length > 0) count += assistantTurn(Buffer.concat(pending).toString('utf8'))
     return count
   } finally {
     await fh.close()
