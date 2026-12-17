@@ -4,6 +4,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { tmpdir } from 'node:os'
 
+vi.mock('electron', () => ({
+  app: { getPath: () => '/tmp', getVersion: () => '0.0.0-test' },
+  BrowserWindow: { getAllWindows: () => [] },
+}))
+vi.mock('./db', () => ({ getDb: () => ({}) }))
+
 vi.mock('./prefs-store', () => ({
   getPref: (_key: string, fallback: unknown) => fallback,
 }))
@@ -24,6 +30,7 @@ interface FakePty {
   kill: ReturnType<typeof vi.fn>
   onData: (cb: (d: string) => void) => void
   onExit: (cb: (e: { exitCode: number; signal?: number }) => void) => void
+  exit: (code: number) => void
 }
 const spawned: Array<{
   command: string
@@ -42,7 +49,10 @@ vi.mock('node-pty', () => ({
       resize: vi.fn(),
       kill: vi.fn(),
       onData: () => {},
-      onExit: () => {},
+      onExit: (cb) => {
+        pty.exit = (exitCode) => cb({ exitCode })
+      },
+      exit: () => {},
     }
     spawned.push({ command, args, cols: opts.cols, rows: opts.rows, pty })
     return pty
@@ -50,6 +60,7 @@ vi.mock('node-pty', () => ({
 }))
 
 import { ptyManager } from './pty-manager'
+import { ptyStatusFor, sessionActivityService } from './session-activity'
 import { resetScopeProbeForTests, startBootScopeProbe } from './systemd-scope'
 
 let answerProbe: ((err: Error | null) => void) | null = null
@@ -72,6 +83,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  sessionActivityService.closeAll()
   ptyManager.killAll()
   Object.defineProperty(process, 'platform', { value: originalPlatform })
   if (originalRuntime === undefined) delete process.env.XDG_RUNTIME_DIR
@@ -129,6 +142,42 @@ describe('spawn com o probe do boot no ar', () => {
     ptyManager.off('exit', onExit)
     expect(spawned).toHaveLength(0)
     expect(exits).toEqual(['s4'])
+  })
+
+  it('killAll no quit avisa a saída das pendentes', async () => {
+    const exits: string[] = []
+    const onExit = (e: { sessionId: string }) => exits.push(e.sessionId)
+    ptyManager.on('exit', onExit)
+    void startBootScopeProbe()
+    ptyManager.spawn(opts('s7'))
+    ptyManager.killAll()
+    await flush()
+    ptyManager.off('exit', onExit)
+    expect(exits).toEqual(['s7'])
+    expect(ptyManager.isRunning('s7')).toBe(false)
+  })
+
+  it('sessão sem transcript nativo (Codex) segue no tracking na espera e só sai no exit real', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    void startBootScopeProbe()
+    ptyManager.spawn({ ...opts('codex'), sampleActivity: true })
+    sessionActivityService.trackPty('codex')
+
+    expect(ptyStatusFor('codex')).toBe('starting')
+    vi.advanceTimersByTime(1_000)
+    expect(sessionActivityService.isPtyTracked('codex')).toBe(true)
+
+    answerProbe!(new Error('Failed to connect to bus'))
+    await flush()
+    expect(spawned).toHaveLength(1)
+    vi.advanceTimersByTime(1_000)
+    expect(ptyStatusFor('codex')).not.toBe('ended')
+    expect(sessionActivityService.isPtyTracked('codex')).toBe(true)
+
+    spawned[0].pty.exit(0)
+    expect(ptyStatusFor('codex')).toBe('ended')
+    vi.advanceTimersByTime(500)
+    expect(sessionActivityService.isPtyTracked('codex')).toBe(false)
   })
 
   it('a mesma sessão não spawna duas vezes na espera', () => {

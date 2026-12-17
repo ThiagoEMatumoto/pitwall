@@ -362,12 +362,21 @@ class PtyManager extends TypedEmitter {
     // Quit: só o SIGHUP, como antes; um stop agora mandaria SIGTERM junto e
     // poderia cortar o flush do transcript.
     this.scopeUnits.clear()
+    // A pendente sai como a morta pelo kill: quem marca a linha encerrada ouve o exit.
+    for (const sessionId of this.pending.keys()) {
+      queueMicrotask(() => this.emit('exit', { sessionId, exitCode: 0, signal: null }))
+    }
     this.pending.clear()
     this.ptys.clear()
     this.backlog.clear()
     this.samples.clear()
     this.lastInputAt.clear()
     this.lastIoAt.clear()
+  }
+
+  // Pedida com o probe do boot no ar: roda, mas a PTY ainda não nasceu.
+  isPending(sessionId: string): boolean {
+    return this.pending.has(sessionId)
   }
 
   isRunning(sessionId: string): boolean {
