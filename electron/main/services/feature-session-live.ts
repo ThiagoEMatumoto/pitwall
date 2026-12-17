@@ -133,12 +133,36 @@ function candidateFeatures(repoId: string) {
   )
 }
 
+// Candidatas visíveis por repo, válidas enquanto a geração das features não muda
+// (a mesma que já decide se uma linha precisa ser reavaliada). Linha pendente é
+// reavaliada a cada tick e a cada rebuild do grafo, e remontar as candidatas
+// (todas as features do projeto, com repos e contagem de registros) era a maior
+// parte do custo do resolvedor.
+let candidatesGeneration: string | null = null
+const candidatesByRepo = new Map<string, ReturnType<typeof candidateFeatures>>()
+
+function visibleCandidates(repoId: string, generation: string) {
+  if (generation !== candidatesGeneration) {
+    candidatesByRepo.clear()
+    candidatesGeneration = generation
+  }
+  let features = candidatesByRepo.get(repoId)
+  if (!features) {
+    features = candidateFeatures(repoId).filter(isVisibleFeature)
+    candidatesByRepo.set(repoId, features)
+  }
+  return features
+}
+
 // `pending`: havia candidatas mas o 1º prompt ainda não é legível — o sinal
 // não pode ser dado como visto, senão o fuzzy nunca mais roda.
-function fuzzyFor(row: SessionRow): { featureId: string | null; pending: boolean } {
+function fuzzyFor(
+  row: SessionRow,
+  generation: string,
+): { featureId: string | null; pending: boolean } {
   const none = { featureId: null, pending: false }
   if (row.feature_id || !row.repo_id || !row.cc_session_id) return none
-  const features = candidateFeatures(row.repo_id).filter(isVisibleFeature)
+  const features = visibleCandidates(row.repo_id, generation)
   if (features.length === 0) return none
   const prompt = readFirstPrompt(row.cc_session_id, true)
   return { featureId: matchFuzzy(prompt, features), pending: prompt === null }
@@ -182,7 +206,7 @@ export function resolveLiveSessionFeatures(index?: SessionsFileIndex): void {
         ? visibleFeatureId(findFeatureByRepoBranch(row.repo_id, branch)?.id ?? null)
         : null
     const byWorktree = visibleFeatureId(matchWorktree(cwd, worktrees))
-    const fuzzy = byBranch || byWorktree ? null : fuzzyFor(row)
+    const fuzzy = byBranch || byWorktree ? null : fuzzyFor(row, generation)
     const match = pickMatch({ byWorktree, byBranch, byFuzzy: fuzzy?.featureId ?? null })
     if (!match && fuzzy?.pending) lastSignal.delete(row.id)
     const decision = decideContinuous({
