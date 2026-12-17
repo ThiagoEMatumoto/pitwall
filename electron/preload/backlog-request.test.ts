@@ -1,8 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, it } from 'vitest'
+import type { BacklogReply as Reply } from '../../shared/types/ipc'
 import { createBacklogRequests } from './backlog-request'
-
-type Reply = { requestId: string; backlog?: string; error?: string }
 
 function fakeIpc() {
   const listeners: Array<{ channel: string; fn: (event: unknown, reply: Reply) => void }> = []
