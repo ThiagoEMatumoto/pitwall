@@ -48,12 +48,13 @@ export const Splash = memo(function Splash({ variant, mode, appReady, onEnded, o
 
   // finish() leva cada animação ao quadro final: pular cai no mesmo estado do fim
   // natural, e a saída segue igual.
-  const endBy = useCallback((why: string) => {
+  // O motivo vai na marca de perf: separa o fim natural do pulo e do teto.
+  const endBy = useCallback((why: 'clock' | 'key' | 'pointer' | 'fallback') => {
     perfMark(`intro-end-by:${why}`)
     setEnded(true)
   }, [])
   const skip = useCallback(
-    (why: string) => {
+    (why: 'key' | 'pointer') => {
       rootRef.current?.getAnimations?.({ subtree: true }).forEach((a) => a.finish())
       endBy(why)
     },
@@ -66,7 +67,7 @@ export const Splash = memo(function Splash({ variant, mode, appReady, onEnded, o
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault()
       e.stopPropagation()
-      skip(`key:${e.key}:${e.code}:${e.isTrusted}`)
+      skip('key')
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -99,9 +100,7 @@ export const Splash = memo(function Splash({ variant, mode, appReady, onEnded, o
       data-variant={variant}
       data-mode={mode}
       data-leaving={leaving || undefined}
-      onPointerDown={
-        leaving ? undefined : (e) => skip(`pointer:${e.pointerType}:${e.isTrusted}`)
-      }
+      onPointerDown={leaving ? undefined : () => skip('pointer')}
       onTransitionEnd={(e) => {
         if (e.target === e.currentTarget && e.propertyName === 'opacity') gone()
       }}
@@ -109,12 +108,7 @@ export const Splash = memo(function Splash({ variant, mode, appReady, onEnded, o
     >
       <div className="spl-drag" />
       {running && <Scene variant={variant} full={full} />}
-      {running && <span
-          className="spl-clock"
-          onAnimationEnd={(e) =>
-            endBy(`clock:${e.animationName}:${Math.round(e.elapsedTime * 1000)}`)
-          }
-        />}
+      {running && <span className="spl-clock" onAnimationEnd={() => endBy('clock')} />}
     </div>
   )
 })
