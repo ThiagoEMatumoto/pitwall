@@ -1,0 +1,34 @@
+// Compara as alturas de botão gravadas por design-system-foundation.ts nos
+// builds "antes" e "depois". Sai com 1 se algum botão casado mudar mais que
+// TOLERANCE px. Uso: npx tsx e2e/scenarios/design-system-compare.ts
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { REPO_ROOT } from '../driver/launch'
+
+const TOLERANCE = 1
+type Report = Record<string, Array<{ key: string; height: number }>>
+
+const load = (label: string): Report =>
+  JSON.parse(readFileSync(join(REPO_ROOT, '.cm-drive', `design-system-${label}.json`), 'utf8'))
+
+const before = load('before')
+const after = load('after')
+let matched = 0
+let changed = 0
+for (const [screen, buttons] of Object.entries(before)) {
+  const afterByKey = new Map((after[screen] ?? []).map((b) => [b.key, b]))
+  for (const b of buttons) {
+    const a = afterByKey.get(b.key)
+    if (!a) continue
+    matched++
+    const delta = Math.round((a.height - b.height) * 10) / 10
+    if (Math.abs(delta) > TOLERANCE) {
+      changed++
+      console.log(
+        `${screen}  "${b.key}"  ${b.height} → ${a.height} (${delta > 0 ? '+' : ''}${delta}px)`,
+      )
+    }
+  }
+}
+console.log(`[compare] ${matched} botões casados, ${changed} fora de ±${TOLERANCE}px`)
+process.exit(changed > 0 ? 1 : 0)
