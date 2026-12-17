@@ -28,6 +28,9 @@ export const COLOR_TOKENS = [
   'danger',
   'info',
   'violet',
+  'flag-attention',
+  'flag-running',
+  'flag-error',
 ] as const
 
 export const DERIVED_COLOR_TOKENS = [
@@ -37,6 +40,7 @@ export const DERIVED_COLOR_TOKENS = [
   'on-accent',
   'focus-ring',
   'scrim',
+  'text-hero-dim',
 ] as const
 
 // Mesmos pares do tokens.contrast.test.ts.
@@ -49,6 +53,9 @@ export const CONTRAST_FOREGROUNDS: ThemeTokenKey[] = [
   'warning',
   'danger',
   'info',
+  'flag-attention',
+  'flag-running',
+  'flag-error',
 ]
 export const CONTRAST_BACKGROUNDS: ThemeTokenKey[] = ['bg', 'surface', 'surface-2']
 export const AA_RATIO = 4.5

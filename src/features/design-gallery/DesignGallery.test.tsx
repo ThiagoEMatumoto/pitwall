@@ -66,6 +66,16 @@ describe('DesignGallery', () => {
     expect(overlay.className).toContain('z-[1000]')
   })
 
+  it('shows the hero sample: 2nd line in text-hero-dim with one word in flag-attention', () => {
+    render(<Host />)
+    const hero = screen.getByTestId('type-hero')
+    expect(hero.querySelector('p.text-hero')).not.toBeNull()
+    const word = hero.querySelector('.text-flag-attention')
+    expect(word).toHaveTextContent('sua')
+    expect(word?.closest('.text-text-hero-dim')).not.toBeNull()
+    expect(screen.getByTestId('contrast-flag-attention-bg')).toBeInTheDocument()
+  })
+
   it('previews a theme with applyThemePref and updates the live contrast table', () => {
     render(<Host />)
     const cell = screen.getByTestId('contrast-accent-bg')

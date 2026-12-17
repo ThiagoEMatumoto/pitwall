@@ -35,6 +35,13 @@
   --color-info: #7fa7e8;
   --color-violet: #a855f7;
 
+  /* Bandeiras de pista (src/lib/themes.ts FLAGS): attention = "sua vez",
+     running = "andando", error = erro. Separadas das cores de estado e longe do
+     acento laranja; iguais nos 4 temas. */
+  --color-flag-attention: #ffd23f;
+  --color-flag-running: #2fe38b;
+  --color-flag-error: #ff3d5a;
+
   /* Derivadas do tema (seguem a troca de tema sozinhas). hairline = borda de 1px
      semitransparente dos materiais; fill-* = fundo de hover/pressed de controles
      sem preenchimento; on-accent = texto sobre fundo accent/gradiente. */
@@ -44,6 +51,9 @@
   --color-on-accent: var(--color-bg);
   --color-focus-ring: color-mix(in srgb, var(--color-accent) 80%, transparent);
   --color-scrim: rgb(0 0 0 / 0.5);
+  /* text-hero-dim: só no hero (texto ≥40px); AA de texto grande, ≥3:1; tom do
+     mockup aprovado. Fica abaixo do text-dim (teste de contraste trava os dois). */
+  --color-text-hero-dim: color-mix(in srgb, var(--color-text-dim) 65%, var(--color-bg));
 
   /* --- Tipografia --------------------------------------------------------------
      Escala 11/12/13/15/17/22/28. ui (13) é a base de controles e listas; body
@@ -73,6 +83,14 @@
   --text-display--line-height: 34px;
   --text-display--letter-spacing: -0.02em;
   --text-display--font-weight: 700;
+
+  /* Hero: SÓ no hero, fora da escala de UI. A utility text-hero (abaixo)
+     aplica também a família display expandida (Archivo wdth 125). */
+  --font-display: "Archivo", "Schibsted Grotesk", system-ui, sans-serif;
+  --text-hero: 52px;
+  --text-hero--line-height: 53px;
+  --text-hero--letter-spacing: -0.02em;
+  --text-hero--font-weight: 750;
 
   /* --- Espaçamento: grade de 4 --------------------------------------------------
      gN = N × 4px. Vale para p/m/gap/inset/w/h/size: p-g4 = 16px, gap-g2 = 8px. */
@@ -216,6 +234,13 @@
 @utility material-grain {
   background-image: var(--material-grain);
   background-size: 160px 160px;
+}
+
+/* Completa o text-hero do @theme (tamanho, entrelinha, tracking, peso) com a
+   família display e a largura expandida. */
+@utility text-hero {
+  font-family: var(--font-display);
+  font-stretch: 125%;
 }
 
 @utility focus-ring {

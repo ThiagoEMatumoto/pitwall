@@ -16,6 +16,7 @@ function typeSpec(name: string): string {
 
 export function TypographySection() {
   const specs = useMemo(() => TYPE_SCALE.map((t) => typeSpec(t.name)), [])
+  const heroSpec = useMemo(() => typeSpec('hero'), [])
 
   return (
     <GallerySection
@@ -36,6 +37,24 @@ export function TypographySection() {
             <p className={`${t.className} text-text`}>{SAMPLE}</p>
           </div>
         ))}
+        <div
+          data-testid="type-hero"
+          className="grid grid-cols-[minmax(0,14rem)_1fr] items-baseline gap-g6 py-g3"
+        >
+          <span className="flex flex-col">
+            <span className="font-mono text-label text-text">text-hero</span>
+            <span className="font-mono text-caption text-text-dim">
+              {heroSpec ? `${heroSpec} · Archivo wdth 125` : '—'}
+            </span>
+            <span className="text-caption text-text-dim">só no hero, fora da escala de UI</span>
+          </span>
+          <p className="text-hero">
+            <span className="block text-text">Seu pit wall.</span>
+            <span className="block text-text-hero-dim">
+              Cada sessão na <span className="text-flag-attention">sua</span> volta.
+            </span>
+          </p>
+        </div>
       </div>
     </GallerySection>
   )

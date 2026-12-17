@@ -12,6 +12,9 @@ export type ThemeTokenKey =
   | 'warning'
   | 'danger'
   | 'info'
+  | 'flag-attention'
+  | 'flag-running'
+  | 'flag-error'
 
 export type ThemeTokens = Record<ThemeTokenKey, string>
 
@@ -37,6 +40,16 @@ const SEMANTIC = {
   info: '#7FA7E8',
 } as const
 
+// Bandeiras de pista: attention = "sua vez" (amarelo puro), running = "andando"
+// (verde), error = vermelho. Separadas das cores de estado (warning é âmbar) e
+// longe do acento laranja; contraste e ΔE2000 travados em
+// src/styles/tokens.contrast.test.ts. Valores do mockup aprovado.
+const FLAGS = {
+  'flag-attention': '#FFD23F',
+  'flag-running': '#2FE38B',
+  'flag-error': '#FF3D5A',
+} as const
+
 const vacuo: ThemeTokens = {
   bg: '#08080B',
   surface: '#0F0E15',
@@ -47,6 +60,7 @@ const vacuo: ThemeTokens = {
   'accent-dim': darken('#9D8CFF'),
   accent2: '#7FD6F2',
   ...SEMANTIC,
+  ...FLAGS,
 }
 
 const sinal: ThemeTokens = {
@@ -59,6 +73,7 @@ const sinal: ThemeTokens = {
   'accent-dim': darken('#35D07F'),
   accent2: '#7FE0A8',
   ...SEMANTIC,
+  ...FLAGS,
 }
 
 const gelo: ThemeTokens = {
@@ -71,6 +86,7 @@ const gelo: ThemeTokens = {
   'accent-dim': darken('#5FC9EA'),
   accent2: '#8FECD2',
   ...SEMANTIC,
+  ...FLAGS,
 }
 
 const papaia: ThemeTokens = {
@@ -83,6 +99,7 @@ const papaia: ThemeTokens = {
   'accent-dim': darken('#FF8A50'),
   accent2: '#FFC46B',
   ...SEMANTIC,
+  ...FLAGS,
 }
 
 export const PRESETS: ThemePreset[] = [
