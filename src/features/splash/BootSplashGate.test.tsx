@@ -3,8 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_BOOT_PREFS, type BootPrefs } from '../../../shared/boot-prefs'
 import { markBootSettled } from './boot-sequence'
 import { BootSplashGate } from './BootSplashGate'
+import { createIntroSound } from './intro-sound'
 
 vi.mock('./boot-sequence', () => ({ markBootSettled: vi.fn() }))
+vi.mock('./intro-sound', () => ({ createIntroSound: vi.fn() }))
+
+const sound = { play: vi.fn(() => 'played' as const), fadeOut: vi.fn(), dispose: vi.fn() }
+
+// jsdom não tem AnimationEvent: o animationName vai na mão.
+function animStart(el: Element, animationName: string) {
+  const ev = createEvent.animationStart(el)
+  Object.defineProperty(ev, 'animationName', { value: animationName })
+  fireEvent(el, ev)
+}
 
 let frames: FrameRequestCallback[] = []
 
@@ -35,6 +46,8 @@ function setup(boot: Partial<BootPrefs> = {}) {
 
 beforeEach(() => {
   vi.mocked(markBootSettled).mockClear()
+  vi.mocked(createIntroSound).mockReset().mockReturnValue(sound)
+  Object.values(sound).forEach((fn) => fn.mockClear())
   frames = []
   sessionStorage.clear()
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
@@ -176,5 +189,56 @@ describe('BootSplashGate', () => {
     const { splash, container } = setup()
     expect(splash()?.dataset.mode).toBe('reduced')
     expect(container.querySelector('.spl-aura, .spl-trail, .spl-flash')).toBeNull()
+  })
+})
+
+describe('som da intro', () => {
+  it('desligado por padrão: nem abre o dispositivo de áudio', () => {
+    const { container } = setup()
+    animStart(container.querySelector('.spl-flash')!, 'spl-flash')
+    expect(createIntroSound).not.toHaveBeenCalled()
+  })
+
+  it('ligado: o contexto nasce antes da cena e o som larga no clarão', () => {
+    const { container } = setup({ introSound: true })
+    expect(createIntroSound).toHaveBeenCalledTimes(1)
+    expect(sound.play).not.toHaveBeenCalled()
+    animStart(container.querySelector('.spl-flash')!, 'spl-flash')
+    expect(sound.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('GPU desligada: larga na entrada do logo', () => {
+    const { container } = setup({ introSound: true, gpuOff: true })
+    animStart(container.querySelector('.spl-lockup')!, 'spl-fade-in')
+    expect(sound.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('outras animações não dão a largada', () => {
+    const { container } = setup({ introSound: true })
+    animStart(container.querySelector('.spl-streak')!, 'spl-streak')
+    expect(sound.play).not.toHaveBeenCalled()
+  })
+
+  it('pular antes da largada: o animationstart do finish() não toca, e o som abaixa logo', () => {
+    const { container } = setup({ introSound: true })
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(sound.fadeOut).toHaveBeenCalledWith(150)
+    animStart(container.querySelector('.spl-flash')!, 'spl-flash')
+    expect(sound.play).not.toHaveBeenCalled()
+  })
+
+  it('fim natural: o som acompanha o fade da tela e o contexto fecha quando a intro sai', () => {
+    const { container, splash, endIntro, paintApp } = setup({ introSound: true })
+    animStart(container.querySelector('.spl-flash')!, 'spl-flash')
+    endIntro()
+    paintApp()
+    expect(splash()?.dataset.leaving).toBe('true')
+    expect(sound.fadeOut).toHaveBeenCalledWith(300)
+    expect(sound.dispose).not.toHaveBeenCalled()
+    const ev = createEvent.transitionEnd(splash()!)
+    Object.defineProperty(ev, 'propertyName', { value: 'opacity' })
+    fireEvent(splash()!, ev)
+    expect(splash()).toBeNull()
+    expect(sound.dispose).toHaveBeenCalledTimes(1)
   })
 })

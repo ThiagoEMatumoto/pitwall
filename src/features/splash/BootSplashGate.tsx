@@ -26,6 +26,7 @@ function Mounted({ children, onMounted }: { children: ReactNode; onMounted: () =
 
 export function BootSplashGate({ children }: { children: ReactNode }) {
   const [intro] = useState(resolveIntro)
+  const [sound] = useState(() => window.api?.boot?.introSound === true)
   const [introEnded, setIntroEnded] = useState(intro === null)
   const [appReady, setAppReady] = useState(false)
   const [appSettled, setAppSettled] = useState(false)
@@ -63,6 +64,7 @@ export function BootSplashGate({ children }: { children: ReactNode }) {
       {splashOn && intro && (
         <Splash
           mode={intro}
+          sound={sound}
           appReady={appSettled}
           onEnded={onIntroEnded}
           onGone={onSplashGone}
