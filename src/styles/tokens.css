@@ -149,7 +149,10 @@
   --duration-slow: 320ms;
 
   /* Cores da elevação — esquema escuro (os 4 temas atuais são escuros). Um tema
-     claro sobrescreve só estas três: key ~0.12, ambient ~0.08, highlight 0. */
+     claro sobrescreve só estas três: key ~0.12, ambient ~0.08, highlight 0.
+     Override por tema (vale também para --material-*): setar inline no <html>,
+     como useTheme.applyTheme faz com --color-*, ou num seletor :root[data-…]
+     FORA de @layer — este bloco não tem layer, então um override em layer perde. */
   --elevation-key: rgb(0 0 0 / 0.5);
   --elevation-ambient: rgb(0 0 0 / 0.36);
   --elevation-highlight: rgb(255 255 255 / 0.05);
@@ -165,6 +168,16 @@
   --material-floating-solid: var(--color-surface-2);
   --material-floating-blur: blur(24px) saturate(1.5);
   --material-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.6 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+}
+
+:root {
+  /* --- Tokens de componente ------------------------------------------------------
+     Forma e preenchimento do Button num lugar só, para a Wave 2 trocar depois dos
+     mockups sem tocar nos call sites. Hoje = telas atuais (pílula + gradiente da
+     marca); a versão Apple-like seria var(--radius-control) e var(--color-accent).
+     --gradient-brand vem de useTheme.applyTheme. */
+  --button-radius: 9999px;
+  --button-primary-fill: var(--gradient-brand);
 }
 
 @media (prefers-reduced-motion: reduce) {

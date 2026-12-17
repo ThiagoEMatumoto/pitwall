@@ -1,6 +1,8 @@
 @import "tailwindcss";
 /* Tokens de design (cor, tipo, espaço, raio, elevação, materiais, motion). */
 @import "./styles/tokens.css";
+/* Visual dos primitivos em @layer components (o className do caller vence). */
+@import "./styles/components.css";
 
 /* Fonte mono bundlada do terminal — renderização idêntica em qualquer SO (o
    fontFamily antigo listava fontes de macOS e caía em fallback ruim no Linux).
