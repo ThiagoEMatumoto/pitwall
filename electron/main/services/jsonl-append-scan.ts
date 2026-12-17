@@ -1,4 +1,5 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
+import { perfCount } from './perf-probe'
 
 // Varredura incremental de um JSONL que só cresce no fim (transcript do claude):
 // cada chamada lê apenas os bytes acrescentados desde a anterior e passa as linhas
@@ -111,6 +112,7 @@ export function createAppendScanner<S>(
         same && st.size >= known.cursor.offset && readGuard(fd, known.cursor.offset).equals(known.cursor.guard)
       const state = resume ? known.state : init()
       const start = resume ? known.cursor.offset : 0
+      perfCount('jsonlScan.bytes', st.size - start)
       const { offset, partial } = readFrom(fd, start, st.size, (line) => step(state, line))
       const cursor: Cursor = {
         dev: st.dev,

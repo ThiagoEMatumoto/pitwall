@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { perfCount } from './perf-probe'
 
 // Localização do transcript de uma sessão do Claude Code. Mora num módulo próprio
 // — e não no session-activity, de onde saiu — porque session-activity importa o
@@ -34,6 +35,7 @@ export function _resetTranscriptPathMemoForTests(): void {
 // O JSONL nasce em ~/.claude/projects/<cwd-encoded>/<ccSessionId>.jsonl. Em vez de
 // reproduzir o encoding do cwd, varremos os subdirs procurando o arquivo pelo id.
 function scanForTranscript(ccSessionId: string): string | null {
+  perfCount('transcriptPath.scan')
   if (!existsSync(PROJECTS_ROOT)) return null
   const target = `${ccSessionId}.jsonl`
   let dirs: string[]

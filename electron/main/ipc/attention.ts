@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { broadcast, onBroadcast } from '../services/notify'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
+import { perfTime } from '../services/perf-probe'
 import { attentionCounters, computeAttention } from '../services/attention/attention-service'
 import type { AttentionCounters, AttentionItem } from '../../../shared/types/attention'
 
@@ -55,10 +56,9 @@ export function createAttentionPusher(
 export function registerAttentionIpc(): void {
   ipcMain.handle('attention:list', (): AttentionItem[] => computeAttention())
   ipcMain.handle('attention:debug', (): AttentionCounters => attentionCounters())
-  watchAttention(
-    createAttentionPusher(
-      () => computeAttention(),
-      (items) => broadcast('attention:changed', items),
-    ),
+  const push = createAttentionPusher(
+    () => computeAttention(),
+    (items) => broadcast('attention:changed', items),
   )
+  watchAttention(() => perfTime('attention.push', push))
 }
