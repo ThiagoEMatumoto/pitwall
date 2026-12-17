@@ -37,7 +37,7 @@ export interface AppendScan<S> {
 
 export interface AppendScanner<S> {
   scan(path: string): AppendScan<S> | null
-  forget(path: string): void
+  clear(): void
 }
 
 function readGuard(fd: number, offset: number): Buffer {
@@ -134,5 +134,5 @@ export function createAppendScanner<S>(
     }
   }
 
-  return { scan, forget: (path) => void cache.delete(path) }
+  return { scan, clear: () => cache.clear() }
 }
