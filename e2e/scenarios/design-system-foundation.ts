@@ -4,8 +4,8 @@
 //    legados e grava em .cm-drive/design-system-<label>.json. Rodar uma vez com
 //    o build "antes" (Buttons da main) e outra com o "depois" e comparar com
 //    e2e/scenarios/design-system-compare.ts — critério: mesma altura ±1px.
-// 2. Com GALLERY=1, abre a galeria (Command Palette) e fotografa as seções nos
-//    4 temas, o Sheet e o Popover.
+// 2. Com GALLERY=1, abre a galeria (Command Palette) e fotografa cada seção nos
+//    4 temas (Sheet e Popover abertos ainda não são fotografados).
 //
 // Uso: LABEL=before|after [GALLERY=1] npx tsx e2e/scenarios/design-system-foundation.ts
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -87,9 +87,12 @@ try {
   }
   await openSettings(page)
   await step(page, 'settings', report)
-  const sync = page.getByRole('button', { name: /sincroniza|sync/i }).first()
-  if (await sync.isVisible().catch(() => false)) {
-    await sync.click()
+  // Só dentro do modal: a sidebar atrás também tem um botão de sync (git pull).
+  const sync = page
+    .locator('[data-modal-overlay]')
+    .getByRole('button', { name: /sincroniza|sync/i })
+    .first()
+  if (await sync.click({ timeout: 5_000 }).then(() => true, () => false)) {
     await step(page, 'settings-sync', report)
   }
   await page.keyboard.press('Escape')

@@ -11,13 +11,23 @@ type Report = Record<string, Array<{ key: string; height: number }>>
 const load = (label: string): Report =>
   JSON.parse(readFileSync(join(REPO_ROOT, '.cm-drive', `design-system-${label}.json`), 'utf8'))
 
+// Chaves repetidas (ex.: dois "Fechar") são pareadas pela ordem em que aparecem.
+const withOccurrence = (buttons: Array<{ key: string; height: number }>) => {
+  const seen = new Map<string, number>()
+  return buttons.map((b) => {
+    const n = (seen.get(b.key) ?? 0) + 1
+    seen.set(b.key, n)
+    return { ...b, key: `${b.key} #${n}` }
+  })
+}
+
 const before = load('before')
 const after = load('after')
 let matched = 0
 let changed = 0
 for (const [screen, buttons] of Object.entries(before)) {
-  const afterByKey = new Map((after[screen] ?? []).map((b) => [b.key, b]))
-  for (const b of buttons) {
+  const afterByKey = new Map(withOccurrence(after[screen] ?? []).map((b) => [b.key, b]))
+  for (const b of withOccurrence(buttons)) {
     const a = afterByKey.get(b.key)
     if (!a) continue
     matched++
