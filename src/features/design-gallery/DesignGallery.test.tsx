@@ -99,14 +99,58 @@ describe('DesignGallery', () => {
     expect(loadAndApplyTheme).not.toHaveBeenCalled()
   })
 
-  it('Esc with the example Sheet open closes only the Sheet', () => {
+  it('Esc with the example Sheet open closes only the Sheet; the next Esc closes the gallery', () => {
     render(<Host />)
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir sheet' }))
-    expect(screen.getByRole('dialog', { name: 'Excluir worktree?' })).toBeInTheDocument()
+    const opener = screen.getByRole('button', { name: 'Abrir sheet' })
+    opener.focus()
+    fireEvent.click(opener)
+    const sheet = screen.getByRole('dialog', { name: 'Excluir worktree?' })
+    expect(sheet.contains(document.activeElement)).toBe(true)
 
-    fireEvent.keyDown(window, { key: 'Escape' })
+    // Esc real: parte do foco (dentro do Sheet), não da window.
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
 
     expect(screen.queryByRole('dialog', { name: 'Excluir worktree?' })).not.toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Design system' })).toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    fireEvent.keyDown(opener, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Design system' })).not.toBeInTheDocument()
+  })
+
+  it('Esc with the example Popover open closes only the Popover', () => {
+    render(<Host />)
+    const anchor = screen.getByRole('button', { name: 'Abrir popover' })
+    fireEvent.click(anchor)
+    const popover = screen.getByRole('dialog', { name: 'Exemplo de popover' })
+    expect(popover.contains(document.activeElement)).toBe(true)
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog', { name: 'Exemplo de popover' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Design system' })).toBeInTheDocument()
+    expect(anchor).toHaveFocus()
+  })
+
+  it('restores focus to whatever had it before opening', () => {
+    function Opener() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Abrir galeria</button>
+          {open && <DesignGallery onClose={() => setOpen(false)} />}
+        </>
+      )
+    }
+    render(<Opener />)
+    const opener = screen.getByRole('button', { name: 'Abrir galeria' })
+    opener.focus()
+    fireEvent.click(opener)
+    expect(screen.getByRole('dialog', { name: 'Design system' })).toHaveFocus()
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog', { name: 'Design system' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
   })
 })

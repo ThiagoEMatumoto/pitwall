@@ -5,8 +5,9 @@
    qualquer utilitário no className de quem chama (px-3, h-7, text-xs…) vence
    sem !important e sem depender da ordem de geração do Tailwind.
    Por que altura via padding-block e não height: assim py-* e text-* do caller
-   continuam definindo a altura, como nos botões antigos. Sem override:
-   sm = 24px (g6) e md = 32px (g8), contando 1px de borda em cima e embaixo.
+   continuam definindo a altura. As métricas aqui são as novas: sm = 24px (g6) e
+   md = 32px (g8), contando 1px de borda em cima e embaixo. Os adaptadores
+   legados (ui/Button, brand/Button) reaplicam as antigas via utilitários.
    ========================================================================== */
 
 @layer components {

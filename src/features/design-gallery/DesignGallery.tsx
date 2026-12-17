@@ -27,10 +27,15 @@ export default function DesignGallery({ onClose }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [presetId, setPresetId] = useState(() => presetIdOf(getCurrentThemeTokens()))
   const previewed = useRef(false)
+  // Lido no render, como no Sheet: um autoFocus dos filhos rodaria antes do effect.
+  const [restoreTarget] = useState(() => document.activeElement)
 
   useEffect(() => {
     rootRef.current?.focus()
-  }, [])
+    return () => {
+      if (restoreTarget instanceof HTMLElement && restoreTarget.isConnected) restoreTarget.focus()
+    }
+  }, [restoreTarget])
 
   // O seletor de tema é só preview (não salva). Ao desmontar, por qualquer saída
   // (X, Esc, palette reaberta), volta a pref salva.
@@ -44,8 +49,8 @@ export default function DesignGallery({ onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
-      // Só a camada de cima fecha: o Sheet de exemplo também escuta Esc na window
-      // sem consumir o evento, e é portalizado depois da galeria.
+      // Sheet e Popover consomem o próprio Esc (defaultPrevented acima); este guarda
+      // cobre overlays que escutam na window sem consumir, como o Dialog legado.
       const overlays = document.querySelectorAll('[data-modal-overlay]')
       if (overlays[overlays.length - 1] !== rootRef.current) return
       onClose()

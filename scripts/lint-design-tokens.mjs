@@ -75,7 +75,14 @@ function collectTargets(root, base) {
 
 function main() {
   const root = git(process.cwd(), ['rev-parse', '--show-toplevel']).trim()
-  const targets = collectTargets(root, resolveBase(root))
+  const base = resolveBase(root)
+  // Sem base e sem allowlist não há nada a checar: um verde aqui seria mentira.
+  if (!base && MIGRATED_DIRS.length === 0) {
+    console.error('design-tokens lint: no base to diff against and MIGRATED_DIRS is empty')
+    process.exitCode = 2
+    return
+  }
+  const targets = collectTargets(root, base)
 
   let violationCount = 0
   for (const [path, lines] of targets.sort(([a], [b]) => a.localeCompare(b))) {

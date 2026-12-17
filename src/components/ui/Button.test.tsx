@@ -10,12 +10,18 @@ describe('Button (legado, adaptador)', () => {
     expect(btn).toHaveAttribute('data-size', 'md')
   })
 
-  it('ghost legado vira secondary (tinha borda)', () => {
+  it('ghost legado vira secondary (tinha borda) com o texto dim de antes', () => {
     render(<Button variant="ghost">Cancelar</Button>)
-    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveAttribute(
-      'data-variant',
-      'secondary',
-    )
+    const btn = screen.getByRole('button', { name: 'Cancelar' })
+    expect(btn).toHaveAttribute('data-variant', 'secondary')
+    expect(btn).toHaveClass('text-text-dim', 'enabled:hover:text-text')
+  })
+
+  it('reaplica as métricas legadas (30px) como utilitários', () => {
+    render(<Button>Métricas</Button>)
+    const btn = screen.getByRole('button', { name: 'Métricas' })
+    expect(btn).toHaveClass('gap-1.5', 'px-4', 'py-1.5', 'text-sm')
+    expect(btn).not.toHaveClass('text-text-dim')
   })
 
   it('danger vira destructive', () => {

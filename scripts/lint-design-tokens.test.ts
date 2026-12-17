@@ -1,6 +1,10 @@
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
 // @ts-expect-error — script .mjs sem tipos, usado só pelo `npm run lint`
 import { lintContent, parseAddedLines, isLintTarget } from './lib/design-token-lint.mjs'
+// @ts-expect-error — idem; importar não roda o main (só roda como entrypoint)
+import { MIGRATED_DIRS } from './lint-design-tokens.mjs'
 
 type Violation = { line: number; col: number; rule: string; match: string }
 
@@ -180,4 +184,32 @@ describe('isLintTarget', () => {
   ])('pula %s', (path) => {
     expect(isLintTarget(path)).toBe(false)
   })
+})
+
+describe('CLI sem base', () => {
+  // cwd do vitest = raiz do repo; o URL global do jsdom não serve ao fileURLToPath.
+  const runWithInvalidBase = () =>
+    spawnSync(process.execPath, [resolve('scripts/lint-design-tokens.mjs')], {
+      env: { ...process.env, DESIGN_LINT_BASE: 'nao-existe' },
+      encoding: 'utf8',
+    })
+
+  it.runIf((MIGRATED_DIRS as string[]).length === 0)(
+    'sem MIGRATED_DIRS: erro no stderr e exit 2, nunca um verde vazio',
+    () => {
+      const r = runWithInvalidBase()
+      expect(r.status).toBe(2)
+      expect(r.stderr).toContain('MIGRATED_DIRS is empty')
+      expect(r.stdout).not.toContain('file(s) checked')
+    },
+  )
+
+  it.runIf((MIGRATED_DIRS as string[]).length > 0)(
+    'com MIGRATED_DIRS: avisa e checa só a allowlist',
+    () => {
+      const r = runWithInvalidBase()
+      expect(r.status).not.toBe(2)
+      expect(r.stderr).toContain('checking only MIGRATED_DIRS')
+    },
+  )
 })

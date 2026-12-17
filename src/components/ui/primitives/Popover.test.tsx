@@ -1,18 +1,42 @@
-import { useRef } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { Popover } from './Popover'
+import { Sheet } from './Sheet'
 
-function Harness({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function Harness({
+  open,
+  onOpenChange,
+  children = <button>dentro</button>,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  children?: ReactNode
+}) {
   const anchorRef = useRef<HTMLButtonElement>(null)
   return (
     <>
       <button ref={anchorRef}>anchor</button>
       <div data-testid="outside">fora</div>
       <Popover open={open} onOpenChange={onOpenChange} anchorRef={anchorRef} aria-label="Opções">
-        <button>dentro</button>
+        {children}
       </Popover>
     </>
+  )
+}
+
+function PopoverInSheet({ onSheetClose }: { onSheetClose: () => void }) {
+  const anchorRef = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  return (
+    <Sheet open onClose={onSheetClose}>
+      <button ref={anchorRef} onClick={() => setOpen(true)}>
+        anchor
+      </button>
+      <Popover open={open} onOpenChange={setOpen} anchorRef={anchorRef} aria-label="Opções">
+        <button>dentro</button>
+      </Popover>
+    </Sheet>
   )
 }
 
@@ -56,5 +80,39 @@ describe('Popover', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(esc.defaultPrevented).toBe(true)
     expect(screen.getByRole('button', { name: 'anchor' })).toHaveFocus()
+  })
+
+  it('ao abrir, o foco vai para o primeiro focável do painel', () => {
+    render(<Harness open onOpenChange={vi.fn()} />)
+    const panel = screen.getByRole('dialog', { name: 'Opções' })
+    expect(screen.getByRole('button', { name: 'dentro' })).toHaveFocus()
+    expect(panel.contains(document.activeElement)).toBe(true)
+  })
+
+  it('sem focáveis, o foco vai para o próprio painel', () => {
+    render(
+      <Harness open onOpenChange={vi.fn()}>
+        só texto
+      </Harness>,
+    )
+    expect(screen.getByRole('dialog', { name: 'Opções' })).toHaveFocus()
+  })
+
+  it('dentro de um Sheet, Esc fecha só o Popover; o Esc seguinte fecha o Sheet', () => {
+    const onSheetClose = vi.fn()
+    render(<PopoverInSheet onSheetClose={onSheetClose} />)
+    const anchor = screen.getByRole('button', { name: 'anchor' })
+    fireEvent.click(anchor)
+    const inside = screen.getByRole('button', { name: 'dentro' })
+    expect(inside).toHaveFocus()
+
+    fireEvent.keyDown(inside, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog', { name: 'Opções' })).not.toBeInTheDocument()
+    expect(onSheetClose).not.toHaveBeenCalled()
+    expect(anchor).toHaveFocus()
+
+    fireEvent.keyDown(anchor, { key: 'Escape' })
+    expect(onSheetClose).toHaveBeenCalledTimes(1)
   })
 })

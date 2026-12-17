@@ -75,14 +75,14 @@ function SheetLayer({ onClose, title, description, children, footer, size = 'md'
     }
   }, [restoreTarget])
 
-  // Mesma regra do Dialog: quem consome Esc para outra coisa (preventDefault) tem precedência.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  // Esc no overlay, não na window: o foco fica preso no painel, então o evento passa
+  // por aqui antes do listener de window do Dialog/galeria, e o preventDefault faz
+  // só a camada de cima fechar. Quem consumiu o Esc antes (Popover) tem precedência.
+  function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return
+    e.preventDefault()
+    onClose()
+  }
 
   const hasHeader = Boolean(title || description)
 
@@ -92,6 +92,7 @@ function SheetLayer({ onClose, title, description, children, footer, size = 'md'
       data-modal-overlay
       // z-[1000]: acima das camadas do dockview, como o Dialog.
       className="fixed inset-0 z-[1000] flex items-start justify-center bg-scrim px-g4 pt-g16 animate-fade-in"
+      onKeyDown={onKeyDown}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}

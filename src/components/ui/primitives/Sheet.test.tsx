@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
+import { Dialog } from '../Dialog'
 import { Sheet } from './Sheet'
 
 describe('Sheet', () => {
@@ -30,19 +31,47 @@ describe('Sheet', () => {
     expect(overlay.className).toContain('z-[1000]')
   })
 
-  it('Esc chama onClose; Esc já consumido (defaultPrevented) não', () => {
+  it('Esc dentro do painel chama onClose e consome o evento; Esc já consumido não fecha', () => {
     const onClose = vi.fn()
     render(
       <Sheet open onClose={onClose}>
-        conteúdo
+        <button>dentro</button>
       </Sheet>,
     )
-    const consumed = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    const inside = screen.getByRole('button', { name: 'dentro' })
+    const consumed = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
     consumed.preventDefault()
-    window.dispatchEvent(consumed)
+    inside.dispatchEvent(consumed)
     expect(onClose).not.toHaveBeenCalled()
-    fireEvent.keyDown(window, { key: 'Escape' })
+
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    inside.dispatchEvent(esc)
     expect(onClose).toHaveBeenCalledTimes(1)
+    expect(esc.defaultPrevented).toBe(true)
+  })
+
+  it('com um Dialog aberto por baixo, Esc dentro do Sheet fecha só o Sheet', () => {
+    const onDialogClose = vi.fn()
+    const onSheetClose = vi.fn()
+    render(
+      <>
+        <Dialog open onClose={onDialogClose} title="Por baixo">
+          conteúdo do dialog
+        </Dialog>
+        <Sheet open onClose={onSheetClose}>
+          <button>no sheet</button>
+        </Sheet>
+      </>,
+    )
+    const inside = screen.getByRole('button', { name: 'no sheet' })
+    expect(inside).toHaveFocus()
+    fireEvent.keyDown(inside, { key: 'Escape' })
+    expect(onSheetClose).toHaveBeenCalledTimes(1)
+    expect(onDialogClose).not.toHaveBeenCalled()
   })
 
   it('mousedown no scrim fecha; dentro do painel não', () => {
@@ -75,8 +104,9 @@ describe('Sheet', () => {
     const opener = screen.getByRole('button', { name: 'abrir' })
     opener.focus()
     fireEvent.click(opener)
-    expect(screen.getByRole('textbox', { name: 'campo' })).toHaveFocus()
-    fireEvent.keyDown(window, { key: 'Escape' })
+    const field = screen.getByRole('textbox', { name: 'campo' })
+    expect(field).toHaveFocus()
+    fireEvent.keyDown(field, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(opener).toHaveFocus()
   })

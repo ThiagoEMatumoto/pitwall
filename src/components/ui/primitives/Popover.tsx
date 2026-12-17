@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { cx } from '@/features/brand/cx'
 import { computeMenuPlacement, type MenuPlacement } from '../menu-placement'
+import { focusableIn } from './focusable'
 import { Surface } from './Surface'
 
 export interface PopoverProps {
@@ -50,6 +51,7 @@ function PopoverPanel({
 }: PopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const [placement, setPlacement] = useState<MenuPlacement | null>(null)
+  const focusedOnOpen = useRef(false)
 
   // Mesma medição do Menu portalizado: o painel nasce invisível em 0,0, mede a
   // altura natural e só então é posicionado (layout effect → sem flash).
@@ -84,6 +86,15 @@ function PopoverPanel({
     }
   }, [updatePlacement])
 
+  // Só depois de posicionado: antes disso o painel está visibility:hidden e o
+  // browser recusa o focus().
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!placement || !panel || focusedOnOpen.current) return
+    focusedOnOpen.current = true
+    ;(focusableIn(panel)[0] ?? panel).focus()
+  }, [placement])
+
   useEffect(() => {
     function onMouseDown(e: MouseEvent) {
       const target = e.target as Node
@@ -99,10 +110,12 @@ function PopoverPanel({
       anchorRef.current?.focus()
     }
     document.addEventListener('mousedown', onMouseDown)
-    document.addEventListener('keydown', onKey)
+    // Captura na window: roda antes do onKeyDown do Sheet, que pela árvore React
+    // também recebe o Esc vindo deste painel portalizado.
+    window.addEventListener('keydown', onKey, true)
     return () => {
       document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
     }
   }, [anchorRef, onOpenChange])
 
