@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { computeMenuPlacement, type MenuPlacement } from './menu-placement'
+import { useLayerPortal } from './primitives/layer'
 
 export interface MenuItem {
   label: string
@@ -96,6 +97,8 @@ export function Menu({ open, onClose, items, sections, children, portal, align =
   const ref = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const [placement, setPlacement] = useState<MenuPlacement | null>(null)
+  // Aberto de dentro de um Popover/Sheet, o painel portalizado conta como dentro deles.
+  useLayerPortal(panelRef)
 
   // Mede o painel renderizado (ainda invisível) e calcula o posicionamento:
   // abre pra baixo se couber, senão pra cima, sempre com max-height que respeita

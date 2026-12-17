@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom'
 import { cx } from '@/features/brand/cx'
 import { computeMenuPlacement, type MenuPlacement } from '../menu-placement'
 import { focusableIn } from './focusable'
+import { closestModal, LayerProvider, useCreateLayer } from './layer'
 import { Surface } from './Surface'
 
 export interface PopoverProps {
@@ -50,6 +51,7 @@ function PopoverPanel({
   'aria-label': ariaLabel,
 }: PopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  const layer = useCreateLayer(panelRef, false)
   const [placement, setPlacement] = useState<MenuPlacement | null>(null)
   const focusedOnOpen = useRef(false)
 
@@ -99,7 +101,8 @@ function PopoverPanel({
     function onMouseDown(e: MouseEvent) {
       const target = e.target as Node
       if (anchorRef.current?.contains(target)) return
-      if (panelRef.current?.contains(target)) return
+      // Camada, não DOM: clicar num portal aberto de dentro (Menu) não é clicar fora.
+      if (layer.contains(target)) return
       onOpenChange(false)
     }
     function onKey(e: KeyboardEvent) {
@@ -117,40 +120,81 @@ function PopoverPanel({
       document.removeEventListener('mousedown', onMouseDown)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [anchorRef, onOpenChange])
+  }, [anchorRef, onOpenChange, layer])
 
-  // Tab para fora fecha. relatedTarget nulo é o foco saindo da janela (troca de
-  // app) ou indo para o body: aí o popover continua aberto.
+  // Foco saindo da camada (painel ou portal registrado) fecha. Sem camada modal por
+  // baixo, relatedTarget nulo (troca de app, foco no body) mantém aberto.
+  // Dentro de um Sheet, o foco que escaparia para trás do overlay volta ao anchor:
+  // uma armadilha de focusin no document do Sheet roubaria o foco de portais legados
+  // não registrados (Menu antigo em Sheets), e o Popover conhece o próprio trigger.
   useEffect(() => {
     const panel = panelRef.current
     if (!panel) return
-    function onFocusOut(e: FocusEvent) {
-      const next = e.relatedTarget as Node | null
-      if (!next) return
-      if (panelRef.current?.contains(next) || anchorRef.current?.contains(next)) return
+    const modal = closestModal(layer)
+    const inside = (node: Node | null) =>
+      !!node && (layer.contains(node) || !!anchorRef.current?.contains(node))
+
+    function closeToAnchor() {
       onOpenChange(false)
+      anchorRef.current?.focus()
     }
-    panel.addEventListener('focusout', onFocusOut)
-    return () => panel.removeEventListener('focusout', onFocusOut)
-  }, [anchorRef, onOpenChange])
+
+    function onFocusOut(e: FocusEvent) {
+      if (!layer.contains(e.target as Node)) return
+      const next = e.relatedTarget as Node | null
+      if (inside(next) || (!next && !modal)) return
+      // Veredito depois do commit: o autoFocus de um portal filho (busca de um menu)
+      // roda antes de o portal se registrar na camada.
+      queueMicrotask(() => {
+        if (!panelRef.current || inside(next)) return
+        if (!modal || (next && modal.contains(next))) return onOpenChange(false)
+        // Nulo com a janela sem foco é troca de app, não fuga do Sheet.
+        if (!next && !document.hasFocus()) return
+        closeToAnchor()
+      })
+    }
+
+    // Tab na borda dentro de um Sheet: o próximo da tabulação fica fora do painel
+    // (depois do portal ou fora do documento), então fecha e volta ao trigger.
+    function onTabAtEdge(e: KeyboardEvent) {
+      if (e.key !== 'Tab' || e.defaultPrevented || !modal || !panel) return
+      const items = focusableIn(panel)
+      const active = document.activeElement
+      const atEdge =
+        items.length === 0 ||
+        (e.shiftKey ? active === items[0] || active === panel : active === items.at(-1))
+      if (!atEdge) return
+      e.preventDefault()
+      closeToAnchor()
+    }
+
+    document.addEventListener('focusout', onFocusOut)
+    panel.addEventListener('keydown', onTabAtEdge)
+    return () => {
+      document.removeEventListener('focusout', onFocusOut)
+      panel.removeEventListener('keydown', onTabAtEdge)
+    }
+  }, [anchorRef, onOpenChange, layer])
 
   return (
-    <Surface
-      ref={panelRef}
-      material="floating"
-      radius="card"
-      elevation={3}
-      role="dialog"
-      aria-label={ariaLabel}
-      tabIndex={-1}
-      style={placementStyle(placement)}
-      className={cx(
-        'fixed z-[1010] overflow-x-hidden overflow-y-auto outline-none',
-        placement && 'animate-popover-in',
-        className,
-      )}
-    >
-      {children}
-    </Surface>
+    <LayerProvider layer={layer}>
+      <Surface
+        ref={panelRef}
+        material="floating"
+        radius="card"
+        elevation={3}
+        role="dialog"
+        aria-label={ariaLabel}
+        tabIndex={-1}
+        style={placementStyle(placement)}
+        className={cx(
+          'fixed z-[1010] overflow-x-hidden overflow-y-auto outline-none',
+          placement && 'animate-popover-in',
+          className,
+        )}
+      >
+        {children}
+      </Surface>
+    </LayerProvider>
   )
 }
