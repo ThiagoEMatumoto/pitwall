@@ -36,6 +36,7 @@ import { derivePtyStatus } from './providers/pty-status'
 import { PROJECTS_ROOT, findTranscriptPath } from './transcript-path'
 import { readSubagentMetas } from './subagent-turns'
 import { scanTranscriptForSendMessage } from './session-link-pulse'
+import { createAppendScanner } from './jsonl-append-scan'
 import { getDb } from './db'
 import { latestSpawnArgs } from './spawn-args'
 
@@ -314,30 +315,42 @@ export function readTail(path: string): Promise<string> {
   })
 }
 
-// Título persistido no JSONL: custom-title (definido pelo usuário) tem prioridade
-// sobre ai-title (gerado). Lê o arquivo inteiro porque esses eventos podem estar em
-// qualquer posição; usado só no list-by-repo (poucas sessões por vez).
-export function readTranscriptTitle(path: string): string | null {
-  let content: string
+interface TranscriptTitles {
+  aiTitle: string | null
+  customTitle: string | null
+}
+
+function stepTitles(titles: TranscriptTitles, line: string): void {
+  // JSON.parse só nas linhas que podem ser título: as outras são a conversa.
+  if (!line.includes('-title"')) return
+  const trimmed = line.trim()
+  if (!trimmed) return
   try {
-    content = readFileSync(path, 'utf8')
+    const obj = JSON.parse(trimmed) as { type?: string; aiTitle?: string; customTitle?: string }
+    if (obj.type === 'custom-title' && obj.customTitle) titles.customTitle = obj.customTitle
+    else if (obj.type === 'ai-title' && obj.aiTitle) titles.aiTitle = obj.aiTitle
   } catch {
-    return null
+    // linha inválida — ignorar.
   }
-  let aiTitle: string | null = null
-  let customTitle: string | null = null
-  for (const line of content.split('\n')) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    try {
-      const obj = JSON.parse(trimmed) as { type?: string; aiTitle?: string; customTitle?: string }
-      if (obj.type === 'custom-title' && obj.customTitle) customTitle = obj.customTitle
-      else if (obj.type === 'ai-title' && obj.aiTitle) aiTitle = obj.aiTitle
-    } catch {
-      // linha inválida — ignorar.
-    }
-  }
-  return customTitle ?? aiTitle
+}
+
+const titleScanner = createAppendScanner<TranscriptTitles>(
+  () => ({ aiTitle: null, customTitle: null }),
+  stepTitles,
+)
+
+// Título persistido no JSONL: custom-title (definido pelo usuário) tem prioridade
+// sobre ai-title (gerado), e a última ocorrência de cada um vence. Eles podem estar
+// em qualquer posição, então a 1ª leitura varre o arquivo todo; as seguintes leem
+// só o que foi acrescentado (as listas de sessões chamam isto por sessão, a cada
+// refresh).
+export function readTranscriptTitle(path: string): string | null {
+  const scan = titleScanner.scan(path)
+  if (!scan) return null
+  // A linha sem '\n' no fim conta, como no split('\n'), mas não fica no cache.
+  const titles = { ...scan.state }
+  stepTitles(titles, scan.partial)
+  return titles.customTitle ?? titles.aiTitle
 }
 
 interface ContentItem {
