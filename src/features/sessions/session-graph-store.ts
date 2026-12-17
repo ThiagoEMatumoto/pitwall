@@ -44,7 +44,7 @@ export function useSessionGraph(): SessionGraph {
 
 export interface OpenContext {
   handoffs: Handoff[]
-  liveSessions: LiveSessionInfo[]
+  liveSessions: readonly Pick<LiveSessionInfo, 'ccSessionId'>[]
 }
 
 function currentOpenContext(): OpenContext {

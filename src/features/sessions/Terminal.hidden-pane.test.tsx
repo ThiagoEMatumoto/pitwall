@@ -27,6 +27,8 @@ const h = vi.hoisted(() => {
     chatRenders: [] as { kind: string | null; paused: boolean }[],
     term: null as import('@xterm/headless').Terminal | null,
     focusCalls: 0,
+    headerActivity: null as SessionActivity | null,
+    hudActivity: null as SessionActivity | null,
     session: {
       exited: false,
       exitCode: null,
@@ -128,9 +130,19 @@ vi.mock('./terminal-atlas', () => ({
   clearSharedAtlas: () => {},
 }))
 vi.mock('./useSession', () => ({ useSession: () => h.session }))
-vi.mock('./SessionHeader', () => ({ SessionHeader: () => null }))
+vi.mock('./SessionHeader', () => ({
+  SessionHeader: (p: { activity: SessionActivity | null }) => {
+    h.headerActivity = p.activity
+    return null
+  },
+}))
 vi.mock('./useSessionFeature', () => ({ useSessionFeature: () => null }))
-vi.mock('./AgentHud', () => ({ AgentHud: () => null }))
+vi.mock('./AgentHud', () => ({
+  AgentHud: (p: { activity: SessionActivity | null }) => {
+    h.hudActivity = p.activity
+    return null
+  },
+}))
 vi.mock('./voice/SummaryChip', () => ({ SummaryChip: () => null }))
 vi.mock('./Composer', async () => {
   const { forwardRef } = await import('react')
@@ -163,6 +175,11 @@ vi.mock('./tui-picker-parser', async (importOriginal) => {
   const real = await importOriginal<typeof import('./tui-picker-parser')>()
   return { ...real, parseTuiPicker: vi.fn(real.parseTuiPicker) }
 })
+// Conta os renders do TerminalHost pela própria sonda (desligada aqui, mas chamada).
+vi.mock('@/lib/perf-probe', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/perf-probe')>()
+  return { ...real, perfCount: vi.fn(real.perfCount) }
+})
 vi.mock('../../../shared/tui/read-tail', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../shared/tui/read-tail')>()
   return { ...real, readBufferTail: vi.fn(real.readBufferTail) }
@@ -172,6 +189,7 @@ import { Terminal } from './Terminal'
 import { parseTuiMenuFull } from './tui-menu-parser'
 import { parseTuiPicker } from './tui-picker-parser'
 import { readBufferTail } from '../../../shared/tui/read-tail'
+import { perfCount } from '@/lib/perf-probe'
 import { useToastStore } from '@/features/notifications/toast-store'
 import { adoptRelaunchedSession, holdPaneForRelaunch, useAppStore } from '@/store/appStore'
 
@@ -613,5 +631,95 @@ describe('Terminal: foco ao montar', () => {
     await settle(0)
 
     expect(h.focusCalls).toBe(1)
+  })
+})
+
+describe('Terminal: activity que só muda texto e hora', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    h.backlog = Promise.resolve('')
+    h.activityListeners.clear()
+    h.headerActivity = null
+    h.hudActivity = null
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    useAppStore.setState({ liveSessions: [] })
+  })
+
+  const hostRenders = () =>
+    vi.mocked(perfCount).mock.calls.filter(([name]) => name === 'TerminalHost').length
+
+  function emit(patch: Partial<SessionActivity>) {
+    const activity: SessionActivity = {
+      ccSessionId: 'cc1',
+      status: 'working',
+      name: null,
+      title: null,
+      lastText: null,
+      lastActivityAt: 1,
+      model: null,
+      ...patch,
+    }
+    act(() => h.activityListeners.forEach((cb) => cb(activity)))
+  }
+
+  it('não re-renderiza o TerminalHost; header e HUD recebem o activity novo', async () => {
+    await mount()
+    emit({ lastText: 'início' })
+    await settle(SETTLED_MS)
+    const before = hostRenders()
+
+    for (let i = 0; i < 10; i++) {
+      emit({ lastText: `texto ${i}`, lastActivityAt: 100 + i, tokens: { output: i, context: i } })
+    }
+
+    expect(hostRenders()).toBe(before)
+    expect(h.headerActivity).toMatchObject({ lastText: 'texto 9', lastActivityAt: 109 })
+    expect(h.hudActivity).toMatchObject({ lastText: 'texto 9', lastActivityAt: 109 })
+
+    emit({ status: 'idle', lastText: 'texto 9', lastActivityAt: 109 })
+    expect(hostRenders()).toBeGreaterThan(before)
+  })
+
+  it('Codex: o tick do liveSessions não re-renderiza o TerminalHost; o HUD segue o status', async () => {
+    const codex = { id: 'cx1', repoId: 'r1', provider: 'codex' } as Session
+    const live = (status: LiveSessionInfo['status'], lastActivityAt: number): LiveSessionInfo => ({
+      id: 'cx1',
+      ccSessionId: 'cc-cx',
+      name: null,
+      title: null,
+      status,
+      repo: null,
+      projectName: null,
+      projectIcon: null,
+      projectColor: null,
+      lastActivityAt,
+      lastText: null,
+    })
+    useAppStore.setState({ liveSessions: [live('working', 1)] })
+    render(
+      <Terminal
+        session={codex}
+        repoLabel="web"
+        repoPath="/tmp"
+        projectName="p"
+        onClose={() => {}}
+      />,
+    )
+    await settle(SETTLED_MS)
+    expect(h.hudActivity).toMatchObject({ status: 'working', lastActivityAt: 1 })
+    const before = hostRenders()
+
+    for (let i = 2; i <= 11; i++)
+      act(() => useAppStore.setState({ liveSessions: [live('working', i)] }))
+
+    expect(hostRenders()).toBe(before)
+    expect(h.hudActivity).toMatchObject({ status: 'working', lastActivityAt: 11 })
+
+    act(() => useAppStore.setState({ liveSessions: [live('idle', 11)] }))
+    expect(hostRenders()).toBeGreaterThan(before)
+    expect(h.hudActivity).toMatchObject({ status: 'idle' })
   })
 })

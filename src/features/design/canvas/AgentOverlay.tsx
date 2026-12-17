@@ -17,6 +17,7 @@ import { rowLabel } from '../sidebar/LayerRow'
 import { artboardRectToScreen, artboardScreenRect, type Viewport } from './geometry'
 import {
   FADE_OUT_MS,
+  nextPresenceChange,
   presenceStage,
   presenceTargets,
   presenceText,
@@ -26,8 +27,6 @@ import {
   type PresenceStage,
 } from './agent-presence'
 
-// Stage transitions (enter → steady → done → leave) are time-driven.
-const TICK_MS = 100
 const PILL_HEIGHT = 20
 const PILL_GAP = 2
 // Whole-artboard pill: inset from the frame corner, clear of the label line.
@@ -182,11 +181,15 @@ export function AgentOverlay() {
   const hasItems = items.length > 0
   const watchedKey = [...new Set(items.map((i) => i.artboardId))].join('|')
 
+  // Stage transitions (enter → steady → done → leave) are time-driven: one
+  // timer to the next boundary instead of a 100ms tick. Re-armed every render
+  // (sem deps), so a timer that fires a hair early just schedules the next one.
+  const nextChangeAt = nextPresenceChange(items, now)
   useEffect(() => {
-    if (!hasItems) return
-    const timer = setInterval(bump, TICK_MS)
-    return () => clearInterval(timer)
-  }, [hasItems])
+    if (nextChangeAt === null) return
+    const timer = setTimeout(bump, Math.max(0, nextChangeAt - Date.now()) + 1)
+    return () => clearTimeout(timer)
+  })
 
   // Node rects live in the bridge cache, not in React state: tick on change.
   useEffect(() => {

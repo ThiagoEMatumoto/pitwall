@@ -1,6 +1,7 @@
 import { liveSessionLabel } from '@/features/session-switcher/session-label'
 import { fuzzyScore } from '@/features/sessions/mention-parser'
 import type { AttentionReason, LiveSessionInfo } from '../../../shared/types/ipc'
+import type { LiveSessionCore } from '@/store/live-session-selectors'
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 import type { SendPromptError, SendPromptWhen } from '../../../shared/types/send-prompt'
 
@@ -41,7 +42,7 @@ function uniqueAliases(targets: SendTarget[]): SendTarget[] {
   )
 }
 
-export function buildTargets(live: LiveSessionInfo[], nodes: SessionGraphNode[]): SendTarget[] {
+export function buildTargets(live: readonly LiveSessionCore[], nodes: SessionGraphNode[]): SendTarget[] {
   const bySession = new Map(nodes.map((n) => [n.sessionId, n]))
   const targets = live
     .filter((s) => s.status !== 'ended')

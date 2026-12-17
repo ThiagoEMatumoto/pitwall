@@ -129,7 +129,8 @@ export function useChatTranscript(
 }
 
 // Ctrl+G edita o arquivo com o diálogo aberto, e nada na tela do menu muda (o
-// fingerprint não tem o texto do plano): só relendo de tempos em tempos.
+// fingerprint não tem o texto do plano), e nenhum watcher do main olha
+// ~/.claude/plans: só relendo de tempos em tempos.
 export const PLAN_FILE_POLL_MS = 1000
 
 // Conteúdo de um arquivo de plano (~/.claude/plans) via IPC read-only. null

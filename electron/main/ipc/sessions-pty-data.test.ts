@@ -19,6 +19,7 @@ const seam = vi.hoisted(() => {
       return this.destroyed
     },
     send: (channel: string, payload: unknown) => sent.push({ to: id, channel, payload }),
+    once: () => {},
   })
   const main = webContentsOf(1)
   return {
@@ -130,8 +131,29 @@ function getBacklog(sessionId: string): string {
   return backlogReplies().at(-1)!.backlog!
 }
 
+// A inscrição como o preload a faz quando um Terminal da sessão monta.
+function subscribe(sender: unknown, sessionId: string): void {
+  seam.events.get('pty:subscribe')!({ sender }, sessionId)
+}
+
+// O cancelamento como o preload o faz quando o último Terminal da sessão desmonta.
+function unsubscribe(sender: unknown, sessionId: string): void {
+  seam.events.get('pty:unsubscribe')!({ sender }, sessionId)
+}
+
 const channelsTo = (to: number) => seam.sent.filter((s) => s.to === to).map((s) => s.channel)
 const ptyChannels = () => channelsTo(1).filter((c) => c.startsWith('pty:'))
+
+// O pty:data da sessão que uma janela específica recebeu a partir do envio `from`.
+function liveTo(window: number, sessionId: string, from = 0): string {
+  return seam.sent
+    .slice(from)
+    .filter((s) => s.to === window && s.channel === 'pty:data')
+    .map((s) => s.payload as { sessionId: string; data: string })
+    .filter((e) => e.sessionId === sessionId)
+    .map((e) => e.data)
+    .join('')
+}
 
 // O que um terminal montado no envio de índice `from` recebeu ao vivo até `to`.
 function live(sessionId: string, from: number, to = seam.sent.length): string {
@@ -180,7 +202,12 @@ describe('pty:data coalescido no ipc/sessions', () => {
     seam.cap = Infinity
     seam.sent.length = 0
     seam.main.destroyed = false
+    // O router guarda as inscrições entre os casos: cada caso começa com a janela
+    // principal limpa e com um terminal aberto em cada sessão.
+    for (const wc of seam.windows) seam.events.get('pty:subscriptions-reset')!({ sender: wc })
     seam.windows = [seam.main]
+    subscribe(seam.main, ID)
+    subscribe(seam.main, OTHER)
   })
   afterEach(() => {
     // Fecha as janelas abertas antes de devolver os timers reais.
@@ -221,6 +248,7 @@ describe('pty:data coalescido no ipc/sessions', () => {
   it('a resposta do backlog vai só para o remetente do pedido', () => {
     const other = seam.webContentsOf(2)
     seam.windows = [seam.main, other]
+    subscribe(other, ID)
     emitData(ID, 'a')
     emitData(ID, 'b')
 
@@ -228,6 +256,95 @@ describe('pty:data coalescido no ipc/sessions', () => {
 
     expect(channelsTo(2)).toEqual(['pty:data', 'pty:data', 'sessions:backlog'])
     expect(channelsTo(1)).toEqual(['pty:data', 'pty:data'])
+  })
+
+  it('janela sem terminal da sessão não recebe o pty:data dela', () => {
+    const other = seam.webContentsOf(2)
+    seam.windows = [seam.main, other]
+    subscribe(other, OTHER)
+
+    emitData(ID, 'a')
+    emitData(OTHER, 'x')
+    expect(seam.sent.filter((s) => s.to === 2).map((s) => s.payload)).toEqual([
+      { sessionId: OTHER, data: 'x' },
+    ])
+
+    seam.events.get('pty:unsubscribe')!({ sender: other }, OTHER)
+    emitData(OTHER, 'y')
+    vi.advanceTimersByTime(PTY_DATA_WINDOW_MS * 2)
+    expect(channelsTo(2)).toEqual(['pty:data'])
+    // A inscrita continua recebendo: o y saiu, só não foi para a janela 2.
+    expect(seam.sent.filter((s) => s.to === 1).map((s) => s.payload)).toEqual([
+      { sessionId: ID, data: 'a' },
+      { sessionId: OTHER, data: 'x' },
+      { sessionId: OTHER, data: 'y' },
+    ])
+  })
+
+  it('terminal aberto depois de a sessão já ter produzido saída: o backlog traz tudo, sem duplicar', () => {
+    const late = seam.webContentsOf(3)
+    seam.windows = [seam.main, late]
+    unsubscribe(seam.main, ID)
+
+    // Nenhum terminal desta sessão: o eco que abre a janela, a rajada e a cauda
+    // ainda na janela do coalescer não viram IPC.
+    for (let i = 0; i < 20; i++) emitData(ID, `antes ${i}\r\n`)
+    vi.advanceTimersByTime(PTY_DATA_WINDOW_MS * 2)
+    emitData(ID, 'eco ')
+    emitData(ID, 'na janela\r\n')
+    expect(seam.sent.filter((s) => s.channel === 'pty:data')).toEqual([])
+    const produced = seam.backlog.get(ID)!
+
+    const mountedAt = seam.sent.length
+    subscribe(late, ID)
+    requestBacklog('r9', ID, late)
+    expect(backlogReplies()).toEqual([{ requestId: 'r9', backlog: produced }])
+
+    emitData(ID, 'depois 1\r\n')
+    vi.advanceTimersByTime(PTY_DATA_WINDOW_MS * 2)
+    emitData(ID, 'depois 2\r\n')
+    vi.advanceTimersByTime(PTY_DATA_WINDOW_MS * 2)
+
+    // A cauda que estava na janela sai antes da resposta (o replay a descarta,
+    // o backlog já a tem); depois dela, só o que é novo.
+    expect(channelsTo(3)).toEqual(['pty:data', 'sessions:backlog', 'pty:data', 'pty:data'])
+    const repliedAt = seam.sent.findIndex((s) => s.channel === 'sessions:backlog')
+    expect(liveTo(3, ID, repliedAt)).toBe('depois 1\r\ndepois 2\r\n')
+    expect(replayScreen(ID, mountedAt)).toBe(produced + 'depois 1\r\ndepois 2\r\n')
+    expect(liveTo(1, ID)).toBe('')
+  })
+
+  it('pane fecha no meio da saída e reabre: o backlog do reabrir cobre o buraco', () => {
+    const pane = seam.webContentsOf(3)
+    seam.windows = [seam.main, pane]
+    unsubscribe(seam.main, ID)
+    subscribe(pane, ID)
+    requestBacklog('r1', ID, pane)
+
+    emitData(ID, 'visto\r\n')
+    emitData(ID, 'pendente\r\n')
+    // Fecha com bytes ainda na janela do coalescer: eles e o que vem depois não
+    // vão para ninguém.
+    unsubscribe(pane, ID)
+    const closedAt = seam.sent.length
+    emitData(ID, 'buraco\r\n')
+    vi.advanceTimersByTime(PTY_DATA_WINDOW_MS * 2)
+    expect(seam.sent.slice(closedAt)).toEqual([])
+    expect(liveTo(3, ID)).toBe('visto\r\n')
+
+    const reopenedAt = seam.sent.length
+    subscribe(pane, ID)
+    requestBacklog('r2', ID, pane)
+    expect(backlogReplies().at(-1)).toEqual({
+      requestId: 'r2',
+      backlog: 'visto\r\npendente\r\nburaco\r\n',
+    })
+    emitData(ID, 'depois\r\n')
+    vi.advanceTimersByTime(PTY_DATA_WINDOW_MS * 2)
+
+    expect(channelsTo(3).slice(-2)).toEqual(['sessions:backlog', 'pty:data'])
+    expect(replayScreen(ID, reopenedAt)).toBe(seam.backlog.get(ID))
+    expect(seam.backlog.get(ID)).toBe('visto\r\npendente\r\nburaco\r\ndepois\r\n')
   })
 
   it('erro ao ler o backlog vira resposta de erro para o pedido', () => {

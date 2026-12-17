@@ -80,7 +80,7 @@ function isAsleepChild(h: Pick<Handoff, 'childAsleep' | 'dismissedAt'>): boolean
 // como qualquer aba aberta — e some de novo quando ele fecha a aba.
 export function hiddenCrewSessionIds(
   handoffs: Handoff[],
-  liveSessions: LiveSessionInfo[],
+  liveSessions: readonly Pick<LiveSessionInfo, 'id' | 'ccSessionId'>[],
   // Chaves de openPaneKeys.
   openPaneKeys: Set<string>,
   // sessions.id → handoff do vínculo pela CONVERSA (hierarchyHandoffMap do grafo).

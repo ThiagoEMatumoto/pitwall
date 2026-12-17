@@ -28,6 +28,8 @@ const seam = vi.hoisted(() => ({
 }))
 
 vi.mock('./pty-manager', () => ({ ptyManager: { runningIds: () => seam.running } }))
+// Implementação real, só contada: quantas vezes o resolvedor remonta as candidatas.
+vi.mock('./feature-store', { spy: true })
 vi.mock('./notify', () => ({
   broadcast: (channel: string, p: { sessionId: string; featureId: string | null }) => {
     if (channel === 'session:feature-changed') seam.broadcasts.push(p)
@@ -55,7 +57,7 @@ vi.mock('node:fs', async (orig) => {
 
 import { app } from 'electron'
 import { closeDb, getDb } from './db'
-import { create as createFeature, setRepos } from './feature-store'
+import { create as createFeature, listActiveFeaturesByProject, setRepos } from './feature-store'
 import { resolveLiveSessionFeatures } from './feature-session-live'
 
 const line = (branch: string) => `{"type":"assistant","gitBranch":"${branch}","x":1}\n`
@@ -185,6 +187,27 @@ describe('resolveLiveSessionFeatures', () => {
     seam.firstPrompt.set(cc, 'arruma o cache de sessao do checkout')
     resolveLiveSessionFeatures()
     expect(featureOf(s)).toBe(f.id)
+  })
+
+  it('fuzzy pendente: as candidatas são montadas uma vez por geração, não a cada tick', () => {
+    const s = `s-pend-${n}`
+    const cc = `cc-pend-${n}`
+    createFeature({ projectId: 'proj-1', title: 'outra coisa qualquer' })
+    addSession(s, cc)
+    seam.cwd.set(cc, '/r/api')
+    vi.mocked(listActiveFeaturesByProject).mockClear()
+    resolveLiveSessionFeatures()
+    resolveLiveSessionFeatures()
+    resolveLiveSessionFeatures()
+    expect(featureOf(s)).toBeNull()
+    expect(vi.mocked(listActiveFeaturesByProject)).toHaveBeenCalledTimes(1)
+
+    // Feature nova muda a geração: entra nas candidatas do tick seguinte.
+    const f = createFeature({ projectId: 'proj-1', title: 'arruma o cache de sessao' })
+    seam.firstPrompt.set(cc, 'arruma o cache de sessao do checkout')
+    resolveLiveSessionFeatures()
+    expect(featureOf(s)).toBe(f.id)
+    expect(vi.mocked(listActiveFeaturesByProject)).toHaveBeenCalledTimes(2)
   })
 
   it('rascunho oculto (auto, sem registro) não recebe a sessão pela branch', () => {

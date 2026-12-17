@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Menu } from '@/components/ui/Menu'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
 import {
   canOpenGraphNode,
@@ -176,7 +176,7 @@ export function ConnectedChips({
   const links = useMemo(() => sessionLinks(graph, sessionId), [graph, sessionId])
   const self = graph.nodes.find((n) => n.sessionId === sessionId)
   const handoffs = useHandoffsStore((s) => s.handoffs)
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   const openCtx = useMemo(() => ({ handoffs, liveSessions }), [handoffs, liveSessions])
 
   const chips: ReactNode[] = []

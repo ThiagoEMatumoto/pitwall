@@ -11,6 +11,8 @@ import { RESPOND_NOTICE, respondGuarded, sameDecision } from './permission-respo
 // (o label do No vira o texto), e sem isso o card voltaria clicável no meio.
 const SENT_HOLD_MS = 3000
 // Sem PTY local (quick look em chat), o menu vem do espelho headless do main.
+// Poll e não evento: attention:changed não carrega as opções do menu, então uma
+// mudança só nas opções passaria sem aviso.
 const MAIN_POLL_MS = 1200
 
 // Identidade do pedido que o "Enviado" segura. No amend a TUI reescreve o label

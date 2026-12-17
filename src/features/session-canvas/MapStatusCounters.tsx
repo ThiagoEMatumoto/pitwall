@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/appStore'
+import { useLiveActivityById } from '@/store/live-session-selectors'
 import { cycleAttention, getAttentionQueue } from '@/features/session-switcher/useAttentionQueue'
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 import { TONE_COLOR, indicatorFor, mapCounters, type IndicatorTone } from './card-indicator'
@@ -38,13 +38,12 @@ export function MapStatusCounters({
   projectScope: boolean
   onCenter: (sessionId: string) => void
 }) {
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const live = useLiveActivityById()
   const tails = useCardViewStore((s) => s.tails)
   const { workingSince } = useMapLive()
   const cursor = useRef<Record<string, number>>({})
 
   const byTone = useMemo(() => {
-    const live = new Map(liveSessions.map((s) => [s.id, s]))
     return nodes.map((n) => {
       const tail = tails[n.sessionId]
       const ind = indicatorFor(
@@ -55,7 +54,7 @@ export function MapStatusCounters({
       )
       return { sessionId: n.sessionId, tone: ind.tone }
     })
-  }, [nodes, liveSessions, tails, workingSince])
+  }, [nodes, live, tails, workingSince])
   const counters = mapCounters(byTone.map((t) => t.tone))
   const count: Record<CountedTone, number> = {
     working: counters.working,

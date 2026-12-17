@@ -180,24 +180,31 @@ function summarizeAssistantTurn(content: string | RawContentItem[] | undefined):
 // PURO: conteúdo de um agent-<hash>.jsonl → contagem de turnos + resumos. Cada
 // linha type==='assistant' é um turno do subagente (todas isSidechain). Tolerante a
 // linha malformada (pula a linha, nunca o arquivo).
-export function parseSubagentTurns(jsonl: string): { turnCount: number; turns: string[] } {
-  let turnCount = 0
-  const turns: string[] = []
-  for (const raw of jsonl.split('\n')) {
-    const line = raw.trim()
-    if (!line) continue
-    let obj: RawLine
-    try {
-      obj = JSON.parse(line) as RawLine
-    } catch {
-      continue
-    }
-    if (obj.type !== 'assistant') continue
-    turnCount += 1
-    const text = summarizeAssistantTurn(obj.message?.content)
-    if (text) turns.push(text)
+export interface SubagentTurns {
+  turnCount: number
+  turns: string[]
+}
+
+// Uma linha do .jsonl do subagente: quem lê o arquivo aos pedaços soma linha a linha.
+export function stepSubagentTurn(acc: SubagentTurns, raw: string): void {
+  const line = raw.trim()
+  if (!line) return
+  let obj: RawLine
+  try {
+    obj = JSON.parse(line) as RawLine
+  } catch {
+    return
   }
-  return { turnCount, turns }
+  if (obj.type !== 'assistant') return
+  acc.turnCount += 1
+  const text = summarizeAssistantTurn(obj.message?.content)
+  if (text) acc.turns.push(text)
+}
+
+export function parseSubagentTurns(jsonl: string): SubagentTurns {
+  const acc: SubagentTurns = { turnCount: 0, turns: [] }
+  for (const raw of jsonl.split('\n')) stepSubagentTurn(acc, raw)
+  return acc
 }
 
 // Subtypes de linha type:'system' que VALEM mostrar no chat (curadoria). O resto

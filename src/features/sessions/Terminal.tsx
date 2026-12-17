@@ -1,6 +1,6 @@
 import '@xterm/xterm/css/xterm.css'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { Terminal as Xterm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -63,11 +63,18 @@ import { TERMINAL_FONT_FAMILY } from '@/lib/terminal-font'
 import { useFilesStore } from '@/lib/files-store'
 import { xtermTheme } from '@/lib/themes'
 import { getCurrentThemeTokens, onThemeChange } from '@/app/useTheme'
-import type { GpuStatus, PermissionMode, Session, SessionActivity } from '../../../shared/types/ipc'
+import type {
+  GpuStatus,
+  LiveSessionInfo,
+  PermissionMode,
+  Session,
+  SessionActivity,
+} from '../../../shared/types/ipc'
 import { CLAUDE_ONLY_REASON, providerSupports } from '../../../shared/agent-providers'
 import { stripQueryReplies } from './terminal-replies'
 import { perfCount, perfEnd, perfKeyWrite, perfStart } from '@/lib/perf-probe'
 import { useStableCallback } from '@/lib/use-stable-callback'
+import { createValueCell, useCellSelector, useCellValue, type ValueCell } from '@/lib/value-cell'
 import { preferredSessionTitle } from '../../../shared/session-title'
 
 // Cache módulo-level: o status de GPU é imutável durante o processo (decidido no
@@ -347,7 +354,14 @@ function TerminalHost({
     y: number
     hasSelection: boolean
   } | null>(null)
-  const [activity, setActivity] = useState<SessionActivity | null>(null)
+  // Activity numa célula, não em estado: lastText/lastActivityAt/tokens mudam a cada
+  // evento (~3/s por sessão) e re-renderizariam o host inteiro. O host assina só os
+  // recortes que lê; header e HUD, que mostram o resto, assinam a célula (Live*).
+  const [activityCell] = useState(() => createValueCell<SessionActivity | null>(null))
+  const activityStatus = useCellSelector(activityCell, (a) => a?.status)
+  const activityName = useCellSelector(activityCell, (a) => a?.name ?? null)
+  const activityModel = useCellSelector(activityCell, (a) => a?.model ?? null)
+  const hasSubagents = useCellSelector(activityCell, (a) => (a?.subagents?.length ?? 0) > 0)
   // Modo de permissão ativo (lido do rodapé do xterm via detectFooterMode).
   const [currentMode, setCurrentMode] = useState<PermissionMode | null>(null)
   // Menu TUI pendente (AskUserQuestion/aprovação de plano) parseado do tail do
@@ -553,10 +567,10 @@ function TerminalHost({
     }
     // Pane oculta não parseia: o scan da volta (syncVisibility) cobre.
     if (!visibleRef.current) return
-    applyTuiMenu(gateMenuByStatus(readTuiMenu(), activity?.status))
+    applyTuiMenu(gateMenuByStatus(readTuiMenu(), activityStatus))
     applyTuiPicker(readTuiPicker())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activity?.status, exited])
+  }, [activityStatus, exited])
 
   useEffect(() => {
     setTitle(session.title ?? null)
@@ -593,7 +607,7 @@ function TerminalHost({
     void sessionsApi.watchActivity(ccSessionId)
     const off = sessionsApi.onActivity((a) => {
       if (a.ccSessionId === ccSessionId) {
-        setActivity((prev) => (prev && sameActivity(prev, a) ? prev : a))
+        activityCell.set((prev) => (prev && sameActivity(prev, a) ? prev : a))
         statusRef.current = a.status
       }
     })
@@ -601,27 +615,35 @@ function TerminalHost({
       off()
       void sessionsApi.unwatchActivity(ccSessionId)
     }
-  }, [ccSessionId, exited])
+  }, [ccSessionId, exited, activityCell])
 
   // Codex não tem ccSessionId nem watch per-sessão: o status vem da PTY pelo
   // batch global, já mesclado no liveSessions. Sem isto o HUD ficava em "Iniciando".
-  const liveFromPty = useAppStore((s) =>
-    caps.nativeTranscript ? null : (s.liveSessions.find((x) => x.id === session.id) ?? null),
-  )
+  // Assinatura fora do render: o item muda a cada tick do stream e só a célula precisa dele.
+  const nativeTranscript = caps.nativeTranscript
   useEffect(() => {
-    if (!liveFromPty || exited) return
-    const next: SessionActivity = {
-      ccSessionId: liveFromPty.ccSessionId,
-      status: liveFromPty.status,
-      name: null,
-      title: null,
-      lastText: null,
-      lastActivityAt: liveFromPty.lastActivityAt,
-      model: null,
+    if (nativeTranscript || exited) return
+    let last: LiveSessionInfo | null = null
+    const sync = () => {
+      const live = useAppStore.getState().liveSessions.find((x) => x.id === session.id) ?? null
+      if (live === last) return
+      last = live
+      if (!live) return
+      const next: SessionActivity = {
+        ccSessionId: live.ccSessionId,
+        status: live.status,
+        name: null,
+        title: null,
+        lastText: null,
+        lastActivityAt: live.lastActivityAt,
+        model: null,
+      }
+      activityCell.set((prev) => (prev && sameActivity(prev, next) ? prev : next))
+      statusRef.current = live.status
     }
-    setActivity((prev) => (prev && sameActivity(prev, next) ? prev : next))
-    statusRef.current = liveFromPty.status
-  }, [liveFromPty, exited])
+    sync()
+    return useAppStore.subscribe(sync)
+  }, [nativeTranscript, session.id, exited, activityCell])
 
   // Título de exibição da sessão não-filha (sessions.auto_title), atualizado ao
   // vivo pelo session:auto-titled no liveSessions. O main nunca grava em filha.
@@ -635,14 +657,14 @@ function TerminalHost({
   const manualTitle = titleSource === 'manual' ? title : null
   const ownTitle = preferredSessionTitle({ manualTitle, autoTitle })
   const isAutoTitle = ownTitle != null && manualTitle == null
-  const displayTitle = ownTitle ?? activity?.name ?? title ?? repoLabel
+  const displayTitle = ownTitle ?? activityName ?? title ?? repoLabel
   // A sessão tem nome próprio (não é só o fallback pro label da pasta)? Só então o
   // título é exibido no header — a aba do dockview já mostra o nome da sessão, então
   // sem nome custom o header mostra só o projeto + path (evita o nome repetido).
   // Rename manual conta como nomeada mesmo que coincida com o label do repo.
   const isNamed =
     ownTitle != null ||
-    ((activity?.name ?? title) != null && (activity?.name ?? title) !== repoLabel)
+    ((activityName ?? title) != null && (activityName ?? title) !== repoLabel)
 
   // Reflete o nome legível na aba do dockview. Ref pra callback evita re-disparar
   // quando o wrapper recria onTitleChange a cada render (dep só no displayTitle).
@@ -654,16 +676,16 @@ function TerminalHost({
 
   // Só dá pra injetar /rename quando o claude está no prompt; em 'working' ele
   // está ocupado e a injeção concatenaria no meio de um comando/output.
-  const canRename = !activity || activity.status !== 'working'
+  const canRename = activityStatus !== 'working'
 
   // Troca de modelo/esforço é mais restrita que o rename: só em 'idle'. Em
   // 'waiting' pode haver um prompt de permissão aberto — injetar texto ali
   // responderia o prompt errado.
-  const canSwitchModel = !exited && activity?.status === 'idle'
+  const canSwitchModel = !exited && activityStatus === 'idle'
 
   // O modelo ativo suporta xhigh? Gate do 'ultracode' no menu do EffortPill
   // (opus/sonnet sim, haiku não; modelo ainda desconhecido → false).
-  const xhighCapable = modelSupportsXhigh(activity?.model ?? null)
+  const xhighCapable = modelSupportsXhigh(activityModel)
 
   // Injeção sanitizada: os valores vêm EXCLUSIVAMENTE das whitelists literais
   // do ModelPill — nunca texto livre. \x15 (Ctrl+U) limpa a linha do prompt
@@ -726,7 +748,7 @@ function TerminalHost({
   // Lê a pendência via ref pra não re-rodar quando ela muda — só na troca de status.
   useEffect(() => {
     const prev = prevStatusRef.current
-    const current = activity?.status ?? null
+    const current = activityStatus ?? null
     prevStatusRef.current = current
     if (exited) return
     const { apply, pending: rest } = nextPendingApply(prev, current, pendingRef.current)
@@ -743,7 +765,7 @@ function TerminalHost({
     }
     setPending(rest)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activity?.status, exited])
+  }, [activityStatus, exited])
 
   // Seleção DIRETA de modo de permissão: a CLI só cicla (Shift+Tab), sem set-exato. "Pulamos"
   // mandando Shift+Tab e, APÓS cada um, lendo o modo do rodapé REAL renderizado no buffer do
@@ -1449,8 +1471,8 @@ function TerminalHost({
 
   // A barra só lê status e modelo (o tipo da prop garante): recortar aqui evita
   // refazê-la, e o Composer com ela, a cada token ou texto novo do transcript.
-  const toolbarStatus = activity?.status
-  const toolbarModel = activity?.model ?? null
+  const toolbarStatus = activityStatus
+  const toolbarModel = activityModel
   const toolbarActivity = useMemo<ToolbarActivity | null>(
     () => (toolbarStatus ? { status: toolbarStatus, model: toolbarModel } : null),
     [toolbarStatus, toolbarModel],
@@ -1521,20 +1543,20 @@ function TerminalHost({
       onKeyDown={onSessionKeyDown}
     >
       {chrome === 'full' && (
-        <SessionHeader
+        <LiveSessionHeader
+          cell={activityCell}
           projectName={projectName}
           projectIcon={projectIcon}
           projectColor={projectColor}
           repoLabel={repoLabel}
           repoPath={repoPath}
           displayTitle={displayTitle}
-          nameValue={ownTitle ?? activity?.name ?? title ?? ''}
+          nameValue={ownTitle ?? activityName ?? title ?? ''}
           isNamed={isNamed}
           titleHint={isAutoTitle ? 'Título automático — clique para renomear' : null}
           canRename={canRename}
           onCommitRename={commitRename}
           exited={exited}
-          activity={activity}
           claudeNotFound={claudeNotFound}
           exitCode={exitCode}
           error={error}
@@ -1648,7 +1670,7 @@ function TerminalHost({
             ref={chatViewRef}
             sessionId={session.id}
             ccSessionId={ccSessionId}
-            status={activity?.status}
+            status={activityStatus}
             onToggleMode={onToggleMode && toggleMode}
             // Cliques nos cards interativos → teclas no PTY vivo, mesmo write()
             // do onForwardKey do composer (ver respond-keys).
@@ -1732,8 +1754,8 @@ function TerminalHost({
       {/* Com hudStatus quem monta (a modal do mapa) já mostra o status no header:
           o HUD só aparece se houver subagentes — sem eles, era o mesmo
           "trabalhando há Xs" repetido numa faixa a mais. */}
-      {!exited && composer === 'full' && (!hudStatus || (activity?.subagents?.length ?? 0) > 0) && (
-        <AgentHud activity={activity} status={hudStatus} />
+      {!exited && composer === 'full' && (!hudStatus || hasSubagents) && (
+        <LiveAgentHud cell={activityCell} status={hudStatus} />
       )}
 
       {/* Resumo falado do último turno (modo voz) — faixa acima do composer,
@@ -1795,4 +1817,24 @@ function TerminalHost({
       )}
     </div>
   )
+}
+
+type ActivityCell = ValueCell<SessionActivity | null>
+
+// Header e HUD mostram os campos voláteis do activity (lastText, lastActivityAt, tokens,
+// subagents): assinam a célula aqui, e só eles re-renderizam a cada evento.
+function LiveSessionHeader({
+  cell,
+  ...props
+}: Omit<ComponentProps<typeof SessionHeader>, 'activity'> & { cell: ActivityCell }) {
+  const activity = useCellValue(cell)
+  return <SessionHeader {...props} activity={activity} />
+}
+
+function LiveAgentHud({
+  cell,
+  status,
+}: Omit<ComponentProps<typeof AgentHud>, 'activity'> & { cell: ActivityCell }) {
+  const activity = useCellValue(cell)
+  return <AgentHud activity={activity} status={status} />
 }

@@ -4,6 +4,7 @@ import { ApexDot, GradientBorder } from '@/features/brand'
 import { attentionCount } from '@/features/session-switcher/attention-queue'
 import { useAttentionQueue } from '@/features/session-switcher/useAttentionQueue'
 import { useAppStore } from '@/store/appStore'
+import { useMinuteClock } from '@/features/session-canvas/map-live'
 import { groupLiveSessions } from '../../../shared/home-selectors'
 import type { OverviewCounts } from '../../../shared/types/ipc'
 
@@ -15,9 +16,9 @@ export function HomeHero({ counts, onRefresh }: { counts: OverviewCounts; onRefr
   // "No box" é a fila única (attention:list), o mesmo número da TitleBar: contar
   // status 'waiting' daqui deixava de fora a filha interrompida e contava fim de turno.
   const inBox = attentionCount(useAttentionQueue())
-  const liveSessions = useAppStore((s) => s.liveSessions)
-  const onTrack = groupLiveSessions(liveSessions).working.length
-  const now = new Date()
+  const onTrack = useAppStore((s) => groupLiveSessions(s.liveSessions).working.length)
+  // Saudação e data andavam de carona no re-render a cada tick do liveSessions.
+  const now = new Date(useMinuteClock(60_000))
 
   return (
     <GradientBorder

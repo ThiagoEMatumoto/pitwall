@@ -37,11 +37,16 @@ afterAll(() => {
 })
 beforeEach(() => clearSubagentCachesForTest())
 
+// O .jsonl do subagente é lido aos pedaços (openSync do leitor incremental); os
+// metas, inteiros (readFileSync). As duas vias contam como leitura.
 const subagentReads = () =>
-  vi
-    .mocked(fs.readFileSync)
-    .mock.calls.map(([p]) => String(p))
+  [...vi.mocked(fs.readFileSync).mock.calls, ...vi.mocked(fs.openSync).mock.calls]
+    .map(([p]) => String(p))
     .filter((p) => p.includes(`${'/'}subagents${'/'}`))
+const clearReads = () => {
+  vi.mocked(fs.readFileSync).mockClear()
+  vi.mocked(fs.openSync).mockClear()
+}
 
 // Mãe com N subagentes grandes; só o último é invocado nas mensagens finais.
 // Meta: mesmas chaves do agent-*.meta.json que o claude grava (conferidas num
@@ -131,14 +136,14 @@ describe('readTail com subagentes', () => {
     const perEmit = async (n: number) => {
       clearSubagentCachesForTest()
       const { path, cc } = buildMother(n)
-      vi.mocked(fs.readFileSync).mockClear()
+      clearReads()
       await readTail(path, cc)
       const first = subagentReads()
       appendFileSync(
         path,
         realShapeAssistantLine(9999, 'msg_new', [{ type: 'text', text: 'nova' }]) + '\n',
       )
-      vi.mocked(fs.readFileSync).mockClear()
+      clearReads()
       const tail = await readTail(path, cc)
       expect(tail.at(-1)).toMatchObject({ text: 'nova' })
       return {
@@ -169,7 +174,7 @@ describe('readTail com subagentes', () => {
         isSidechain: true,
       }) + '\n',
     )
-    vi.mocked(fs.readFileSync).mockClear()
+    clearReads()
     const next = await readTail(path, cc)
     expect(next.find((m) => m.kind === 'subagent')).toMatchObject({ turnCount: 61 })
     expect(subagentReads()).toHaveLength(1)
