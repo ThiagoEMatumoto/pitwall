@@ -31,6 +31,8 @@ import type {
   SendPromptWhen,
 } from '../../../shared/types/send-prompt'
 
+// Poll e não sessions:tail: a assinatura do tail é UMA lista por webContents
+// (subscribeTail substitui a anterior) e o mapa/AllMothers já a usam.
 const PREVIEW_POLL_MS = 800
 
 function useScreenPreview(sessionId: string | null): ScreenPreview | null | undefined {
