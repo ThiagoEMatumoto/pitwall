@@ -136,18 +136,52 @@ export function ensureScopeProbe(): Promise<boolean> {
   return probe
 }
 
-// O probe do boot corre junto com a abertura da janela. Quem spawna sessões no
-// boot (o restore do renderer, a volta das filhas) espera por aqui para cada uma
-// ganhar o próprio scope; o teto é o timeout do probe, depois disso o spawn é direto.
-let bootProbe: Promise<boolean> | null = null
+// O probe do boot corre junto com a abertura da janela. Todo spawn passa pelo
+// ptyManager, que espera por aqui enquanto ele está no ar para cada sessão ganhar
+// o próprio scope. Teto próprio: um systemd-run pendurado não segura o boot; no
+// teto o spawn segue direto até o probe responder.
+export const BOOT_PROBE_CEILING_MS = 2_500
+let bootSettled: Promise<void> | null = null
+let bootPending = false
+let bootCeilingHits = 0
 
-export function startBootScopeProbe(): Promise<boolean> {
-  bootProbe ??= ensureScopeProbe()
-  return bootProbe
+export function startBootScopeProbe(): Promise<void> {
+  if (!bootSettled) {
+    bootPending = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ceiling = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        bootCeilingHits += 1
+        console.warn(
+          `[systemd-scope] probe do boot passou de ${BOOT_PROBE_CEILING_MS}ms: sessões nascem sem scope até ele responder`,
+        )
+        resolve()
+      }, BOOT_PROBE_CEILING_MS)
+      timer.unref?.()
+    })
+    const probed = ensureScopeProbe().then(
+      () => undefined,
+      () => undefined,
+    )
+    bootSettled = Promise.race([probed, ceiling]).finally(() => {
+      clearTimeout(timer)
+      bootPending = false
+    })
+  }
+  return bootSettled
 }
 
-export function bootScopeProbeSettled(): Promise<unknown> {
-  return bootProbe ?? Promise.resolve()
+export function bootScopeProbeSettled(): Promise<void> {
+  return bootSettled ?? Promise.resolve()
+}
+
+export function bootScopeProbePending(): boolean {
+  return bootPending
+}
+
+// Quantas vezes o boot desistiu de esperar o probe (diagnóstico e testes).
+export function bootScopeProbeCeilingHits(): number {
+  return bootCeilingHits
 }
 
 function prefEnabled(): boolean {
@@ -333,7 +367,9 @@ export function setScopeUnitPrefixForTests(prefix: string = UNIT_PREFIX): void {
 
 export function resetScopeProbeForTests(): void {
   probe = null
-  bootProbe = null
+  bootSettled = null
+  bootPending = false
+  bootCeilingHits = 0
   state = { kind: 'unknown' }
   consecutiveBackoffs = 0
   sweep = 'unarmed'

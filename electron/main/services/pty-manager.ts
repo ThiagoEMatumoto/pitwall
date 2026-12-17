@@ -3,6 +3,8 @@ import { EventEmitter } from 'node:events'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { nextPtySample, type PtySample } from './providers/pty-status'
 import {
+  bootScopeProbePending,
+  bootScopeProbeSettled,
   reportScopeFailure,
   scopeUnitName,
   scopeWrapEnabled,
@@ -77,6 +79,12 @@ const SCOPE_EXEC_WATCH_MAX_MS = 30_000
 // background) é parado junto.
 const SCOPE_STOP_GRACE_MS = 3_000
 
+// Sessão pedida com o probe do boot no ar: a PTY nasce quando ele responde.
+interface PendingSpawn {
+  opts: SpawnOptions
+  writes: string[]
+}
+
 function procComm(pid: number): string | null {
   try {
     return readFileSync(`/proc/${pid}/comm`, 'utf8').trim()
@@ -106,9 +114,13 @@ class PtyManager extends TypedEmitter {
   private scopeExecs = new Map<string, ScopeExecEvent>()
   // Saída pedida pelo app não é falha do systemd-run.
   private killed = new WeakSet<IPty>()
+  // A janela não espera o probe do scope: quem pede sessão com ele no ar (restore,
+  // filhas, MCP, clique do usuário) espera aqui, contando como rodando, para nascer
+  // no próprio scope. Escrita e resize da espera chegam à PTY quando ela nasce.
+  private pending = new Map<string, PendingSpawn>()
 
   spawn(opts: SpawnOptions): void {
-    if (this.ptys.has(opts.sessionId)) {
+    if (this.ptys.has(opts.sessionId) || this.pending.has(opts.sessionId)) {
       throw new Error(`session ${opts.sessionId} already running`)
     }
 
@@ -116,7 +128,28 @@ class PtyManager extends TypedEmitter {
       throw new Error(`cwd does not exist or is not a directory: ${opts.cwd}`)
     }
 
-    this.spawnPty(opts, scopeWrapEnabled())
+    if (!bootScopeProbePending()) {
+      this.spawnPty(opts, scopeWrapEnabled())
+      return
+    }
+    const entry: PendingSpawn = { opts: { ...opts }, writes: [] }
+    this.pending.set(opts.sessionId, entry)
+    void bootScopeProbeSettled().then(() => this.spawnPending(entry))
+  }
+
+  private spawnPending(entry: PendingSpawn): void {
+    const { sessionId } = entry.opts
+    if (this.pending.get(sessionId) !== entry) return
+    this.pending.delete(sessionId)
+    try {
+      this.spawnPty(entry.opts, scopeWrapEnabled())
+    } catch (err) {
+      // Sem chamador para receber o throw: a sessão sai como uma PTY que morreu.
+      console.error(`[pty] spawn de ${sessionId} depois do probe falhou:`, err)
+      this.emit('exit', { sessionId, exitCode: 1, signal: null })
+      return
+    }
+    for (const data of entry.writes) this.write(sessionId, data)
   }
 
   private spawnPty(opts: SpawnOptions, inScope: boolean): void {
@@ -277,6 +310,11 @@ class PtyManager extends TypedEmitter {
   }
 
   write(sessionId: string, data: string): void {
+    const pending = this.pending.get(sessionId)
+    if (pending) {
+      pending.writes.push(data)
+      return
+    }
     const pty = this.ptys.get(sessionId)
     if (!pty) throw new Error(`session ${sessionId} not running`)
     if (this.samples.has(sessionId)) this.lastInputAt.set(sessionId, Date.now())
@@ -285,6 +323,11 @@ class PtyManager extends TypedEmitter {
   }
 
   resize(sessionId: string, cols: number, rows: number): void {
+    const pending = this.pending.get(sessionId)
+    if (pending) {
+      pending.opts = { ...pending.opts, cols, rows }
+      return
+    }
     const pty = this.ptys.get(sessionId)
     if (!pty) return
     if (this.samples.has(sessionId)) this.lastInputAt.set(sessionId, Date.now())
@@ -294,6 +337,11 @@ class PtyManager extends TypedEmitter {
   }
 
   kill(sessionId: string): void {
+    if (this.pending.delete(sessionId)) {
+      // Como a saída de uma PTY morta, chega depois do kill.
+      queueMicrotask(() => this.emit('exit', { sessionId, exitCode: 0, signal: null }))
+      return
+    }
     const pty = this.ptys.get(sessionId)
     if (!pty) return
     this.killed.add(pty)
@@ -314,6 +362,7 @@ class PtyManager extends TypedEmitter {
     // Quit: só o SIGHUP, como antes; um stop agora mandaria SIGTERM junto e
     // poderia cortar o flush do transcript.
     this.scopeUnits.clear()
+    this.pending.clear()
     this.ptys.clear()
     this.backlog.clear()
     this.samples.clear()
@@ -322,11 +371,11 @@ class PtyManager extends TypedEmitter {
   }
 
   isRunning(sessionId: string): boolean {
-    return this.ptys.has(sessionId)
+    return this.ptys.has(sessionId) || this.pending.has(sessionId)
   }
 
   runningIds(): string[] {
-    return Array.from(this.ptys.keys())
+    return [...this.ptys.keys(), ...this.pending.keys()]
   }
 
   // pid da PTY. No Linux é o próprio claude (o wrapper faz exec); no Windows é o

@@ -60,11 +60,13 @@ export const Splash = memo(function Splash({ mode, appReady, onEnded, onGone }: 
 
   // Qualquer tecla pula, sem vazar para o app (que monta no fim da intro).
   useEffect(() => {
-    if (leaving) return
+    // Fica até desmontar: a tecla segurada para pular repete durante o fade e não
+    // pode chegar ao app. Tecla nova na saída já é do app.
     const onKey = (e: KeyboardEvent) => {
+      if (leaving && !e.repeat) return
       e.preventDefault()
       e.stopPropagation()
-      skip('key')
+      if (!leaving) skip('key')
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)

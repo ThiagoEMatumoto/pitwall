@@ -130,6 +130,23 @@ describe('BootSplashGate', () => {
     }
   })
 
+  it('tecla segurada: o auto-repeat não vaza para o app durante a saída', () => {
+    const appKeys = vi.fn()
+    window.addEventListener('keydown', appKeys)
+    try {
+      const { splash, paintApp } = setup()
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      paintApp()
+      expect(splash()?.dataset.leaving).toBe('true')
+      fireEvent.keyDown(document.body, { key: 'Enter', repeat: true })
+      expect(appKeys).not.toHaveBeenCalled()
+      fireEvent.keyDown(document.body, { key: 'a' })
+      expect(appKeys).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('keydown', appKeys)
+    }
+  })
+
   it('clique pula a intro', () => {
     const { splash, app, paintApp } = setup()
     fireEvent.pointerDown(splash()!)

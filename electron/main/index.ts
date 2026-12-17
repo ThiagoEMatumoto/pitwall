@@ -381,10 +381,10 @@ app.whenReady().then(async () => {
   registerProjectIpc()
   registerRepoDependenciesIpc()
   registerHandoffsIpc()
-  // O probe (≤2s) decide se cada sessão ganha o próprio scope systemd. Não segura
-  // a janela: quem spawna no boot espera bootScopeProbeSettled (o
-  // workspace:get-boot-state do restore e a volta das filhas abaixo). Depois de um
-  // boot que não veio de quit limpo, o primeiro probe ok varre os scopes órfãos.
+  // O probe decide se cada sessão ganha o próprio scope systemd. Não segura a
+  // janela: todo spawn feito com ele no ar espera no ptyManager (teto de 2,5s, aí
+  // nasce direto). Depois de um boot que não veio de quit limpo, o primeiro probe
+  // ok varre os scopes órfãos.
   armOrphanSweep(previousShutdownWasClean())
   void startBootScopeProbe()
   registerSessionIpc()
