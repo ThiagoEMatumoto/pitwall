@@ -3,7 +3,7 @@ import { Clock, CornerDownLeft, ShieldAlert } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { handoffsApi, sendToApi } from '@/lib/ipc'
 import { ipcErrorMessage } from '@/lib/ipc-error'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionCore } from '@/store/live-session-selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
 import { dockCrew } from '@/features/handoffs/crew'
 import { revealChildOnUserMessage } from '@/features/handoffs/reveal-child'
@@ -192,7 +192,7 @@ export function CardPromptBar({
   const large = size === 'large'
   const targets = useSendTargets()
   const tail = useCardViewStore((s) => s.tails[node.sessionId])
-  const live = useAppStore((s) => s.liveSessions.find((x) => x.id === node.sessionId))
+  const live = useLiveSessionCore(node.sessionId)
   const crewHandoffId = useCrewHandoffId(node)
   const [text, setText] = useState('')
   const [whenChoice, setWhenChoice] = useState<SendPromptWhen | null>(null)

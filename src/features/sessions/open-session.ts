@@ -10,3 +10,13 @@ export function openSessionByCc(ccSessionId: string): boolean {
   void focusOrOpenSession(item)
   return true
 }
+
+// O mesmo pelo sessions.id: quem assina só o "core" da lista (sem os campos
+// voláteis) não tem o LiveSessionInfo que o focusOrOpenSession pede.
+export function openSessionById(sessionId: string): boolean {
+  const { liveSessions, focusOrOpenSession } = useAppStore.getState()
+  const item = liveSessions.find((s) => s.id === sessionId)
+  if (!item) return false
+  void focusOrOpenSession(item)
+  return true
+}

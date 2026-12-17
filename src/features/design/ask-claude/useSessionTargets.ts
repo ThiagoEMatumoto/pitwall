@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 
 export interface SessionTarget {
   sessionId: string
@@ -19,7 +20,7 @@ export interface SessionTargets {
 // the user sees), then background sessions from the global live list.
 export function useSessionTargets(): SessionTargets {
   const panes = useAppStore((s) => s.panes)
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   const focusPaneId = useAppStore((s) => s.focusPaneId)
 
   return useMemo(() => {

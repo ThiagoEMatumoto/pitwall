@@ -15,8 +15,7 @@ export function HomeHero({ counts, onRefresh }: { counts: OverviewCounts; onRefr
   // "No box" é a fila única (attention:list), o mesmo número da TitleBar: contar
   // status 'waiting' daqui deixava de fora a filha interrompida e contava fim de turno.
   const inBox = attentionCount(useAttentionQueue())
-  const liveSessions = useAppStore((s) => s.liveSessions)
-  const onTrack = groupLiveSessions(liveSessions).working.length
+  const onTrack = useAppStore((s) => groupLiveSessions(s.liveSessions).working.length)
   const now = new Date()
 
   return (

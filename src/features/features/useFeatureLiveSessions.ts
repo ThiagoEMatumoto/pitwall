@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useSessionFeatureStore } from '@/store/sessionFeatureStore'
 
 // Quantas sessões VIVAS cada feature tem agora. O caminho de ida
@@ -9,7 +9,7 @@ import { useSessionFeatureStore } from '@/store/sessionFeatureStore'
 export function useFeatureLiveSessions(): Map<string, number> {
   const bySessionId = useSessionFeatureStore((s) => s.bySessionId)
   const hydrate = useSessionFeatureStore((s) => s.hydrate)
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
 
   useEffect(() => {
     void hydrate()

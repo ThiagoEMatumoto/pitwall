@@ -9,6 +9,7 @@ import { showToast } from '@/features/notifications/toast-store'
 import { batonApi } from '@/lib/ipc'
 import { useProjectsViewStore } from '@/features/session-canvas/projects-view-store'
 import { useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
 
 import type { PassBatonResult } from '../../../shared/types/ipc'
@@ -82,7 +83,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
   const [elapsed, setElapsed] = useState(0)
   const [passed, setPassed] = useState<PassBatonResult | null>(null)
 
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   const handoffs = useHandoffsStore((s) => s.handoffs)
   // Cada destilação ganha um número: a que chega depois de o humano ir pro
   // manual (ou de outra destilação começar) é descartada, não sobrescreve.

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Kbd } from '@/components/ui/ShortcutHints'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/appStore'
 import { useHandoffsStore } from '@/store/handoffsStore'
 import type { AttentionItem } from '../../../shared/types/attention'
@@ -23,9 +24,17 @@ interface Props {
 // AttentionMenuPanel, Responder, Ler). "Abrir sala" leva à feature do item.
 export function GlobalAttentionStrip({ needYou, graph, featureTitleOf, now, onOpenRoom }: Props) {
   const handoffs = useHandoffsStore((s) => s.handoffs)
-  const liveSessions = useAppStore((s) => s.liveSessions)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const rows = useMemo(() => groupBySubject(needYou), [needYou])
+  // O painel do menu (peekAttentionItem) lê o item vivo inteiro: assina só as
+  // sessões da faixa, não o tick de todas.
+  const rowSessionIds = useMemo(
+    () => new Set(rows.flatMap((r) => (r.head.sessionId ? [r.head.sessionId] : []))),
+    [rows],
+  )
+  const liveSessions = useAppStore(
+    useShallow((s) => s.liveSessions.filter((l) => rowSessionIds.has(l.id))),
+  )
   const open = rows.find((r) => r.subjectKey === openKey) ?? null
 
   const subjectOf = useCallback(

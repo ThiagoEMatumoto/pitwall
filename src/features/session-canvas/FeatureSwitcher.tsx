@@ -17,6 +17,12 @@ import { formatCombo, matchCombo, resolveCombo, type Combo } from '@/lib/keybind
 import { pendingEndSessionIds, useAppStore } from '@/store/appStore'
 import { useAttentionListStore } from '@/store/attentionStore'
 import { useFeaturesStore } from '@/store/featuresStore'
+import {
+  useLiveActivityById,
+  useLiveSessionsCore,
+  type LiveActivity,
+  type LiveSessionCore,
+} from '@/store/live-session-selectors'
 import { openSessionByCc } from '@/features/sessions/open-session'
 import { useKeybindingsStore } from '@/lib/keybindings-store'
 import { TONE_COLOR } from './card-indicator'
@@ -86,7 +92,7 @@ if (typeof window !== 'undefined') {
 // conjunto o "precisa de você" dela divergiria do card da feature aqui.
 export function switcherInUse(
   graph: Parameters<typeof buildSwitcherEntries>[0],
-  liveSessions: ReturnType<typeof useAppStore.getState>['liveSessions'],
+  liveSessions: readonly LiveSessionCore[],
 ): Set<string> {
   const graphLive = graph.nodes.filter((n) => n.status !== 'ended').map((n) => n.sessionId)
   return mapSessionIds(liveSessions, graphLive, pendingEndSessionIds())
@@ -94,12 +100,12 @@ export function switcherInUse(
 
 function entriesOf(
   graph: Parameters<typeof buildSwitcherEntries>[0],
-  liveSessions: ReturnType<typeof useAppStore.getState>['liveSessions'],
+  liveSessions: readonly LiveSessionCore[],
+  live: ReadonlyMap<string, LiveActivity>,
   tails: ReturnType<typeof useCardViewStore.getState>['tails'],
   attention: ReturnType<typeof useAttentionListStore.getState>['items'],
   features: ReturnType<typeof useFeaturesStore.getState>['features'],
 ): Map<string, SwitcherEntry> {
-  const live = new Map(liveSessions.map((s) => [s.id, s]))
   const tailOf = (id: string) => {
     const t = tails[id]
     return t ? tailText(t.lines) : null
@@ -116,14 +122,17 @@ function entriesOf(
 
 // Fechado, o seletor não assina grafo, sessões nem tails (os tails mudam ~50x/s
 // com o mapa cheio): a lista é montada só na hora de abrir e de confirmar.
-const entriesNow = () =>
-  entriesOf(
+const entriesNow = () => {
+  const { liveSessions } = useAppStore.getState()
+  return entriesOf(
     useSessionGraphStore.getState().graph,
-    useAppStore.getState().liveSessions,
+    liveSessions,
+    new Map(liveSessions.map((s) => [s.id, s])),
     useCardViewStore.getState().tails,
     useAttentionListStore.getState().items,
     useFeaturesStore.getState().features,
   )
+}
 
 // Seletor rápido de features estilo Alt+Tab (Ctrl+`): um cartão por feature em
 // ordem de uso, a feature em foco primeiro. Confirmar uma feature abre a Room
@@ -284,13 +293,14 @@ function SwitcherOverlay({
   combo: Combo
 }) {
   const graph = useSessionGraph()
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
+  const live = useLiveActivityById()
   const tails = useCardViewStore((s) => s.tails)
   const attention = useAttentionListStore((s) => s.items)
   const features = useFeaturesStore((s) => s.features)
   const entries = useMemo(
-    () => entriesOf(graph, liveSessions, tails, attention, features),
-    [graph, liveSessions, tails, attention, features],
+    () => entriesOf(graph, liveSessions, live, tails, attention, features),
+    [graph, liveSessions, live, tails, attention, features],
   )
   const listRef = useRef<HTMLDivElement>(null)
 

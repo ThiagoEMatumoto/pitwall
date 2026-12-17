@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/appStore'
+import { useLiveActivityById } from '@/store/live-session-selectors'
 import type { SessionGraph } from '../../../shared/types/session-graph'
 import { TONE_COLOR, indicatorFor, indicatorText } from './card-indicator'
 import { cardTitle } from './card-display'
@@ -21,7 +21,7 @@ export function ChildPills({
   onCenter: (sessionId: string) => void
   onOpen: (sessionId: string) => void
 }) {
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const activity = useLiveActivityById()
   const { now, workingSince } = useMapLive()
   const ids = graph.edges.flatMap((e) =>
     e.kind === 'handoff' && e.from === motherId && inUse.has(e.to) ? [e.to] : [],
@@ -37,8 +37,7 @@ export function ChildPills({
       className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2"
     >
       {children.map((n) => {
-        const live = liveSessions.find((x) => x.id === n.sessionId)
-        const ind = indicatorFor(n, live, workingSince.get(n.sessionId) ?? null, null)
+        const ind = indicatorFor(n, activity.get(n.sessionId), workingSince.get(n.sessionId) ?? null, null)
         const title = cardTitle(n)
         const state = indicatorText(ind, now)
         return (

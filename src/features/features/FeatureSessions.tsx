@@ -24,7 +24,6 @@ export function FeatureSessions({ featureId, reposById, projectsById }: Props) {
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  const liveSessions = useAppStore((s) => s.liveSessions)
   const focusOrOpenSession = useAppStore((s) => s.focusOrOpenSession)
   const resumeSession = useAppStore((s) => s.resumeSession)
   const setArea = useAppStore((s) => s.setArea)
@@ -55,7 +54,7 @@ export function FeatureSessions({ featureId, reposById, projectsById }: Props) {
     // Viva: a entrada do snapshot global carrega repo/projeto resolvidos, e o
     // focusOrOpenSession já re-attacha à PTY (sem subir um segundo claude).
     const live = s.ccSessionId
-      ? liveSessions.find((l) => l.ccSessionId === s.ccSessionId)
+      ? useAppStore.getState().liveSessions.find((l) => l.ccSessionId === s.ccSessionId)
       : undefined
     if (live) {
       void focusOrOpenSession(live)

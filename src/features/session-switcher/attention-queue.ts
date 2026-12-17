@@ -1,5 +1,6 @@
 import { dockCrew } from '@/features/handoffs/crew'
 import type { Handoff, LiveSessionInfo } from '../../../shared/types/ipc'
+import type { LiveSessionCore } from '@/store/live-session-selectors'
 import { humanQueue, isAskItem } from '../../../shared/attention/selectors'
 import type {
   AttentionKind,
@@ -40,8 +41,8 @@ export interface AttentionItem {
 export interface SessionSurfacesInput {
   // Sessões que o usuário vê na barra/switcher (useVisibleLiveSessions): filha do
   // dock sem aba aberta NÃO está aqui — ela entra pela crew.
-  visibleSessions: LiveSessionInfo[]
-  liveSessions: LiveSessionInfo[]
+  visibleSessions: readonly LiveSessionCore[]
+  liveSessions: readonly LiveSessionCore[]
   handoffs: Handoff[]
 }
 
@@ -62,7 +63,7 @@ function detailOf(item: ProjectedAttentionItem): AttentionDetail | undefined {
   return undefined
 }
 
-function sessionItem(s: LiveSessionInfo, item: ProjectedAttentionItem): AttentionItem {
+function sessionItem(s: LiveSessionCore, item: ProjectedAttentionItem): AttentionItem {
   return {
     key: `session:${s.id}`,
     kind: 'session',
@@ -81,7 +82,7 @@ function sessionItem(s: LiveSessionInfo, item: ProjectedAttentionItem): Attentio
 
 function crewItem(
   h: Handoff,
-  liveChild: LiveSessionInfo | undefined,
+  liveChild: LiveSessionCore | undefined,
   item: ProjectedAttentionItem,
 ): AttentionItem {
   return {

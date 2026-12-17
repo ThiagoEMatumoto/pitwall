@@ -5,6 +5,7 @@ import { pendingEndSessionIds, useAppStore, type ActivePane } from '@/store/appS
 import { useSessionGraph, useSessionGraphStore } from '@/features/sessions/session-graph-store'
 import { hierarchyHandoffMap } from '@/features/sessions/conversation-hierarchy'
 import { useHandoffsStore } from '@/store/handoffsStore'
+import { useLiveSessionsCore, type LiveSessionCore } from '@/store/live-session-selectors'
 import type { Handoff, LiveSessionInfo } from '../../../shared/types/ipc'
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 
@@ -12,12 +13,12 @@ import type { SessionGraphNode } from '../../../shared/types/session-graph'
 // pelos seletores (SessionSwitcher/CommandPalette) e pela Home. Filha de handoff
 // só some enquanto está no dock; com pane aberta ela volta a contar como sessão
 // normal (senão haveria aba ativa sem chip nem entrada no switcher).
-export function visibleLiveSessions(
-  allLiveSessions: LiveSessionInfo[],
+export function visibleLiveSessions<T extends Pick<LiveSessionInfo, 'id' | 'ccSessionId'>>(
+  allLiveSessions: readonly T[],
   panes: ActivePane[],
   handoffs: Handoff[],
   nodes: ReadonlyArray<Pick<SessionGraphNode, 'sessionId' | 'hierarchyHandoffId'>> = [],
-): LiveSessionInfo[] {
+): T[] {
   const hidden = hiddenCrewSessionIds(
     handoffs,
     allLiveSessions,
@@ -27,8 +28,9 @@ export function visibleLiveSessions(
   return allLiveSessions.filter((s) => !hidden.has(s.id))
 }
 
-export function useVisibleLiveSessions(): LiveSessionInfo[] {
-  const allLiveSessions = useAppStore((s) => s.liveSessions)
+function useVisibleOf<T extends Pick<LiveSessionInfo, 'id' | 'ccSessionId'>>(
+  allLiveSessions: readonly T[],
+): T[] {
   const panes = useAppStore((s) => s.panes)
   const handoffs = useHandoffsStore((s) => s.handoffs)
   // Só lê: quem assina o grafo (strip, mapa) já o garante; buscar aqui faria cada
@@ -40,20 +42,34 @@ export function useVisibleLiveSessions(): LiveSessionInfo[] {
   )
 }
 
+// Lista inteira (com lastText/lastActivityAt/tokens): para quem EXIBE esses campos
+// (chips da barra, linhas do seletor, Home). Re-renderiza a cada tick de atividade.
+export function useVisibleLiveSessions(): LiveSessionInfo[] {
+  return useVisibleOf(useAppStore((s) => s.liveSessions))
+}
+
+// Só ids/status/títulos: quem conta ou filtra não re-renderiza a cada tick.
+export function useVisibleLiveSessionsCore(): LiveSessionCore[] {
+  return useVisibleOf(useLiveSessionsCore())
+}
+
 // Vivas que só aparecem na equipe (filhas no dock): a Home e o seletor contam as
 // DELE, o mapa e o hero contam todas. Sem dizer a diferença, "11 trabalhando" no
 // mapa e "9" no seletor pareciam dois números para o mesmo estado.
 // Lista única por trás do "N na equipe", do toggle do seletor e do chip
 // "N em 2º plano" da barra: um contador só, senão os três divergem.
-export function crewOnlySessions(
-  all: LiveSessionInfo[],
-  visible: LiveSessionInfo[],
-): LiveSessionInfo[] {
+export function crewOnlySessions<T extends Pick<LiveSessionInfo, 'id' | 'status'>>(
+  all: readonly T[],
+  visible: readonly Pick<LiveSessionInfo, 'id'>[],
+): T[] {
   const shown = new Set(visible.map((s) => s.id))
   return all.filter((s) => s.status !== 'ended' && !shown.has(s.id))
 }
 
-export function crewOnlyCount(all: LiveSessionInfo[], visible: LiveSessionInfo[]): number {
+export function crewOnlyCount(
+  all: readonly Pick<LiveSessionInfo, 'id' | 'status'>[],
+  visible: readonly Pick<LiveSessionInfo, 'id'>[],
+): number {
   return crewOnlySessions(all, visible).length
 }
 
@@ -90,11 +106,11 @@ export function listsCrew(toggle: boolean, query: string): boolean {
 
 // O seletor com o toggle "+N na equipe" ligado: as vivas visíveis mais as filhas
 // que estão só no dock (marcadas por `crewIds`), na ordem do snapshot.
-export function withCrewSessions(
-  all: LiveSessionInfo[],
-  visible: LiveSessionInfo[],
+export function withCrewSessions<T extends Pick<LiveSessionInfo, 'id' | 'status'>>(
+  all: readonly T[],
+  visible: T[],
   includeCrew: boolean,
-): { items: LiveSessionInfo[]; crewIds: ReadonlySet<string> } {
+): { items: T[]; crewIds: ReadonlySet<string> } {
   const shown = new Set(visible.map((s) => s.id))
   const crew = crewOnlySessions(all, visible)
   const crewIds = new Set(crew.map((s) => s.id))
@@ -103,8 +119,8 @@ export function withCrewSessions(
 }
 
 export function useCrewOnlyCount(): number {
-  const all = useAppStore((s) => s.liveSessions)
-  const visible = useVisibleLiveSessions()
+  const all = useLiveSessionsCore()
+  const visible = useVisibleLiveSessionsCore()
   return crewOnlyCount(all, visible)
 }
 
@@ -115,7 +131,7 @@ export function useCrewOnlyCount(): number {
 // grafo do main já a traz viva (status != ended = PTY viva). Encerrada não
 // entra, nem a que está na janela de undo do Encerrar.
 export function mapSessionIds(
-  allLiveSessions: LiveSessionInfo[],
+  allLiveSessions: readonly Pick<LiveSessionInfo, 'id'>[],
   graphLive: Iterable<string> = [],
   pendingEnd: ReadonlySet<string> = new Set(),
 ): Set<string> {
@@ -127,7 +143,7 @@ export function mapSessionIds(
 // O cartão desenha pelo grafo, mas composer, terminal e status leem o snapshot:
 // sem ele a sessão aparece como "sem PTY viva" e o Terminal não abre.
 export function unknownLiveIds(
-  allLiveSessions: LiveSessionInfo[],
+  allLiveSessions: readonly Pick<LiveSessionInfo, 'id'>[],
   graphLive: Iterable<string>,
 ): string[] {
   const known = new Set(allLiveSessions.map((s) => s.id))
@@ -135,7 +151,7 @@ export function unknownLiveIds(
 }
 
 export function useMapSessionIds(): ReadonlySet<string> {
-  const allLiveSessions = useAppStore((s) => s.liveSessions)
+  const allLiveSessions = useLiveSessionsCore()
   const graph = useSessionGraph()
   const graphLive = useMemo(
     () => graph.nodes.filter((n) => n.status !== 'ended').map((n) => n.sessionId),
