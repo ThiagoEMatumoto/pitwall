@@ -32,10 +32,14 @@ vi.mock('@/lib/ipc', () => ({
     onDocumentDeleted: on('design:document-deleted'),
   },
 }))
-vi.mock('@/store/appStore', () => ({
-  useAppStore: (sel: (s: unknown) => unknown) =>
-    sel({ liveSessions: live.current ? [live.current] : [], focusOrOpenSession }),
-}))
+vi.mock('@/store/appStore', () => {
+  const state = () => ({ liveSessions: live.current ? [live.current] : [], focusOrOpenSession })
+  // O clique lê a sessão viva via getState (o componente não assina a lista).
+  const useAppStore = Object.assign((sel: (s: unknown) => unknown) => sel(state()), {
+    getState: state,
+  })
+  return { useAppStore }
+})
 vi.mock('@/lib/nav', () => ({ navigateToDesign: vi.fn(), navigateToDiagram: vi.fn() }))
 
 import { SessionArtifactChips } from './SessionArtifactChips'

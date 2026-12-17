@@ -10,7 +10,9 @@ import { featureLaneId } from '@/features/session-canvas/graph-to-flow'
 import { isTypingTarget } from '@/features/session-canvas/typing-target'
 import { Dialog } from '@/components/ui/Dialog'
 import { ensureSessionGraph, useSessionGraph } from '@/features/sessions/session-graph-store'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/appStore'
+import { useLiveActivityById, useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useAttentionListStore } from '@/store/attentionStore'
 import { countAttentionSubjects, humanQueue } from '../../../shared/attention/selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
@@ -48,7 +50,8 @@ function FeatureSala() {
   const openId = useFeatureRoomStore((s) => s.openId)
   const { snapshot, failed, retry } = useFeatureRoom(featureId)
   const graph = useSessionGraph()
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
+  const activity = useLiveActivityById()
   const handoffs = useHandoffsStore((s) => s.handoffs)
   const attention = useAttentionListStore((s) => s.items)
   const now = useNow()
@@ -79,6 +82,10 @@ function FeatureSala() {
   }, [featureId])
 
   const inUse = useMemo(() => switcherInUse(graph, liveSessions), [graph, liveSessions])
+  const liveText = useMemo(
+    () => [...activity].map(([id, a]) => ({ id, lastText: a.lastText })),
+    [activity],
+  )
   const view = useMemo(
     () =>
       featureId
@@ -86,7 +93,7 @@ function FeatureSala() {
             featureId,
             graph,
             handoffs,
-            live: liveSessions,
+            live: liveText,
             attention,
             inUse,
             timeline: snapshot?.timeline ?? [],
@@ -98,7 +105,7 @@ function FeatureSala() {
       featureId,
       graph,
       handoffs,
-      liveSessions,
+      liveText,
       attention,
       inUse,
       snapshot,
@@ -131,6 +138,16 @@ function FeatureSala() {
     () => new Map(rows.flatMap((r) => (r.sessionId ? [[r.sessionId, r] as const] : []))),
     [rows],
   )
+  // O painel do menu (peekAttentionItem) lê o item vivo inteiro: assina só as
+  // sessões da fila, não o tick de todas.
+  const queueSessionIds = useMemo(
+    () =>
+      new Set((view?.queue ?? []).flatMap((r) => (r.head.sessionId ? [r.head.sessionId] : []))),
+    [view],
+  )
+  const queueLive = useAppStore(
+    useShallow((s) => s.liveSessions.filter((l) => queueSessionIds.has(l.id))),
+  )
   const subjectOf = useCallback(
     (row: RoomQueueRow): QueueSubject => {
       const item = row.head
@@ -138,7 +155,7 @@ function FeatureSala() {
         ? (handoffs.find((h) => h.id === item.handoffId) ?? null)
         : null
       const live = item.sessionId
-        ? (liveSessions.find((s) => s.id === item.sessionId) ?? null)
+        ? (queueLive.find((s) => s.id === item.sessionId) ?? null)
         : null
       const r =
         (item.handoffId && byHandoff.get(item.handoffId)) ||
@@ -151,7 +168,7 @@ function FeatureSala() {
         live,
       }
     },
-    [handoffs, liveSessions, byHandoff, bySession],
+    [handoffs, queueLive, byHandoff, bySession],
   )
   const queue = view?.queue ?? []
   // Badge do "← Todas": o needYou (o mesmo humanQueue do nível 1) menos esta feature.

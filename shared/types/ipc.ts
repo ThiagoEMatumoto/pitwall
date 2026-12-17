@@ -2436,7 +2436,8 @@ export interface Api {
     /** Vincula (ou desvincula, com null) a sessão a uma feature. */
     setFeature(sessionId: string, featureId: string | null): Promise<void>
     list(): Promise<Session[]>
-    onData(handler: (event: PtyDataEvent) => void): () => void
+    /** Bytes da PTY desta sessão; o main só os envia enquanto houver inscrito. */
+    onSessionData(sessionId: string, handler: (data: string) => void): () => void
     onExit(handler: (event: PtyExitEvent) => void): () => void
     onFeatureChanged(handler: (event: SessionFeatureChangedEvent) => void): () => void
     watchActivity(ccSessionId: string): Promise<void>

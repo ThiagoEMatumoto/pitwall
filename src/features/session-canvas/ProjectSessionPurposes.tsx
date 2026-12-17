@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { useSessionGraph } from '@/features/sessions/session-graph-store'
 import { useAppStore } from '@/store/appStore'
+import { openSessionById } from '@/features/sessions/open-session'
 import { MotherPinToggle } from '@/features/sessions/MotherPinToggle'
 import { useMotherPinsStore } from '@/features/sessions/mother-pins-store'
 import { SessionArtifactChips } from '@/features/sessions/chat/artifacts/SessionArtifactChips'
@@ -119,9 +120,7 @@ function attentionLabel(node: SessionGraphNode): string | null {
 }
 
 function SessionButton({ node, needsYou }: { node: SessionGraphNode; needsYou: boolean }) {
-  const liveSessions = useAppStore((s) => s.liveSessions)
-  const focusOrOpenSession = useAppStore((s) => s.focusOrOpenSession)
-  const live = liveSessions.find((s) => s.id === node.sessionId)
+  const hasLive = useAppStore((s) => s.liveSessions.some((l) => l.id === node.sessionId))
   const badge = attentionLabel(node)
   return (
     <button
@@ -129,8 +128,8 @@ function SessionButton({ node, needsYou }: { node: SessionGraphNode; needsYou: b
       data-testid="sidebar-session"
       data-session-id={node.sessionId}
       data-needs-you={needsYou ? 'true' : undefined}
-      disabled={!live}
-      onClick={() => live && void focusOrOpenSession(live)}
+      disabled={!hasLive}
+      onClick={() => openSessionById(node.sessionId)}
       title={node.purpose ?? undefined}
       className={`flex w-full min-w-0 flex-col rounded px-1 py-1 text-left transition hover:bg-[var(--color-surface-2)] ${
         needsYou ? 'bg-[var(--color-warning)]/10' : ''

@@ -178,10 +178,9 @@ try {
   await page.evaluate((sid) => {
     const counter = { events: 0, chars: 0 }
     ;(window as unknown as CounterWindow).__ptyRemount = counter
-    window.api.sessions.onData((e) => {
-      if (e.sessionId !== sid) return
+    window.api.sessions.onSessionData(sid, (data) => {
       counter.events += 1
-      counter.chars += e.data.length
+      counter.chars += data.length
     })
   }, id)
 

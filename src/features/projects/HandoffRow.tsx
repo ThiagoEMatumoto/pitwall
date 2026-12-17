@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store/appStore'
+import { useLiveSessionCore } from '@/store/live-session-selectors'
+import { openSessionById } from '@/features/sessions/open-session'
 import { StatusBadge, liveBadgeFor } from '@/features/handoffs/HandoffCard'
 import type { Handoff } from '../../../shared/types/ipc'
 
@@ -11,22 +13,17 @@ interface Props {
 // filha está viva, um badge "ao vivo". Clicar foca a sessão-filha viva (re-attacha
 // a pane) ou cai na área dedicada de handoffs.
 export function HandoffRow({ handoff }: Props) {
-  const liveSessions = useAppStore((s) => s.liveSessions)
-  const focusOrOpenSession = useAppStore((s) => s.focusOrOpenSession)
   const setArea = useAppStore((s) => s.setArea)
 
   const repoLabel = handoff.targetRepoLabel ?? handoff.targetRepoId
   // A filha só está num PTY enquanto o handoff está vivo (running/needs_input).
   const isLiveHandoff = handoff.status === 'running' || handoff.status === 'needs_input'
-  const childLive =
-    isLiveHandoff && handoff.childSessionId
-      ? liveSessions.find((s) => s.id === handoff.childSessionId)
-      : undefined
+  const childLive = useLiveSessionCore(isLiveHandoff ? handoff.childSessionId : null)
   const live = isLiveHandoff ? liveBadgeFor(childLive) : null
 
   function onClick() {
     if (childLive) {
-      void focusOrOpenSession(childLive)
+      openSessionById(childLive.id)
     } else {
       setArea('handoffs')
     }

@@ -20,6 +20,7 @@ import { useAppStore } from '@/store/appStore'
 import { useAttentionListStore } from '@/store/attentionStore'
 import { useFeaturesStore } from '@/store/featuresStore'
 import { useHandoffsStore } from '@/store/handoffsStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { countAttentionSubjects, humanQueue } from '../../../shared/attention/selectors'
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
@@ -116,7 +117,7 @@ function GlobalStartMother({ onStarted }: { onStarted: () => void }) {
 // números saem do MESMO needYou (humanQueue, calculado uma vez aqui).
 export function AllMothers() {
   const graph = useSessionGraph()
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   const attention = useAttentionListStore((s) => s.items)
   const pins = useMotherPinKeys()
   const now = useNow()

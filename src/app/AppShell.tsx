@@ -14,16 +14,21 @@ import { FolderTree, Moon, PanelLeftOpen } from 'lucide-react'
 import { IconRail } from './IconRail'
 import { Icon } from '@/components/ui/Icon'
 import { ProjectsSidebar } from '@/features/projects/ProjectsSidebar'
-import { CcConfigsArea } from '@/features/cc-configs/CcConfigsArea'
-import { MetricsArea } from '@/features/metrics/MetricsArea'
-import { FeatureRoom } from '@/features/feature-room/FeatureRoom'
-import { FeaturesArea } from '@/features/features/FeaturesArea'
-import { ObjectivesArea } from '@/features/objectives/ObjectivesArea'
-import { ArchitectureArea } from '@/features/architecture/ArchitectureArea'
-import { OverviewArea } from '@/features/overview/OverviewArea'
-import { TasksArea } from '@/features/tasks/TasksArea'
-import { DiagramsArea } from '@/features/diagrams/DiagramsArea'
-import { DesignArea } from '@/features/design/DesignArea'
+import {
+  ArchitectureArea,
+  CcConfigsArea,
+  DesignArea,
+  DiagramsArea,
+  FeatureRoom,
+  FeaturesArea,
+  HandoffsPanel,
+  MetricsArea,
+  ObjectivesArea,
+  OverviewArea,
+  SessionMap,
+  TasksArea,
+  usePrefetchLazyAreas,
+} from './lazy-areas'
 import { Terminal } from '@/features/sessions/Terminal'
 import { DormantPane } from '@/features/sessions/DormantPane'
 import { createActivationWaker } from '@/features/sessions/dormant-wake'
@@ -58,7 +63,6 @@ import { useTerminalPrefsStore } from '@/lib/terminal-prefs-store'
 import { useFilesStore } from '@/lib/files-store'
 import { FilesPanel } from '@/features/files/FilesPanel'
 import { HandoffApprovalDialog } from '@/features/handoffs/HandoffApprovalDialog'
-import { HandoffsPanel } from '@/features/handoffs/HandoffsPanel'
 import {
   CrewDock,
   MAP_DOCK_HOST_ID,
@@ -66,7 +70,6 @@ import {
   useHasCrew,
 } from '@/features/handoffs/CrewDock'
 import { CrewPeek } from '@/features/handoffs/CrewPeek'
-import { SessionMap } from '@/features/session-canvas/SessionMap'
 import { ProjectsViewToggle } from '@/features/session-canvas/ProjectsViewToggle'
 import { useProjectsViewStore } from '@/features/session-canvas/projects-view-store'
 import { useMotherDockStore } from '@/features/session-canvas/mother-dock'
@@ -247,6 +250,7 @@ const tabComponents = { terminal: TerminalTab }
 
 export function AppShell() {
   useMaybeUndeliveredToasts()
+  usePrefetchLazyAreas()
   const area = useAppStore((s) => s.area)
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useAppStore((s) => s.toggleSidebar)

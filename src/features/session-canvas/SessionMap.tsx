@@ -836,20 +836,22 @@ function SessionMapInner() {
     })
   }, [editingNoteId, nodes, flowApi])
 
-  const liveSessions = useAppStore((s) => s.liveSessions)
-
   // Sessão nova criada com o mapa na frente (sem aba): abre na modal de terminal
   // quando a PTY e o nó existirem.
   const pendingTerminal = useCardViewStore((s) => s.pendingTerminal)
+  const pendingAlive = useAppStore((s) =>
+    pendingTerminal
+      ? s.liveSessions.some((x) => x.id === pendingTerminal && x.status !== 'ended')
+      : false,
+  )
   const interact = cmd.interact
   useEffect(() => {
     if (!pendingTerminal) return
-    const alive = liveSessions.some((x) => x.id === pendingTerminal && x.status !== 'ended')
     const onMap = nodes.some((n) => n.id === sessionNodeId(pendingTerminal))
-    if (!alive || !onMap) return
+    if (!pendingAlive || !onMap) return
     useCardViewStore.getState().clearPendingTerminal()
     interact(pendingTerminal)
-  }, [pendingTerminal, liveSessions, nodes, interact])
+  }, [pendingTerminal, pendingAlive, nodes, interact])
 
   // Saída ao vivo: assina só os cartões ABERTOS e visíveis (o main empurra com
   // throttle e só quando muda). Recalcula ao fim de cada pan/zoom e quando o

@@ -3,6 +3,16 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
+// @xyflow (usado só pelo mapa e pela arquitetura, ambos lazy) ganha chunk próprio
+// e estável. O recharts fica de fora de propósito: as deps exclusivas dele
+// (d3-shape, es-toolkit) caem no chunk do MetricsArea e o vendor passa a importá-lo
+// de volta (chunk circular); pôr d3-* junto faria mermaid e xyflow baixarem o
+// recharts. Sem manualChunks o Rollup já dá ao recharts um chunk compartilhado.
+// Nada do entry (react, dockview, xterm...) entra aqui.
+function vendorChunk(id: string): string | undefined {
+  return id.includes("/node_modules/@xyflow/") ? "vendor-xyflow" : undefined;
+}
+
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
@@ -58,6 +68,12 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve("src/index.html"),
+        },
+        output: {
+          manualChunks: vendorChunk,
+          // Sem isto o Rollup arrasta as dependências estáticas (react incluso)
+          // para o chunk manual, e o entry passa a importar o vendor no boot.
+          onlyExplicitManualChunks: true,
         },
       },
     },

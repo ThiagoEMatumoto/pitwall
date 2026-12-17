@@ -176,6 +176,26 @@ export function reconcilePresence(
   return next
 }
 
+// Instante da próxima mudança puramente temporal (estágio, saída ou alvo ativo
+// que fica velho): o overlay agenda um timer só para ele, em vez de um tick fixo.
+export function nextPresenceChange(items: readonly PresenceItem[], now: number): number | null {
+  let next: number | null = null
+  const consider = (at: number) => {
+    if (at > now && (next === null || at < next)) next = at
+  }
+  for (const item of items) {
+    consider(item.startedAt + FADE_IN_MS)
+    if (item.doneAt === null) {
+      consider(item.at + PRESENCE_STALE_MS)
+    } else {
+      consider(item.doneAt)
+      consider(item.doneAt + DONE_HOLD_MS)
+      consider(item.doneAt + DONE_HOLD_MS + FADE_OUT_MS)
+    }
+  }
+  return next
+}
+
 export function presenceStage(item: PresenceItem, now: number): PresenceStage {
   if (item.doneAt === null || now < item.doneAt) {
     return now - item.startedAt < FADE_IN_MS ? 'enter' : 'steady'

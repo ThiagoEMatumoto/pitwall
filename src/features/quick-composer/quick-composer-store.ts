@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
 import { sendToApi } from '@/lib/ipc'
 import {
-  useVisibleLiveSessions,
+  useVisibleLiveSessionsCore,
   withCrewSessions,
 } from '@/features/session-switcher/useGlobalSessions'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useSessionGraph } from '@/features/sessions/session-graph-store'
 import { buildTargets, type SendTarget } from './target-search'
 import type { PromptQueueSnapshot } from '../../../shared/types/send-prompt'
@@ -28,8 +28,8 @@ export const useQuickComposerStore = create<QuickComposerState>((set) => ({
 // As visíveis mais as filhas em segundo plano: sem aba elas não estão na barra,
 // e mandar um prompt era justamente o que faltava alcançar.
 export function useSendTargets(): SendTarget[] {
-  const all = useAppStore((s) => s.liveSessions)
-  const visible = useVisibleLiveSessions()
+  const all = useLiveSessionsCore()
+  const visible = useVisibleLiveSessionsCore()
   const graph = useSessionGraph()
   return useMemo(
     () => buildTargets(withCrewSessions(all, visible, true).items, graph.nodes),
