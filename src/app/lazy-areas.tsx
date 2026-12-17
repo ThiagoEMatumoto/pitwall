@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 // Áreas fora do bloco de projetos saem do bundle inicial: cada uma vira um chunk
 // baixado no prefetch ocioso (ou na primeira visita, se ela vier antes).
@@ -24,11 +25,18 @@ function lazyArea(load: () => Promise<ComponentType>, fallback: ReactNode): Lazy
     // import é assíncrono). Se o prefetch já trouxe o componente, renderiza direto.
     // Decidido uma vez por montagem: alternar entre Lazy e o componente remontaria a área.
     const [Ready] = useState(() => loaded)
-    if (Ready) return <Ready />
+    // Chunk que falha (ex.: arquivos trocados por uma atualização com o app aberto)
+    // fica contido na área: o boundary do App desmontaria os terminais junto.
     return (
-      <Suspense fallback={fallback}>
-        <Lazy />
-      </Suspense>
+      <ErrorBoundary>
+        {Ready ? (
+          <Ready />
+        ) : (
+          <Suspense fallback={fallback}>
+            <Lazy />
+          </Suspense>
+        )}
+      </ErrorBoundary>
     )
   }
 

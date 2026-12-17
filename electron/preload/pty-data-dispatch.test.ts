@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PtyDataEvent } from '../../shared/types/ipc'
 import { createPtyDataDispatch } from './pty-data-dispatch'
 
@@ -128,5 +128,22 @@ describe('dispatch do pty:data por sessão', () => {
       ['pty:unsubscribe', 's1'],
       ['pty:subscribe', 's1'],
     ])
+  })
+
+  it('um handler que lança não corta a entrega aos outros da mesma sessão', () => {
+    const ipc = fakeIpc()
+    const dispatch = createPtyDataDispatch(ipc)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const got: string[] = []
+    dispatch.onSessionData('s1', () => {
+      throw new Error('boom')
+    })
+    dispatch.onSessionData('s1', (data) => got.push(data))
+
+    ipc.emit({ sessionId: 's1', data: 'abc' })
+
+    expect(got).toEqual(['abc'])
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
   })
 })

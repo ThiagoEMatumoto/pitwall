@@ -4,6 +4,7 @@ import { ApexDot, GradientBorder } from '@/features/brand'
 import { attentionCount } from '@/features/session-switcher/attention-queue'
 import { useAttentionQueue } from '@/features/session-switcher/useAttentionQueue'
 import { useAppStore } from '@/store/appStore'
+import { useMinuteClock } from '@/features/session-canvas/map-live'
 import { groupLiveSessions } from '../../../shared/home-selectors'
 import type { OverviewCounts } from '../../../shared/types/ipc'
 
@@ -16,7 +17,8 @@ export function HomeHero({ counts, onRefresh }: { counts: OverviewCounts; onRefr
   // status 'waiting' daqui deixava de fora a filha interrompida e contava fim de turno.
   const inBox = attentionCount(useAttentionQueue())
   const onTrack = useAppStore((s) => groupLiveSessions(s.liveSessions).working.length)
-  const now = new Date()
+  // Saudação e data andavam de carona no re-render a cada tick do liveSessions.
+  const now = new Date(useMinuteClock(60_000))
 
   return (
     <GradientBorder

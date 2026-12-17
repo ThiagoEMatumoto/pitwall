@@ -22,7 +22,14 @@ export function createPtyDataDispatch(ipc: PtyDataIpc) {
   ipc.on('pty:data', (_e, event) => {
     const entries = handlers.get(event.sessionId)
     if (!entries) return
-    for (const entry of entries) entry.handler(event.data)
+    for (const entry of entries) {
+      // Um terminal que lança não pode cortar a entrega aos outros da mesma sessão.
+      try {
+        entry.handler(event.data)
+      } catch (err) {
+        console.error('[pty:data] handler failed', err)
+      }
+    }
   })
 
   return {

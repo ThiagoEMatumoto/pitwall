@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/Icon'
 import { sessionsApi } from '@/lib/ipc'
 import { relativeTime } from '@/lib/time'
 import { useAppStore } from '@/store/appStore'
+import { useMinuteClock } from '@/features/session-canvas/map-live'
 import { orderWithMothers, sessionMoment, type FeatureSessionEntry } from './feature-sessions-api'
 import type { FeatureSessionSummary, Project, Repo } from '../../../shared/types/ipc'
 
@@ -18,6 +19,8 @@ interface Props {
 // re-perguntar nada). É o outro lado do "Trabalhar nesta feature": o dossiê
 // deixa de ser um beco sem saída.
 export function FeatureSessions({ featureId, reposById, projectsById }: Props) {
+  // O "há N min" das linhas andava de carona no re-render a cada tick do liveSessions.
+  useMinuteClock()
   const [sessions, setSessions] = useState<FeatureSessionSummary[]>([])
   // Falha do IPC é estado próprio: dizer "nenhuma sessão" quando não deu pra
   // perguntar seria mentira.
