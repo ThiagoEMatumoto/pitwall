@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'rea
 import { Handle, Position } from '@xyflow/react'
 import { LoaderCircle } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/appStore'
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 import { useCardHeightStore } from './card-height-store'
@@ -28,7 +29,13 @@ export const ACTIVE_TONES: ReadonlySet<IndicatorTone> = new Set([
 // O indicador do cartão: status do grafo + motivo da tela + relógio de working +
 // a marca de interrupção no fim da tela (só quando o cartão está aberto).
 export function useIndicator(n: SessionGraphNode): CardIndicator {
-  const live = useAppStore((s) => s.liveSessions.find((x) => x.id === n.sessionId))
+  // Só o que indicatorFor lê: lastActivityAt/tokens andam a cada tick sem mudar o tom.
+  const live = useAppStore(
+    useShallow((s) => {
+      const l = s.liveSessions.find((x) => x.id === n.sessionId)
+      return l ? { attentionReason: l.attentionReason, lastText: l.lastText } : undefined
+    }),
+  )
   const tail = useCardViewStore((s) => s.tails[n.sessionId])
   const { workingSince } = useMapLive()
   const tailLines = useMemo(() => (tail ? tailText(tail.lines) : null), [tail])

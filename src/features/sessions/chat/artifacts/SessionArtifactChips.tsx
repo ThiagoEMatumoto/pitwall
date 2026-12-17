@@ -43,7 +43,6 @@ async function loadChips(sessionId: string): Promise<Chip[]> {
 // está viva abre o artefato direto no editor.
 export function SessionArtifactChips({ sessionId }: { sessionId: string }) {
   const [chips, setChips] = useState<Chip[]>([])
-  const live = useAppStore((s) => s.liveSessions.find((l) => l.id === sessionId))
   const focusOrOpenSession = useAppStore((s) => s.focusOrOpenSession)
   const showSide = useArtifactPanelStore((s) => s.show)
 
@@ -74,6 +73,7 @@ export function SessionArtifactChips({ sessionId }: { sessionId: string }) {
 
   if (chips.length === 0) return null
   const open = (ref: ArtifactRef) => {
+    const live = useAppStore.getState().liveSessions.find((l) => l.id === sessionId)
     if (!live) {
       openArtifactInEditor(ref)
       return

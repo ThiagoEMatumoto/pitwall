@@ -10,7 +10,7 @@ import { useSessionFeatureStore } from '@/store/sessionFeatureStore'
 import { providerSupports } from '../../shared/agent-providers'
 import { layoutToRestore } from '../../shared/dock-layout-restore'
 import { LAZY_RESTORE_PREF } from '../../shared/lazy-restore'
-import { mergeGlobalActivity } from '../../shared/live-activity-merge'
+import { mergeGlobalActivity, reconcileLiveSessions } from '../../shared/live-activity-merge'
 import type { PaneCheckRequest, SessionHibernatedEvent } from '../../shared/hibernate'
 import type {
   AdvisorModel,
@@ -1454,22 +1454,30 @@ export const useAppStore = create<AppState>((set, get) => ({
     offDormantBecameLive = sessionsApi.onDormantBecameLive(onDormantBecameLive)
     offHibernated = sessionsApi.onHibernated(onHibernated)
     offAutoTitled = sessionsApi.onAutoTitled((e) => {
-      set((s) => ({
-        liveSessions: s.liveSessions.map((sess) =>
-          sess.id === e.sessionId || (e.ccSessionId && sess.ccSessionId === e.ccSessionId)
-            ? { ...sess, autoTitle: e.autoTitle, autoTitleSource: e.autoTitleSource }
-            : sess,
-        ),
-      }))
+      set((s) => {
+        const next = reconcileLiveSessions(
+          s.liveSessions,
+          s.liveSessions.map((sess) =>
+            sess.id === e.sessionId || (e.ccSessionId && sess.ccSessionId === e.ccSessionId)
+              ? { ...sess, autoTitle: e.autoTitle, autoTitleSource: e.autoTitleSource }
+              : sess,
+          ),
+        )
+        return next === s.liveSessions ? s : { liveSessions: next }
+      })
     })
     offRenamed = sessionsApi.onRenamed((e) => {
-      set((s) => ({
-        liveSessions: s.liveSessions.map((sess) =>
-          sess.id === e.sessionId
-            ? { ...sess, title: e.title, titleSource: e.title ? 'manual' : null }
-            : sess,
-        ),
-      }))
+      set((s) => {
+        const next = reconcileLiveSessions(
+          s.liveSessions,
+          s.liveSessions.map((sess) =>
+            sess.id === e.sessionId
+              ? { ...sess, title: e.title, titleSource: e.title ? 'manual' : null }
+              : sess,
+          ),
+        )
+        return next === s.liveSessions ? s : { liveSessions: next }
+      })
     })
     offPaneCheck = sessionsApi.onPaneCheckRequest(answerPaneCheck)
     offOom = sessionsApi.onOom(onSessionOom)
@@ -1573,8 +1581,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Preserva o status/atividade mais fresco do stream pras entradas que já
     // existiam — o snapshot pode estar atrás de um broadcast recente.
     const prev = new Map(get().liveSessions.map((s) => [s.ccSessionId, s]))
-    set({
-      liveSessions: list.map((sess) => {
+    const refreshed = list.map((sess) => {
         const p = prev.get(sess.ccSessionId)
         if (!p) return sess
         return {
@@ -1586,7 +1593,11 @@ export const useAppStore = create<AppState>((set, get) => ({
           lastText: p.lastText ?? sess.lastText,
           tokens: p.tokens ?? sess.tokens,
         }
-      }),
+      })
+    // Snapshot igual ao que já está no store não acorda os assinantes da lista.
+    set((s) => {
+      const next = reconcileLiveSessions(s.liveSessions, refreshed)
+      return next === s.liveSessions ? s : { liveSessions: next }
     })
     // O batch que saiu durante o fetch foi descartado para a sessão que só este
     // snapshot trouxe, e o main não repete batch igual: assinar de novo reenvia.

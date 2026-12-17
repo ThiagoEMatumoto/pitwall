@@ -38,3 +38,46 @@ export function mergeGlobalActivity(
   })
   return next.some((sess, i) => sess !== list[i]) ? next : list
 }
+
+// Um nível basta: `repo` chega como objeto novo a cada snapshot do main.
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const ka = Object.keys(a)
+  if (ka.length !== Object.keys(b).length) return false
+  return ka.every((k) =>
+    Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+  )
+}
+
+export function sameLiveSessionFields(
+  a: LiveSessionInfo,
+  b: LiveSessionInfo,
+  skip?: ReadonlySet<string>,
+): boolean {
+  if (a === b) return true
+  const keysOf = (o: LiveSessionInfo) => Object.keys(o) as (keyof LiveSessionInfo)[]
+  // União das chaves: `attentionReason: undefined` e chave ausente são iguais.
+  for (const k of keysOf(a)) {
+    if (!skip?.has(k) && !sameValue(a[k], b[k])) return false
+  }
+  for (const k of keysOf(b)) {
+    if (!(k in a) && !skip?.has(k) && b[k] !== undefined) return false
+  }
+  return true
+}
+
+// Snapshot novo do main (refresh, rename, autoTitle) traz objetos novos mesmo sem
+// mudança: reaproveita cada item igual e, se todos forem, a própria lista.
+export function reconcileLiveSessions(
+  prev: LiveSessionInfo[],
+  next: LiveSessionInfo[],
+): LiveSessionInfo[] {
+  if (prev === next) return prev
+  const byId = new Map(prev.map((l) => [l.id, l]))
+  const merged = next.map((l) => {
+    const p = byId.get(l.id)
+    return p && sameLiveSessionFields(p, l) ? p : l
+  })
+  return merged.length === prev.length && merged.every((l, i) => l === prev[i]) ? prev : merged
+}

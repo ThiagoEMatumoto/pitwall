@@ -15,11 +15,12 @@ import {
   type AttentionItem,
   type StoredAttentionCursor,
 } from './attention-queue'
-import { useVisibleLiveSessions, visibleLiveSessions } from './useGlobalSessions'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
+import { useVisibleLiveSessionsCore, visibleLiveSessions } from './useGlobalSessions'
 
 export function useAttentionQueue(): AttentionItem[] {
-  const visibleSessions = useVisibleLiveSessions()
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const visibleSessions = useVisibleLiveSessionsCore()
+  const liveSessions = useLiveSessionsCore()
   const handoffs = useHandoffsStore((s) => s.handoffs)
   const attention = useAttentionListStore((s) => s.items)
   return useMemo(

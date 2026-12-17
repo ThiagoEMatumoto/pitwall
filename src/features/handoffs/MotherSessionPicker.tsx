@@ -4,13 +4,13 @@
 // um palpite a partir do foco.
 
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import type { LiveSessionInfo } from '../../../shared/types/ipc'
 
 // Rótulo de uma candidata: o apelido/título vem primeiro porque é o ENDEREÇO do
 // peer (o `to` do SendMessage); o repo entra só como desempate visual. Pura →
 // testável.
-export function motherOptionLabel(s: LiveSessionInfo): string {
+export function motherOptionLabel(s: Pick<LiveSessionInfo, 'title' | 'name' | 'repo'>): string {
   const name = s.title?.trim() || s.name?.trim() || 'sessão sem nome'
   return s.repo?.label ? `${name} · ${s.repo.label}` : name
 }
@@ -30,7 +30,7 @@ export function MotherSessionPicker({
   excludeSessionId = null,
   label = 'Sessão mãe',
 }: Props) {
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   // Só sessões vivas: uma mãe 'ended' não tem para onde receber o report de volta.
   const candidates = useMemo(
     () => liveSessions.filter((s) => s.status !== 'ended' && s.id !== excludeSessionId),

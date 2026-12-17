@@ -24,6 +24,7 @@ import { useSessionGraphStore } from '@/features/sessions/session-graph-store'
 import { BatonDialog } from '@/features/sessions/BatonDialog'
 import { peekRole, peekRoleLabel, stripOrder, type PeekRole } from './peek-identity'
 import { sessionFromLiveSession, useAppStore } from '@/store/appStore'
+import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
 import {
   ASLEEP_BADGE,
@@ -126,12 +127,15 @@ export function CrewPeek() {
   const handoffs = useHandoffsStore((s) => s.handoffs)
   const origin = useCrewDockStore((s) => s.peekOrigin)
   const siblings = useCrewDockStore((s) => s.peekSiblings)
-  const liveSessions = useAppStore((s) => s.liveSessions)
 
   const handoff =
     target?.kind === 'handoff' ? (handoffs.find((h) => h.id === target.id) ?? null) : null
   const liveId = target?.kind === 'session' ? target.id : handoff?.childSessionId
-  const live = liveId ? (liveSessions.find((s) => s.id === liveId) ?? null) : null
+  // Item inteiro (o painel lê lastActivityAt via peekAttentionItem): re-renderiza
+  // só quando ESTA sessão muda.
+  const live = useAppStore((s) =>
+    liveId ? (s.liveSessions.find((l) => l.id === liveId) ?? null) : null,
+  )
 
   // Fecha sozinho se o alvo sumiu enquanto o overlay estava aberto — o handoff
   // saiu da lista (concluiu, falhou) ou a sessão avulsa terminou. Melhor que
@@ -947,7 +951,7 @@ function LiftStrip({
   onPick: (id: string) => void
   escHint: ShortcutHint[] | null
 }) {
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   return (
     <div
       data-testid="peek-lift-strip"

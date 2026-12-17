@@ -24,7 +24,7 @@ export interface RoomViewInput {
   featureId: string
   graph: SessionGraph
   handoffs: Handoff[]
-  live: LiveSessionInfo[]
+  live: readonly Pick<LiveSessionInfo, 'id' | 'lastText'>[]
   attention: AttentionItem[] // attention:list inteiro
   // EXATAMENTE o do Ctrl+` (switcherInUse): com outro inUse o N divergiria.
   inUse: ReadonlySet<string>

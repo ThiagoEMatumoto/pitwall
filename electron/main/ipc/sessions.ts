@@ -64,6 +64,7 @@ import { setRendererFocusedSession } from '../services/notifications'
 import { broadcast } from '../services/notify'
 import { perfCount, perfOut } from '../services/perf-probe'
 import { createPtyDataCoalescer } from '../services/pty-data-coalescer'
+import { ptyDataRouter, registerPtyDataRouterIpc } from './pty-data-router'
 import { getIdleHibernator } from '../services/hibernate/idle-hibernator'
 import { scopeOomWatch } from '../services/scope-oom-watch'
 import { OomAutoResume } from '../services/scope-oom-resume'
@@ -1284,9 +1285,10 @@ function announceAsleepChild(sessionId: string): void {
 
 // Um webContents.send por chunk de cada PTY disputava o renderer com o input;
 // agora é no máximo um por sessão a cada janela.
-const ptyData = createPtyDataCoalescer((e) => broadcast('pty:data', e))
+const ptyData = createPtyDataCoalescer((e) => ptyDataRouter.send(e))
 
 export function registerSessionIpc(): void {
+  registerPtyDataRouterIpc()
   if (!listenersAttached) {
     tuiMenuWatch.attach(ptyManager, screenWatchTarget)
     tuiMenuWatch.on('responded', recordResponded)

@@ -13,7 +13,7 @@ import { Icon } from '@/components/ui/Icon'
 import { Menu, type MenuSection } from '@/components/ui/Menu'
 import { ControlPill } from '@/features/brand'
 import { designApi } from '@/lib/ipc'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionCore, useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useSessionTargets } from '@/features/design/ask-claude/useSessionTargets'
 import { ChatView, type ChatViewHandle } from '../ChatView'
 import { KIND_LABEL } from './ArtifactCard'
@@ -131,7 +131,7 @@ interface Option {
 }
 
 function useOptions(linked: string[]): Option[] {
-  const liveSessions = useAppStore((s) => s.liveSessions)
+  const liveSessions = useLiveSessionsCore()
   const { targets } = useSessionTargets()
   return useMemo(() => {
     const opts: Option[] = linked.map((sessionId) => {
@@ -178,7 +178,7 @@ function SessionDrawer({
     options.find((o) => o.linked && o.running) ??
     options.find((o) => o.linked) ??
     null
-  const live = useAppStore((s) => s.liveSessions.find((l) => l.id === current?.sessionId))
+  const live = useLiveSessionCore(current?.sessionId)
   const dialogRef = useRef<HTMLElement>(null)
   const resize = useDrawerResize(dialogRef)
 

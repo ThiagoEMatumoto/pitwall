@@ -12,7 +12,6 @@ import type {
   WakeRequest,
   DormantBecameLiveEvent,
   ScopeOomEvent,
-  PtyDataEvent,
   PtyExitEvent,
   SessionFeatureChangedEvent,
   SessionActivity,
@@ -115,6 +114,7 @@ import type {
   SendPromptInput,
 } from '../../shared/types/send-prompt'
 import { createBacklogRequests } from './backlog-request'
+import { createPtyDataDispatch } from './pty-data-dispatch'
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>
@@ -135,6 +135,7 @@ function subscribe<T>(channel: string, handler: (event: T) => void): () => void 
 }
 
 const backlogRequests = createBacklogRequests(ipcRenderer)
+const ptyDataDispatch = createPtyDataDispatch(ipcRenderer)
 
 const api: Api = {
   boot: parseBootArg(process.argv),
@@ -177,7 +178,7 @@ const api: Api = {
     rename: (sessionId, title) => invoke('sessions:rename', sessionId, title),
     setFeature: (sessionId, featureId) => invoke('sessions:set-feature', sessionId, featureId),
     list: () => invoke('sessions:list'),
-    onData: (handler) => subscribe<PtyDataEvent>('pty:data', handler),
+    onSessionData: (sessionId, handler) => ptyDataDispatch.onSessionData(sessionId, handler),
     onExit: (handler) => subscribe<PtyExitEvent>('pty:exit', handler),
     onFeatureChanged: (handler) =>
       subscribe<SessionFeatureChangedEvent>('session:feature-changed', handler),

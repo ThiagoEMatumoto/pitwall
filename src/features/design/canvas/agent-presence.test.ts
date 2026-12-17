@@ -7,6 +7,7 @@ import {
   MIN_ACTIVE_MS,
   PRESENCE_STALE_MS,
   actionLabel,
+  nextPresenceChange,
   presenceStage,
   presenceTargets,
   presenceText,
@@ -281,5 +282,38 @@ describe('presenceText', () => {
   it('says terminou while done or leaving', () => {
     expect(presenceText(item('n1', 'design_text_set'), 'x', 'done')).toBe('Claude terminou')
     expect(presenceText(item(null, 'design_write_html'), 'x', 'leave')).toBe('Claude terminou')
+  })
+})
+
+describe('nextPresenceChange', () => {
+  const at = (nodeId: string, phase: DesignAgentActivity['phase'], t: number) =>
+    presenceTargets({ a1: [row({ nodeIds: [nodeId], phase, at: t })] }, ['a1'], t)
+
+  it('walks a synchronous call through every stage boundary without a fixed tick', () => {
+    let items = reconcilePresence([], at('n1', 'start', 1000), 1000)
+    items = reconcilePresence(items, at('n1', 'end', 1000), 1000)
+    const seen: string[] = []
+    let now = 1000
+    for (let next = nextPresenceChange(items, now); next !== null; next = nextPresenceChange(items, now)) {
+      now = next
+      items = reconcilePresence(items, presenceTargets({ a1: [row({ nodeIds: ['n1'], phase: 'end', at: 1000 })] }, ['a1'], now), now)
+      seen.push(`${now - 1000}:${items.length ? presenceStage(items[0], now) : 'gone'}`)
+    }
+    const done = MIN_ACTIVE_MS
+    expect(seen).toEqual([
+      `${FADE_IN_MS}:steady`,
+      `${done}:done`,
+      `${done + DONE_HOLD_MS}:leave`,
+      `${done + DONE_HOLD_MS + FADE_OUT_MS}:gone`,
+    ])
+  })
+
+  it('wakes an active call when it would go stale', () => {
+    const items = reconcilePresence([], at('n1', 'start', 1000), 1000)
+    expect(nextPresenceChange(items, 1000 + FADE_IN_MS)).toBe(1000 + PRESENCE_STALE_MS)
+  })
+
+  it('sleeps when nothing is on screen', () => {
+    expect(nextPresenceChange([], 1000)).toBeNull()
   })
 })
