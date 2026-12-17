@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Tokens de design (cor, tipo, espaço, raio, elevação, materiais, motion). */
+@import "./styles/tokens.css";
 
 /* Fonte mono bundlada do terminal — renderização idêntica em qualquer SO (o
    fontFamily antigo listava fontes de macOS e caía em fallback ruim no Linux).
@@ -64,26 +66,6 @@
   font-weight: 800;
   font-style: normal;
   font-display: block;
-}
-
-/* Tokens default = tema Vácuo (roxo → ciano). useTheme.applyTheme sobrescreve
-   estas vars no documentElement conforme a preferência do usuário; ficam aqui
-   para o primeiro paint (boot) já sair na marca certa. */
-@theme {
-  --color-bg: #08080b;
-  --color-surface: #0f0e15;
-  --color-surface-2: #16141f;
-  --color-border: #282534;
-  --color-text: #f1f0f6;
-  --color-text-dim: #a5a1bd;
-  --color-accent: #9d8cff;
-  --color-accent-dim: #7a6dc7;
-  --color-accent2: #7fd6f2;
-  --color-success: #6fd695;
-  --color-warning: #ffb057;
-  --color-danger: #ff8d75;
-  --color-info: #7fa7e8;
-  --color-violet: #a855f7;
 }
 
 html, body, #root {
