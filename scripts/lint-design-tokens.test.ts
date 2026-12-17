@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { describe, it, expect } from 'vitest'
-// @ts-expect-error — script .mjs sem tipos, usado só pelo `npm run lint`
+// @ts-expect-error — script .mjs sem tipos, usado só pelo `npm run lint:tokens`
 import { lintContent, parseAddedLines, isLintTarget } from './lib/design-token-lint.mjs'
 // @ts-expect-error — idem; importar não roda o main (só roda como entrypoint)
 import { MIGRATED_DIRS } from './lint-design-tokens.mjs'

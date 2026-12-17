@@ -119,6 +119,21 @@ function PopoverPanel({
     }
   }, [anchorRef, onOpenChange])
 
+  // Tab para fora fecha. relatedTarget nulo é o foco saindo da janela (troca de
+  // app) ou indo para o body: aí o popover continua aberto.
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    function onFocusOut(e: FocusEvent) {
+      const next = e.relatedTarget as Node | null
+      if (!next) return
+      if (panelRef.current?.contains(next) || anchorRef.current?.contains(next)) return
+      onOpenChange(false)
+    }
+    panel.addEventListener('focusout', onFocusOut)
+    return () => panel.removeEventListener('focusout', onFocusOut)
+  }, [anchorRef, onOpenChange])
+
   return (
     <Surface
       ref={panelRef}

@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import { Button as PrimitiveButton, type ButtonVariant } from '@/components/ui/primitives'
+import { buttonClasses, type ButtonVariant } from '@/components/ui/primitives/button-classes'
 import { cx } from './cx'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -26,22 +26,36 @@ const LEGACY_SIZE: Record<Size, string> = {
   md: 'gap-2 px-4 py-2 text-sm',
 }
 
-// Adaptador fino sobre primitives/Button; os call sites não mudam.
+// O ghost legado clareava para surface-2 no hover; o primitivo usa fill-hover.
+const LEGACY_GHOST_HOVER = 'enabled:hover:bg-surface-2'
+
+// Compõe as classes do primitivo em vez de renderizá-lo: o legado não leva
+// pw-btn-intrinsic (encolhia e herdava white-space).
 export function Button({
   variant = 'secondary',
   size = 'md',
   type = 'button',
+  disabled,
   className,
   ...rest
 }: Props) {
+  const primitiveVariant = VARIANT[variant]
   return (
-    <PrimitiveButton
-      variant={VARIANT[variant]}
-      size={size}
+    <button
       type={type}
-      // Antes só o primary era medium; o primitivo põe 500 em todas as variantes.
-      className={cx(LEGACY_SIZE[size], variant !== 'primary' && 'font-normal', className)}
       {...rest}
+      disabled={disabled}
+      data-variant={primitiveVariant}
+      data-size={size}
+      className={cx(
+        buttonClasses(primitiveVariant, size),
+        LEGACY_SIZE[size],
+        // Antes só o primary era medium; o primitivo põe 500 em todas as variantes.
+        variant !== 'primary' && 'font-normal',
+        variant === 'ghost' && LEGACY_GHOST_HOVER,
+        disabled && 'pointer-events-none',
+        className,
+      )}
     />
   )
 }

@@ -11,7 +11,7 @@ describe('Button', () => {
     expect(btn).toHaveAttribute('data-size', 'md')
     expect(btn).toHaveAttribute('type', 'button')
     expect(btn).not.toHaveAttribute('aria-busy')
-    expect(btn).toHaveClass('pw-btn', 'pw-btn-md', 'pw-btn-secondary')
+    expect(btn).toHaveClass('pw-btn', 'pw-btn-md', 'pw-btn-secondary', 'pw-btn-intrinsic')
   })
 
   it('reflete variant e size em data-*', () => {

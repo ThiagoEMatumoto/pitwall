@@ -1,9 +1,8 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react'
 import { cx } from '@/features/brand/cx'
 import {
-  BUTTON_BASE,
-  BUTTON_SIZE,
-  BUTTON_VARIANT,
+  BUTTON_INTRINSIC,
+  buttonClasses,
   type ButtonSize,
   type ButtonVariant,
 } from './button-classes'
@@ -36,7 +35,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       data-variant={variant}
       data-size={size}
-      className={cx(BUTTON_BASE, BUTTON_SIZE[size], BUTTON_VARIANT[variant], className)}
+      className={cx(buttonClasses(variant, size), BUTTON_INTRINSIC, className)}
     >
       {loading && (
         <span

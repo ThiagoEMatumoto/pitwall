@@ -82,6 +82,41 @@ describe('Popover', () => {
     expect(screen.getByRole('button', { name: 'anchor' })).toHaveFocus()
   })
 
+  it('foco saindo por Tab para fora do painel e do anchor fecha', () => {
+    const onOpenChange = vi.fn()
+    render(
+      <>
+        <Harness open onOpenChange={onOpenChange} />
+        <button>depois</button>
+      </>,
+    )
+    fireEvent.focusOut(screen.getByRole('button', { name: 'dentro' }), {
+      relatedTarget: screen.getByRole('button', { name: 'depois' }),
+    })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('foco indo para o anchor ou para dentro do painel não fecha', () => {
+    const onOpenChange = vi.fn()
+    render(
+      <Harness open onOpenChange={onOpenChange}>
+        <button>um</button>
+        <button>dois</button>
+      </Harness>,
+    )
+    const um = screen.getByRole('button', { name: 'um' })
+    fireEvent.focusOut(um, { relatedTarget: screen.getByRole('button', { name: 'dois' }) })
+    fireEvent.focusOut(um, { relatedTarget: screen.getByRole('button', { name: 'anchor' }) })
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('focusout sem relatedTarget (troca de janela) não fecha', () => {
+    const onOpenChange = vi.fn()
+    render(<Harness open onOpenChange={onOpenChange} />)
+    fireEvent.focusOut(screen.getByRole('button', { name: 'dentro' }), { relatedTarget: null })
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
   it('ao abrir, o foco vai para o primeiro focável do painel', () => {
     render(<Harness open onOpenChange={vi.fn()} />)
     const panel = screen.getByRole('dialog', { name: 'Opções' })

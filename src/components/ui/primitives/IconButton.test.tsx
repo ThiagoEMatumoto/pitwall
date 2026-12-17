@@ -12,7 +12,13 @@ describe('IconButton', () => {
     expect(btn).toHaveAttribute('type', 'button')
     expect(btn).toHaveAttribute('data-variant', 'ghost')
     expect(btn).toHaveAttribute('data-size', 'md')
-    expect(btn).toHaveClass('pw-btn', 'pw-icon-btn', 'pw-icon-btn-md', 'pw-btn-ghost')
+    expect(btn).toHaveClass(
+      'pw-btn',
+      'pw-icon-btn',
+      'pw-icon-btn-md',
+      'pw-btn-ghost',
+      'pw-btn-intrinsic',
+    )
   })
 
   it('sm e secondary reusam as classes do Button', () => {

@@ -53,6 +53,20 @@ describe('Button (legado, adaptador)', () => {
     expect(btn).toHaveAttribute('aria-busy', 'true')
   })
 
+  it('spinner do loading mantém o tamanho legado (h-3 w-3)', () => {
+    render(<Button loading>Girando</Button>)
+    const spinner = screen.getByRole('button', { name: 'Girando' }).querySelector('.animate-spin')
+    expect(spinner).toHaveClass('h-3', 'w-3')
+    expect(spinner).not.toHaveClass('size-g3')
+  })
+
+  it('não leva pw-btn-intrinsic (legado encolhia e herdava white-space)', () => {
+    render(<Button>Encolhe</Button>)
+    const btn = screen.getByRole('button', { name: 'Encolhe' })
+    expect(btn).toHaveClass('pw-btn', 'pw-btn-md', 'pw-btn-primary')
+    expect(btn).not.toHaveClass('pw-btn-intrinsic')
+  })
+
   it('mantém style e className do caller', () => {
     render(
       <Button className="caller" style={{ width: 120 }}>

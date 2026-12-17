@@ -31,7 +31,7 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web && npm run typecheck:test",
-    "lint": "node scripts/lint-design-tokens.mjs",
+    "lint:tokens": "node scripts/lint-design-tokens.mjs",
     "test:unit": "vitest run",
     "test:watch": "vitest",
     "drive": "tsx e2e/scenarios/validate-projects.ts",

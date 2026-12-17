@@ -1,6 +1,7 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cx } from '@/features/brand/cx'
 import {
+  BUTTON_INTRINSIC,
   BUTTON_VARIANT,
   ICON_BUTTON_BASE,
   ICON_BUTTON_SIZE,
@@ -28,7 +29,13 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       title={title ?? label}
       data-variant={variant}
       data-size={size}
-      className={cx(ICON_BUTTON_BASE, ICON_BUTTON_SIZE[size], BUTTON_VARIANT[variant], className)}
+      className={cx(
+        ICON_BUTTON_BASE,
+        ICON_BUTTON_SIZE[size],
+        BUTTON_VARIANT[variant],
+        BUTTON_INTRINSIC,
+        className,
+      )}
     >
       {icon}
     </button>

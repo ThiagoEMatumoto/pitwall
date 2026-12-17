@@ -13,17 +13,23 @@
 @layer components {
   .pw-btn {
     display: inline-flex;
-    flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    white-space: nowrap;
-    user-select: none;
     border: 1px solid transparent;
     border-radius: var(--button-radius);
     font-weight: 500;
     transition-property: color, background-color, border-color, transform;
     transition-duration: var(--duration-fast);
     transition-timing-function: var(--ease-standard);
+  }
+
+  /* Só os primitivos novos (Button, IconButton): os Buttons legados encolhiam,
+     quebravam linha e herdavam white-space do pai; com isto num adaptador o
+     rótulo transborda em painel estreito. */
+  .pw-btn-intrinsic {
+    flex-shrink: 0;
+    white-space: nowrap;
+    user-select: none;
   }
 
   .pw-btn:focus-visible {

@@ -68,6 +68,41 @@ describe('Button (brand, adaptador)', () => {
     )
   })
 
+  it('não leva pw-btn-intrinsic (legado encolhia e herdava white-space)', () => {
+    render(<Button size="sm">Encolhe</Button>)
+    const btn = screen.getByRole('button', { name: 'Encolhe' })
+    expect(btn).toHaveClass('pw-btn', 'pw-btn-sm', 'pw-btn-secondary')
+    expect(btn).not.toHaveClass('pw-btn-intrinsic')
+  })
+
+  it('ghost mantém o hover legado em surface-2; as outras variantes não', () => {
+    render(
+      <>
+        <Button variant="ghost">Fantasma</Button>
+        <Button variant="secondary">Secundário</Button>
+      </>,
+    )
+    expect(screen.getByRole('button', { name: 'Fantasma' })).toHaveClass(
+      'enabled:hover:bg-surface-2',
+    )
+    expect(screen.getByRole('button', { name: 'Secundário' })).not.toHaveClass(
+      'enabled:hover:bg-surface-2',
+    )
+  })
+
+  it('disabled volta a pointer-events-none, como o legado', () => {
+    render(
+      <>
+        <Button disabled>Parado</Button>
+        <Button>Ativo</Button>
+      </>,
+    )
+    const off = screen.getByRole('button', { name: 'Parado' })
+    expect(off).toBeDisabled()
+    expect(off).toHaveClass('pointer-events-none')
+    expect(screen.getByRole('button', { name: 'Ativo' })).not.toHaveClass('pointer-events-none')
+  })
+
   it('type explícito vence o default', () => {
     render(<Button type="submit">Enviar</Button>)
     expect((screen.getByRole('button', { name: 'Enviar' }) as HTMLButtonElement).type).toBe(
