@@ -1,244 +1,217 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Button } from '@/features/brand'
-import { useAppStore } from '@/store/appStore'
-import { useSessionPrefsStore } from '@/lib/session-prefs-store'
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { perfMark } from '@/lib/perf-probe'
+import { onSteadyFrames } from './steady-frames'
 import './Splash.css'
+import './intro-streaks.css'
 
-const drag = { WebkitAppRegion: 'drag' } as CSSProperties
-const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
-
-// Traçado orgânico de um circuito, fechado (Z). pathLength=2600 normaliza o
-// comprimento pro stroke-dasharray do "desenho". O carro (SMIL) segue este mesmo
-// path por id.
-const TRACK_PATH =
-  'M 175 300 C 150 200 250 130 360 150 C 445 165 470 110 560 120 C 680 133 760 200 745 300 ' +
-  'C 733 380 640 375 570 405 C 500 435 460 470 370 458 C 285 447 250 415 235 380 ' +
-  'C 220 345 200 360 175 300 Z'
-
-const ANIM_TOTAL_MS = 6100
-const TICKS = [0, 1, 2, 3, 4, 5]
+// full: a abertura inteira. lite: GPU desligada (raster em software), só a marca
+// e o wordmark. reduced: prefers-reduced-motion, só um fade.
+export type SplashMode = 'full' | 'lite' | 'reduced'
 
 interface Props {
-  onFinish: () => void
-  exiting?: boolean
+  mode: SplashMode
+  // O app já montou e pintou por baixo: a saída só começa com ele pronto, senão
+  // revelaria uma tela vazia.
+  appReady: boolean
+  onEnded: () => void
+  onGone: () => void
 }
 
-export function Splash({ onFinish, exiting }: Props) {
-  const bootSessionCount = useAppStore((s) => s.bootSessionCount)
-  const restoreComplete = useAppStore((s) => s.restoreComplete)
-  const setShowIntroOnBoot = useSessionPrefsStore((s) => s.setShowIntroOnBoot)
+// A coreografia inteira vive no CSS (uma linha do tempo de delays, no compositor);
+// o fim é o animationend do .spl-clock. Estes tetos só cobrem o evento que não
+// chega (animações suspensas), para a intro nunca prender a tela.
+const CLOCK_FALLBACK_MS = 3_500
+const EXIT_FALLBACK_MS = 700
+// A cena só entra (e as animações nascem) quando a janela apresenta quadros no
+// ritmo: até lá, só o fundo. Inserir em vez de pausar: animation-play-state
+// alternado fez o animationend do relógio chegar no 1º quadro.
+const START_CEILING_MS = 400
 
-  const [reduced] = useState(
-    () =>
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
+export const Splash = memo(function Splash({ mode, appReady, onEnded, onGone }: Props) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [running, setRunning] = useState(false)
+  const [ended, setEnded] = useState(false)
+  const leaving = ended && appReady
+
+  useEffect(() => onSteadyFrames(() => setRunning(true), START_CEILING_MS), [])
+  useEffect(() => {
+    if (running) perfMark('intro-start')
+  }, [running])
+  useEffect(() => {
+    if (!ended) return
+    perfMark('intro-end')
+    onEnded()
+  }, [ended, onEnded])
+
+  // finish() leva cada animação ao quadro final: pular cai no mesmo estado do fim
+  // natural, e a saída segue igual.
+  // O motivo vai na marca de perf: separa o fim natural do pulo e do teto.
+  const endBy = useCallback((why: 'clock' | 'key' | 'pointer' | 'fallback') => {
+    perfMark(`intro-end-by:${why}`)
+    setEnded(true)
+  }, [])
+  const skip = useCallback(
+    (why: 'key' | 'pointer') => {
+      rootRef.current?.getAnimations?.({ subtree: true }).forEach((a) => a.finish())
+      endBy(why)
+    },
+    [endBy],
   )
-  // Remonta a subárvore animada (SVG + timeline) pra o botão Repetir.
-  const [runKey, setRunKey] = useState(0)
-  const [animationDone, setAnimationDone] = useState(reduced)
-  const [dontShowAgain, setDontShowAgain] = useState(false)
-  const finishedRef = useRef(false)
 
-  const finish = () => {
-    if (finishedRef.current) return
-    finishedRef.current = true
-    onFinish()
-  }
-
-  // Marca o fim da animação (libera CTAs / auto-advance). Reduced motion já entra
-  // com animationDone=true. Rearma no replay.
+  // Qualquer tecla pula, sem vazar para o app (que monta no fim da intro).
   useEffect(() => {
-    if (reduced) {
-      setAnimationDone(true)
-      return
-    }
-    setAnimationDone(false)
-    const t = setTimeout(() => setAnimationDone(true), ANIM_TOTAL_MS)
-    return () => clearTimeout(t)
-  }, [reduced, runKey])
-
-  // Auto-avança quando a animação já passou E o restore terminou. Nunca antes —
-  // "Entrar no box" e "Pular" seguem disponíveis pro usuário decidir.
-  useEffect(() => {
-    if (!animationDone || !restoreComplete) return
-    const t = setTimeout(finish, 500)
-    return () => clearTimeout(t)
-  }, [animationDone, restoreComplete])
-
-  // Enter entra no box; Escape pula. Ambos sempre ativos.
-  useEffect(() => {
+    // Fica até desmontar: a tecla segurada para pular repete durante o fade e não
+    // pode chegar ao app. Tecla nova na saída já é do app.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        finish()
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        finish()
-      }
+      if (leaving && !e.repeat) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (!leaving) skip('key')
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [])
+  }, [leaving, skip])
 
-  const onToggleDontShow = (checked: boolean) => {
-    setDontShowAgain(checked)
-    void setShowIntroOnBoot(!checked)
-  }
+  useEffect(() => {
+    if (!running || ended) return
+    const t = setTimeout(() => endBy('fallback'), CLOCK_FALLBACK_MS)
+    return () => clearTimeout(t)
+  }, [running, ended, endBy])
 
-  const statusText =
-    bootSessionCount == null ? (
-      <>restaurando sessões…</>
-    ) : bootSessionCount === 0 ? (
-      <>abrindo o box · nada a restaurar</>
-    ) : (
-      <>
-        abrindo o box · restaurando <b>{bootSessionCount}</b>{' '}
-        {bootSessionCount === 1 ? 'sessão' : 'sessões'}
-      </>
-    )
+  const gone = useCallback(() => {
+    perfMark('intro-gone')
+    onGone()
+  }, [onGone])
+
+  useEffect(() => {
+    if (!leaving) return
+    perfMark('intro-leave')
+    const t = setTimeout(gone, EXIT_FALLBACK_MS)
+    return () => clearTimeout(t)
+  }, [leaving, gone])
+
+  const full = mode === 'full'
 
   return (
-    <div className="spl-root" style={drag} data-reduced={reduced} data-exiting={exiting}>
-      <button className="spl-skip" style={noDrag} onClick={finish} type="button">
-        PULAR INTRO →
-      </button>
-
-      <div className="spl-stage" key={runKey}>
-        <svg className="spl-svg" viewBox="0 0 900 520" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="spl-grad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="var(--color-accent2)" />
-              <stop offset="1" stopColor="var(--color-accent)" />
-            </linearGradient>
-            <filter id="spl-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="4" result="b" />
-              <feMerge>
-                <feMergeNode in="b" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          {/* Pista base (fantasma) + o traço de gradiente que desenha. */}
-          <path
-            id="spl-track"
-            d={TRACK_PATH}
-            pathLength={2600}
-            fill="none"
-            stroke="var(--color-border)"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
-          <path
-            className="spl-track-glow"
-            d={TRACK_PATH}
-            pathLength={2600}
-            fill="none"
-            stroke="url(#spl-grad)"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            filter="url(#spl-glow)"
-          />
-
-          {/* O carro: dois dots que percorrem a pista 2 voltas e somem no box.
-              SMIL (unidades do viewBox) — só quando não é reduced motion. */}
-          {!reduced && (
-            <>
-              <circle r={8} fill="url(#spl-grad)" filter="url(#spl-glow)" opacity={0}>
-                <animate
-                  attributeName="opacity"
-                  from="0"
-                  to="1"
-                  begin="0.55s"
-                  dur="0.2s"
-                  fill="freeze"
-                />
-                <animateMotion begin="0.55s" dur="0.78s" repeatCount="2" rotate="auto" fill="freeze">
-                  <mpath href="#spl-track" />
-                </animateMotion>
-                <animate
-                  attributeName="opacity"
-                  from="1"
-                  to="0"
-                  begin="2.05s"
-                  dur="0.35s"
-                  fill="freeze"
-                />
-              </circle>
-              <circle r={3} fill="var(--color-accent2)" opacity={0}>
-                <animate
-                  attributeName="opacity"
-                  from="0"
-                  to="1"
-                  begin="0.55s"
-                  dur="0.2s"
-                  fill="freeze"
-                />
-                <animateMotion begin="0.6s" dur="0.78s" repeatCount="2" fill="freeze">
-                  <mpath href="#spl-track" />
-                </animateMotion>
-                <animate
-                  attributeName="opacity"
-                  from="1"
-                  to="0"
-                  begin="2.05s"
-                  dur="0.35s"
-                  fill="freeze"
-                />
-              </circle>
-            </>
-          )}
-
-          {/* O box vira a logo: anel pulsante + dot central + 2 muros que abrem. */}
-          <circle
-            className="spl-ring"
-            cx={450}
-            cy={305}
-            r={16}
-            fill="none"
-            stroke="url(#spl-grad)"
-            strokeWidth={2}
-          />
-          <circle className="spl-apex" cx={450} cy={305} r={8} fill="url(#spl-grad)" filter="url(#spl-glow)" />
-          <rect className="spl-wall spl-wall-l" x={344} y={298.5} width={108} height={13} rx={6.5} fill="#f1f0f6" />
-          <rect className="spl-wall spl-wall-r" x={448} y={298.5} width={108} height={13} rx={6.5} fill="#f1f0f6" />
-        </svg>
-      </div>
-
-      <div className="spl-wordmark">Pitwall</div>
-      <div className="spl-subtitle">O COCKPIT DO DEV</div>
-
-      <div className="spl-ruler">
-        {TICKS.map((i) => (
-          <span
-            key={i}
-            className="spl-tick"
-            style={{ animationDelay: `${5.0 + i * 0.08}s` }}
-          />
-        ))}
-      </div>
-
-      <div className="spl-status">{statusText}</div>
-
-      <div className="spl-ctas" style={noDrag}>
-        <Button variant="primary" onClick={finish}>
-          Entrar no box
-        </Button>
-        <Button variant="ghost" onClick={() => setRunKey((k) => k + 1)}>
-          ↺ Repetir
-        </Button>
-      </div>
-
-      <label className="spl-toggle" style={noDrag}>
-        <input
-          type="checkbox"
-          checked={dontShowAgain}
-          onChange={(e) => onToggleDontShow(e.target.checked)}
-        />
-        não mostrar a intro no boot
-      </label>
-
-      <div className="spl-caption">o muro se abre · o agente entra em pista</div>
+    <div
+      ref={rootRef}
+      className="spl"
+      data-mode={mode}
+      data-leaving={leaving || undefined}
+      onPointerDown={leaving ? undefined : () => skip('pointer')}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === 'opacity') gone()
+      }}
+      aria-hidden
+    >
+      <div className="spl-drag" />
+      {running && <Scene full={full} />}
+      {running && <span className="spl-clock" onAnimationEnd={() => endBy('clock')} />}
     </div>
+  )
+})
+
+// Rastros de farol convergem em V para o centro e viram os muros do logo; antes,
+// outros cruzam a tela inteira. A câmera recua de leve enquanto o logo nasce no
+// clarão.
+function Scene({ full }: { full: boolean }) {
+  return (
+    <div className="spl-stage">
+      <div className="spl-camera">
+        {full && <div className="spl-aura" />}
+        {full && <LightStreaks />}
+        {full && <div className="spl-flash" />}
+        {full && <div className="spl-bloom" />}
+        <div className="spl-lockup">
+          <div className="spl-lockup-depth">
+            <div className="spl-mark">
+              {full && <span className="spl-dot-glow" />}
+              <span className="spl-wall spl-wall-l" />
+              <span className="spl-wall spl-wall-r" />
+              <span className="spl-dot" />
+            </div>
+            <div className="spl-word">
+              Pitwall
+              {full && (
+                <span className="spl-shine">
+                  <span className="spl-shine-text">Pitwall</span>
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Cada faixa sai espelhada dos dois lados; as finas e apagadas são as distantes,
+// por isso mais lentas (paralaxe). core = espessura do núcleo, em px.
+const STREAKS = [
+  { angle: 0, core: 3, durationMs: 700, opacity: 1 },
+  { angle: 4, core: 2, durationMs: 820, opacity: 0.8 },
+  { angle: 8, core: 2.5, durationMs: 760, opacity: 0.65 },
+  { angle: 13, core: 1.5, durationMs: 900, opacity: 0.5 },
+]
+
+// De passagem: cruzam a tela de ponta a ponta em alturas diferentes e saem antes
+// da convergência.
+const FLYBYS = [
+  { y: '-26vh', angle: -3, side: 1, core: 2, delayMs: 110, durationMs: 560, opacity: 0.8 },
+  { y: '19vh', angle: 2, side: -1, core: 3, delayMs: 190, durationMs: 540, opacity: 0.9 },
+  { y: '-12vh', angle: 1.5, side: -1, core: 1.5, delayMs: 280, durationMs: 560, opacity: 0.55 },
+  { y: '31vh', angle: -2, side: 1, core: 2, delayMs: 360, durationMs: 480, opacity: 0.7 },
+]
+
+function LightStreaks() {
+  return (
+    <>
+      {FLYBYS.map((f, i) => (
+        <span
+          key={`f${i}`}
+          className="spl-flyby-lane"
+          style={
+            {
+              '--y': f.y,
+              '--angle': `${f.angle}deg`,
+              '--side': f.side,
+              opacity: f.opacity,
+            } as CSSProperties
+          }
+        >
+          <span
+            className="spl-trail spl-flyby"
+            style={
+              {
+                '--core': `${f.core}px`,
+                '--delay': `${f.delayMs}ms`,
+                '--dur': `${f.durationMs}ms`,
+              } as CSSProperties
+            }
+          />
+        </span>
+      ))}
+      {STREAKS.flatMap((s, i) =>
+        [1, -1].map((side) => (
+          <span
+            key={`${i}:${side}`}
+            className="spl-lane"
+            style={
+              {
+                '--angle': `${s.angle * side}deg`,
+                '--side': side,
+                opacity: s.opacity,
+              } as CSSProperties
+            }
+          >
+            <span
+              className="spl-trail spl-streak"
+              style={{ '--core': `${s.core}px`, '--dur': `${s.durationMs}ms` } as CSSProperties}
+            />
+          </span>
+        )),
+      )}
+      <span className="spl-horizon" />
+    </>
   )
 }

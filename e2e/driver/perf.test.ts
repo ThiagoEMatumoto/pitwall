@@ -129,7 +129,7 @@ describe('collectPerf + summarizePerf', () => {
     const raw = await collectPerf(page)
 
     expect(raw.marks.map((m) => m.phase)).toEqual(['chat', 'idle'])
-    expect(raw.marks[0].totals).toEqual({ counters: { ChatView: 1 }, spans: {} })
+    expect(raw.marks[0].totals).toEqual({ counters: { ChatView: 1 }, spans: {}, bootLongTasks: [] })
     expect(raw.inputs).toHaveLength(40)
     expect(raw.events).toHaveLength(3)
 

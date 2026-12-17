@@ -1,59 +1,73 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { prefsApi } from '@/lib/ipc'
-import { SHOW_INTRO_ON_BOOT_KEY } from '@/lib/session-prefs-store'
-import { Splash } from './Splash'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { markBootSettled } from './boot-sequence'
+import { Splash, type SplashMode } from './Splash'
+import { onSteadyFrames } from './steady-frames'
 
-type Phase = 'resolving' | 'intro' | 'done'
+// Reload e recuperação de crash recarregam a mesma janela com o mesmo argv; a
+// sessionStorage vive enquanto a janela existir, então a marca segura a intro só
+// na 1ª carga.
+const INTRO_PLAYED_KEY = 'pitwall:intro-played'
+const APP_SETTLE_CEILING_MS = 700
 
-// Cobre a janela por ~1 frame enquanto decidimos se mostra a intro — evita um
-// flash do app antes da splash (bg igual ao da splash, então é imperceptível).
-const cover: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 200,
-  background: '#050507',
-  WebkitAppRegion: 'drag',
-} as CSSProperties
+// window.api.boot chega síncrono do main (shared/boot-prefs.ts): a decisão sai
+// no 1º render, sem cobertura nem espera de IPC.
+function resolveIntro(): SplashMode | null {
+  const boot = window.api?.boot
+  if (!boot?.showIntro || sessionStorage.getItem(INTRO_PLAYED_KEY)) return null
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  return reduced ? 'reduced' : boot.gpuOff ? 'lite' : 'full'
+}
 
-// Gate visual de boot. Sempre renderiza o app por baixo (o restore de sessões
-// roda no App/store independentemente disto — a splash é um overlay, nunca
-// bloqueia o boot). Decide exibir a intro lendo a pref + prefers-reduced-motion.
+// Avisa quando a árvore do app já está no DOM (effect = depois do commit).
+function Mounted({ children, onMounted }: { children: ReactNode; onMounted: () => void }) {
+  useEffect(onMounted, [onMounted])
+  return <>{children}</>
+}
+
 export function BootSplashGate({ children }: { children: ReactNode }) {
-  const [phase, setPhase] = useState<Phase>('resolving')
-  const [exiting, setExiting] = useState(false)
+  const [intro] = useState(resolveIntro)
+  const [introEnded, setIntroEnded] = useState(intro === null)
+  const [appReady, setAppReady] = useState(false)
+  const [appSettled, setAppSettled] = useState(false)
+  const [splashOn, setSplashOn] = useState(intro !== null)
 
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      const reduced =
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-      let show = !reduced
-      if (show) {
-        try {
-          const raw = await prefsApi.get<boolean>(SHOW_INTRO_ON_BOOT_KEY)
-          show = raw !== false
-        } catch {
-          show = true
-        }
-      }
-      if (!cancelled) setPhase(show ? 'intro' : 'done')
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+    if (intro) sessionStorage.setItem(INTRO_PLAYED_KEY, '1')
+  }, [intro])
 
-  const handleFinish = () => {
-    setExiting(true)
-    // Deixa a transição de opacity (0.32s no CSS) rodar antes de desmontar.
-    setTimeout(() => setPhase('done'), 320)
-  }
+  // O app só monta quando a intro termina (fim natural ou pulo), com ela parada
+  // no quadro final. Montado durante a animação, ele dispara na mesma hora o IPC
+  // de boot (restore, PTYs, métricas, grafo de sessões), e no Wayland quem entrega
+  // os quadros ao compositor do sistema é a thread principal do processo main:
+  // cada handler longo lá congela a intro inteira, por mais que ela rode no
+  // compositor do Chromium. O fade de saída só começa com o app pintado e a
+  // rajada de IPC da montagem já passada (quadros estáveis de novo).
+  useEffect(() => {
+    if (!intro || !introEnded || !appReady) return
+    return onSteadyFrames(() => setAppSettled(true), APP_SETTLE_CEILING_MS)
+  }, [intro, introEnded, appReady])
+
+  const onAppMounted = useCallback(() => {
+    if (!intro) markBootSettled()
+    setAppReady(true)
+  }, [intro])
+  const onIntroEnded = useCallback(() => setIntroEnded(true), [])
+  const onSplashGone = useCallback(() => {
+    markBootSettled()
+    setSplashOn(false)
+  }, [])
 
   return (
     <>
-      {children}
-      {phase === 'resolving' && <div style={cover} />}
-      {phase === 'intro' && <Splash onFinish={handleFinish} exiting={exiting} />}
+      {introEnded && <Mounted onMounted={onAppMounted}>{children}</Mounted>}
+      {splashOn && intro && (
+        <Splash
+          mode={intro}
+          appReady={appSettled}
+          onEnded={onIntroEnded}
+          onGone={onSplashGone}
+        />
+      )}
     </>
   )
 }
