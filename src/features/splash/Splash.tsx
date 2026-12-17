@@ -38,8 +38,10 @@ const EXIT_FALLBACK_MS = 700
 // alternado fez o animationend do relógio chegar no 1º quadro.
 const START_CEILING_MS = 400
 // Quem pula quer silêncio logo; no fim natural o som acompanha o fade da tela.
+// O fade da saída termina antes da saída mais curta (240ms no lite e no reduced):
+// o contexto fecha quando a intro desmonta, e fechar com som no ar dá estalo.
 const SKIP_SOUND_FADE_MS = 150
-const LEAVE_SOUND_FADE_MS = 300
+const LEAVE_SOUND_FADE_MS = 200
 
 // A largada do som: o clarão no full; a entrada do logo no lite e no reduced. No
 // full o logo entra 40ms depois do clarão, e o som só toca uma vez.

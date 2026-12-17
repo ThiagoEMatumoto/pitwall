@@ -199,6 +199,12 @@ describe('som da intro', () => {
     expect(createIntroSound).not.toHaveBeenCalled()
   })
 
+  it('intro desligada: nada toca, mesmo com o som ligado', () => {
+    const { app } = setup({ showIntro: false, introSound: true })
+    expect(app()).not.toBeNull()
+    expect(createIntroSound).not.toHaveBeenCalled()
+  })
+
   it('ligado: o contexto nasce antes da cena e o som larga no clarão', () => {
     const { container } = setup({ introSound: true })
     expect(createIntroSound).toHaveBeenCalledTimes(1)
@@ -220,11 +226,16 @@ describe('som da intro', () => {
   })
 
   it('pular antes da largada: o animationstart do finish() não toca, e o som abaixa logo', () => {
-    const { container } = setup({ introSound: true })
+    const { container, splash, paintApp } = setup({ introSound: true })
     fireEvent.keyDown(document.body, { key: 'Enter' })
     expect(sound.fadeOut).toHaveBeenCalledWith(150)
     animStart(container.querySelector('.spl-flash')!, 'spl-flash')
     expect(sound.play).not.toHaveBeenCalled()
+    paintApp()
+    const ev = createEvent.transitionEnd(splash()!)
+    Object.defineProperty(ev, 'propertyName', { value: 'opacity' })
+    fireEvent(splash()!, ev)
+    expect(sound.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('fim natural: o som acompanha o fade da tela e o contexto fecha quando a intro sai', () => {
@@ -233,7 +244,7 @@ describe('som da intro', () => {
     endIntro()
     paintApp()
     expect(splash()?.dataset.leaving).toBe('true')
-    expect(sound.fadeOut).toHaveBeenCalledWith(300)
+    expect(sound.fadeOut).toHaveBeenCalledWith(200)
     expect(sound.dispose).not.toHaveBeenCalled()
     const ev = createEvent.transitionEnd(splash()!)
     Object.defineProperty(ev, 'propertyName', { value: 'opacity' })
