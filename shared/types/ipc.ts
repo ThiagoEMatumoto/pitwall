@@ -1381,6 +1381,14 @@ export interface FeatureSessionSummary {
   motherSessionId?: string | null
 }
 
+/** Vínculo sessão → feature de uma linha de `sessions` (índice reverso do renderer). */
+export interface SessionFeatureLink {
+  /** sessions.id interno. */
+  id: string
+  featureId: string
+  ccSessionId: string | null
+}
+
 export interface PaneSnapshot {
   ccSessionId: string
   // null = sessão avulsa (sem repo/projeto).
@@ -2395,6 +2403,8 @@ export interface Api {
     listByRepo(repoId: string): Promise<SessionSummary[]>
     /** Sessões de uma feature, da mais recente pra mais antiga. */
     listByFeature(featureId: string): Promise<FeatureSessionSummary[]>
+    /** Todas as sessões com feature, da mais recente pra mais antiga, numa chamada só. */
+    listFeatureIndex(): Promise<SessionFeatureLink[]>
     getBacklog(sessionId: string): Promise<string>
     write(sessionId: string, data: string): Promise<void>
     /** Grava uma imagem (paste/drag) como binário em <userData>/tmp e devolve o path absoluto. */

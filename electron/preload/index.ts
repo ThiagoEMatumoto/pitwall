@@ -157,6 +157,7 @@ const api: Api = {
     currentIds: (sessionIds) => invoke('sessions:current-ids', sessionIds),
     listByRepo: (repoId) => invoke('sessions:list-by-repo', repoId),
     listByFeature: (featureId) => invoke('sessions:list-by-feature', featureId),
+    listFeatureIndex: () => invoke('sessions:list-feature-index'),
     getBacklog: (sessionId) => backlogRequests.get(sessionId),
     write: (sessionId, data) => invoke('sessions:write', sessionId, data),
     saveImage: (sessionId, bytes, mime) => invoke('sessions:save-image', sessionId, bytes, mime),

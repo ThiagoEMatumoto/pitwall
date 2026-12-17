@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { featuresApi, sessionsApi } from '@/lib/ipc'
+import { buildSessionFeatureIndex } from '../../shared/session-feature-index'
 
 // Feature de uma conversa pelo cc: a primeira linha dela que ainda está no índice
 // (o bySessionId segue o broadcast de mudança de feature do main).
@@ -14,10 +15,9 @@ export function featureIdForCc(
   return null
 }
 
-// Índice REVERSO sessão → feature. O main só sabe responder o caminho de ida
-// (`sessions:list-by-feature`), então o renderer monta o inverso uma vez, sob
-// demanda, e memoriza os vínculos novos no spawn. Some no dia em que a linha de
-// `sessions` carregar `feature_id` (ou existir um `sessions:get-feature`).
+// Índice REVERSO sessão → feature, montado uma vez, sob demanda, a partir de
+// `sessions:list-feature-index` (todas as sessões com feature numa chamada só);
+// os vínculos novos do spawn entram por note() sem esperar o hydrate.
 interface SessionFeatureState {
   bySessionId: Record<string, string>
   /**
@@ -72,21 +72,13 @@ export const useSessionFeatureStore = create<SessionFeatureState>((set, get) => 
     if (get().hydrated) return
     // Single-flight: N panes montando ao mesmo tempo pedem UM índice só.
     hydrating ??= (async () => {
+      const [all, links] = await Promise.all([
+        featuresApi.listWithStats({ includeArchived: true }),
+        sessionsApi.listFeatureIndex(),
+      ])
       // Só features que têm sessão: o resto não tem o que indexar.
-      const feats = (await featuresApi.listWithStats({ includeArchived: true })).filter(
-        (f) => f.sessionCount > 0,
-      )
-      const lists = await Promise.all(feats.map((f) => sessionsApi.listByFeature(f.id)))
-      const bySessionId: Record<string, string> = {}
-      const sessionIdsByCc: Record<string, string[]> = {}
-      const featureTitles: Record<string, string> = {}
-      feats.forEach((f, i) => {
-        featureTitles[f.id] = f.title
-        for (const s of lists[i]) {
-          bySessionId[s.id] = f.id
-          if (s.ccSessionId) (sessionIdsByCc[s.ccSessionId] ??= []).push(s.id)
-        }
-      })
+      const feats = all.filter((f) => f.sessionCount > 0)
+      const { bySessionId, sessionIdsByCc, featureTitles } = buildSessionFeatureIndex(feats, links)
       set((s) => ({
         // O que veio do spawn é mais fresco que o índice: fica por cima.
         bySessionId: { ...bySessionId, ...s.bySessionId },
