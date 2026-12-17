@@ -29,6 +29,7 @@ function setup(boot: Partial<BootPrefs> = {}) {
 
 beforeEach(() => {
   frames = []
+  sessionStorage.clear()
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
   vi.stubGlobal('cancelAnimationFrame', () => {})
 })
@@ -53,6 +54,16 @@ describe('BootSplashGate', () => {
     expect(app()).toBeNull()
     nextFrame()
     expect(app()).not.toBeNull()
+  })
+
+  it('reload ou recuperação de crash da janela não tocam a intro de novo', () => {
+    const first = setup()
+    expect(first.splash()).not.toBeNull()
+    first.unmount()
+
+    const reloaded = setup()
+    expect(reloaded.splash()).toBeNull()
+    expect(reloaded.app()).not.toBeNull()
   })
 
   it('o fim da linha do tempo só tira a intro com o app já montado', () => {
@@ -99,6 +110,7 @@ describe('BootSplashGate', () => {
     expect(lights.container.querySelectorAll('.spl-lamp')).toHaveLength(5)
     expect(lights.container.querySelector('.spl-streak')).toBeNull()
     lights.unmount()
+    sessionStorage.clear()
 
     const streaks = setup({ introVariant: 'streaks' })
     expect(streaks.container.querySelectorAll('.spl-streak')).toHaveLength(8)

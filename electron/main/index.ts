@@ -181,12 +181,18 @@ setGpuState({
 // Scheme privilegiado precisa ser registrado antes do ready.
 registerDesignScheme()
 
+// A intro é da abertura do app: só a 1ª janela do processo a oferece (o activate
+// do macOS recria a janela sem relançar). Reload e recuperação de crash da mesma
+// janela são barrados no renderer.
+let introOffered = false
+
 // O que a intro precisa no 1º frame, sem esperar IPC (ver shared/boot-prefs.ts).
-// Fixado na criação da janela: um reload do renderer reaproveita o valor do boot,
-// e o tema async do App corrige logo depois se ele mudou.
+// Fixado na criação da janela; o tema async do App corrige um reload com tema trocado.
 function bootArg(): string {
+  const showIntro = !introOffered && safeGetPref<unknown>(SHOW_INTRO_ON_BOOT_KEY, true) !== false
+  introOffered = true
   return encodeBootArg({
-    showIntro: safeGetPref<unknown>(SHOW_INTRO_ON_BOOT_KEY, true) !== false,
+    showIntro,
     theme: toBootThemePref(safeGetPref<unknown>(THEME_PREF_KEY, null)),
     gpuOff,
     introVariant: toIntroVariant(process.env.CM_INTRO_VARIANT),

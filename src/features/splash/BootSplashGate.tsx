@@ -8,11 +8,16 @@ interface Intro {
   mode: SplashMode
 }
 
+// Reload e recuperação de crash recarregam a mesma janela com o mesmo argv; a
+// sessionStorage vive enquanto a janela existir, então a marca segura a intro só
+// na 1ª carga.
+const INTRO_PLAYED_KEY = 'pitwall:intro-played'
+
 // window.api.boot chega síncrono do main (shared/boot-prefs.ts): a decisão sai
 // no 1º render, sem cobertura nem espera de IPC.
 function resolveIntro(): Intro | null {
   const boot = window.api?.boot
-  if (!boot?.showIntro) return null
+  if (!boot?.showIntro || sessionStorage.getItem(INTRO_PLAYED_KEY)) return null
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
   const mode: SplashMode = reduced ? 'reduced' : boot.gpuOff ? 'lite' : 'full'
   return { variant: boot.introVariant, mode }
@@ -29,6 +34,10 @@ export function BootSplashGate({ children }: { children: ReactNode }) {
   const [appOn, setAppOn] = useState(intro === null)
   const [appReady, setAppReady] = useState(false)
   const [splashOn, setSplashOn] = useState(intro !== null)
+
+  useEffect(() => {
+    if (intro) sessionStorage.setItem(INTRO_PLAYED_KEY, '1')
+  }, [intro])
 
   // O app só entra depois que o 1º frame da intro pintou (2 rAF), e em
   // transition: o React fatia o render em vez de ocupar o main thread num bloco.
