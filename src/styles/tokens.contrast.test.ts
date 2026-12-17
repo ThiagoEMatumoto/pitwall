@@ -25,7 +25,9 @@ const TEXT_TOKENS: ThemeTokenKey[] = [
 const SOLID_BACKGROUNDS: ThemeTokenKey[] = ['bg', 'surface', 'surface-2']
 // Bandeiras vivem em materiais opacos (torre, pista, sidebar); sobre o floating o
 // vermelho do mockup cai para ~3.4 no pior caso teórico (texto claro atrás do
-// vidro), e a decisão foi manter o tom aprovado.
+// vidro), e a decisão foi manter o tom aprovado: no floating ele só aparece como
+// elemento não textual (ponto, ícone, borda), que exige ≥3:1 (WCAG 1.4.11).
+const NON_TEXT = 3
 const FLOATING_TEXT_TOKENS = TEXT_TOKENS.filter((k) => k !== 'flag-error')
 
 const TOKENS_CSS = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
@@ -65,6 +67,11 @@ describe('text token contrast (WCAG AA)', () => {
       for (const fg of FLOATING_TEXT_TOKENS) {
         expect(contrastRatio(t[fg], floating), `${fg} on floating`).toBeGreaterThanOrEqual(AA)
       }
+    })
+
+    it(`${preset.label}: flag-error as a non-text mark on floating, worst-case backdrop`, () => {
+      const floating = mixHex(t['surface-2'], t.text, opacity)
+      expect(contrastRatio(t['flag-error'], floating)).toBeGreaterThanOrEqual(NON_TEXT)
     })
 
     // Primário: texto --color-on-accent (= bg) sobre o gradiente accent → accent2.

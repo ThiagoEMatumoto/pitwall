@@ -37,7 +37,10 @@
 
   /* Bandeiras de pista (src/lib/themes.ts FLAGS): attention = "sua vez",
      running = "andando", error = erro. Separadas das cores de estado e longe do
-     acento laranja; iguais nos 4 temas. */
+     acento laranja; iguais nos 4 temas. Regra do flag-error: como TEXTO, só
+     em superfícies opacas (AA ≥4.5); no material floating, só como elemento
+     não textual (ponto, ícone, borda; ≥3:1 non-text, WCAG 1.4.11), sempre com
+     rótulo em cor de texto ao lado. */
   --color-flag-attention: #ffd23f;
   --color-flag-running: #2fe38b;
   --color-flag-error: #ff3d5a;

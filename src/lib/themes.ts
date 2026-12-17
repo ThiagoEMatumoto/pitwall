@@ -43,7 +43,9 @@ const SEMANTIC = {
 // Bandeiras de pista: attention = "sua vez" (amarelo puro), running = "andando"
 // (verde), error = vermelho. Separadas das cores de estado (warning é âmbar) e
 // longe do acento laranja; contraste e ΔE2000 travados em
-// src/styles/tokens.contrast.test.ts. Valores do mockup aprovado.
+// src/styles/tokens.contrast.test.ts. Valores do mockup aprovado. flag-error
+// como texto só em superfície opaca; no floating, só ponto/ícone/borda com
+// rótulo em cor de texto ao lado (regra em src/styles/tokens.css).
 const FLAGS = {
   'flag-attention': '#FFD23F',
   'flag-running': '#2FE38B',
