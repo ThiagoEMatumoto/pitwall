@@ -1,14 +1,15 @@
-// Ordem do boot no renderer: a intro pinta o 1º frame sozinha, o app monta por
-// baixo dela, e só então o restore cria PTYs, xterm e painéis do dockview, numa
-// folga do main thread. A intro anima só transform/opacity (compositor), então o
-// trabalho do restore não a trava.
-let resolveAppMounted: () => void = () => {}
-const appMounted = new Promise<void>((resolve) => {
-  resolveAppMounted = resolve
+// Ordem do boot no renderer: a intro roda sozinha, o app monta quando ela
+// termina, e só depois que ela sai o restore cria PTYs, xterm e painéis do
+// dockview, numa folga do main thread. Spawn e IPC pesados no processo main param
+// a entrega de quadros no Wayland: dentro da intro ou do fade, viram tranco.
+let resolveBootSettled: () => void = () => {}
+const bootSettled = new Promise<void>((resolve) => {
+  resolveBootSettled = resolve
 })
 
-export function markAppMounted(): void {
-  resolveAppMounted()
+/** App montado e intro fora da tela (ou sem intro). */
+export function markBootSettled(): void {
+  resolveBootSettled()
 }
 
 // Teto da espera pela folga: com o main thread ocupado o restore não pode ficar
@@ -25,7 +26,7 @@ function nextIdle(): Promise<void> {
   })
 }
 
-/** Resolve depois que o app montou e o main thread teve uma folga. */
+/** Resolve com o app montado, a intro fora e uma folga do main thread. */
 export function whenBootIdle(): Promise<void> {
-  return appMounted.then(nextIdle)
+  return bootSettled.then(nextIdle)
 }

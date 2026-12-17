@@ -1,6 +1,7 @@
-import { startTransition, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { markAppMounted } from './boot-sequence'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { markBootSettled } from './boot-sequence'
 import { Splash, type SplashMode } from './Splash'
+import { onSteadyFrames } from './steady-frames'
 import type { IntroVariant } from '../../../shared/boot-prefs'
 
 interface Intro {
@@ -12,6 +13,7 @@ interface Intro {
 // sessionStorage vive enquanto a janela existir, então a marca segura a intro só
 // na 1ª carga.
 const INTRO_PLAYED_KEY = 'pitwall:intro-played'
+const APP_SETTLE_CEILING_MS = 700
 
 // window.api.boot chega síncrono do main (shared/boot-prefs.ts): a decisão sai
 // no 1º render, sem cobertura nem espera de IPC.
@@ -31,42 +33,46 @@ function Mounted({ children, onMounted }: { children: ReactNode; onMounted: () =
 
 export function BootSplashGate({ children }: { children: ReactNode }) {
   const [intro] = useState(resolveIntro)
-  const [appOn, setAppOn] = useState(intro === null)
+  const [introEnded, setIntroEnded] = useState(intro === null)
   const [appReady, setAppReady] = useState(false)
+  const [appSettled, setAppSettled] = useState(false)
   const [splashOn, setSplashOn] = useState(intro !== null)
 
   useEffect(() => {
     if (intro) sessionStorage.setItem(INTRO_PLAYED_KEY, '1')
   }, [intro])
 
-  // O app só entra depois que o 1º frame da intro pintou (2 rAF), e em
-  // transition: o React fatia o render em vez de ocupar o main thread num bloco.
+  // O app só monta quando a intro termina (fim natural ou pulo), com ela parada
+  // no quadro final. Montado durante a animação, ele dispara na mesma hora o IPC
+  // de boot (restore, PTYs, métricas, grafo de sessões), e no Wayland quem entrega
+  // os quadros ao compositor do sistema é a thread principal do processo main:
+  // cada handler longo lá congela a intro inteira, por mais que ela rode no
+  // compositor do Chromium. O fade de saída só começa com o app pintado e a
+  // rajada de IPC da montagem já passada (quadros estáveis de novo).
   useEffect(() => {
-    if (appOn) return
-    let inner = 0
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => startTransition(() => setAppOn(true)))
-    })
-    return () => {
-      cancelAnimationFrame(outer)
-      cancelAnimationFrame(inner)
-    }
-  }, [appOn])
+    if (!intro || !introEnded || !appReady) return
+    return onSteadyFrames(() => setAppSettled(true), APP_SETTLE_CEILING_MS)
+  }, [intro, introEnded, appReady])
 
   const onAppMounted = useCallback(() => {
-    markAppMounted()
+    if (!intro) markBootSettled()
     setAppReady(true)
+  }, [intro])
+  const onIntroEnded = useCallback(() => setIntroEnded(true), [])
+  const onSplashGone = useCallback(() => {
+    markBootSettled()
+    setSplashOn(false)
   }, [])
-  const onSplashGone = useCallback(() => setSplashOn(false), [])
 
   return (
     <>
-      {appOn && <Mounted onMounted={onAppMounted}>{children}</Mounted>}
+      {introEnded && <Mounted onMounted={onAppMounted}>{children}</Mounted>}
       {splashOn && intro && (
         <Splash
           variant={intro.variant}
           mode={intro.mode}
-          appReady={appReady}
+          appReady={appSettled}
+          onEnded={onIntroEnded}
           onGone={onSplashGone}
         />
       )}

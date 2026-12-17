@@ -111,12 +111,14 @@ import {
   startBootScopeProbe,
 } from './services/systemd-scope'
 import {
+  type BootThemePref,
   encodeBootArg,
   SHOW_INTRO_ON_BOOT_KEY,
   THEME_PREF_KEY,
   toBootThemePref,
   toIntroVariant,
 } from '../../shared/boot-prefs'
+import { resolveTokens } from '../../src/lib/themes'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -188,37 +190,41 @@ let introOffered = false
 
 // O que a intro precisa no 1º frame, sem esperar IPC (ver shared/boot-prefs.ts).
 // Fixado na criação da janela; o tema async do App corrige um reload com tema trocado.
-function bootArg(): string {
+function bootArg(theme: BootThemePref | null): string {
   const showIntro = !introOffered && safeGetPref<unknown>(SHOW_INTRO_ON_BOOT_KEY, true) !== false
   introOffered = true
   return encodeBootArg({
     showIntro,
-    theme: toBootThemePref(safeGetPref<unknown>(THEME_PREF_KEY, null)),
+    theme,
     gpuOff,
     introVariant: toIntroVariant(process.env.CM_INTRO_VARIANT),
   })
 }
 
 function createMainWindow(): BrowserWindow {
+  const theme = toBootThemePref(safeGetPref<unknown>(THEME_PREF_KEY, null))
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    show: false,
     frame: false,
     autoHideMenuBar: true,
-    backgroundColor: '#08080b',
+    // O fundo do tema ativo: a janela aparece antes do HTML, e do fundo dela ao
+    // da página e ao da intro é a mesma cor, sem flash.
+    backgroundColor: resolveTokens(theme).bg,
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
-      additionalArguments: [bootArg()],
+      additionalArguments: [bootArg(theme)],
     },
   })
 
-  win.on('ready-to-show', () => win.show())
+  // A janela aparece já na criação, só com o fundo. Com ready-to-show ela era
+  // mapeada depois do 1º paint, e o handshake do mapeamento no Wayland (60 a
+  // 150 ms sem quadro) caía dentro da intro; assim ele passa enquanto o HTML carrega.
 
   setMainWindow(win)
   wireWindowMaximizeBroadcast(win)
