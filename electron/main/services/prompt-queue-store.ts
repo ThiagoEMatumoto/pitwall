@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
-import { readFileSync } from 'node:fs'
 import { writeDurably } from './durable-write'
 import { findTranscriptPath } from './transcript-path'
+import { createAppendScanner } from './jsonl-append-scan'
 
 // Persistência da PromptQueue no app.db (tabela prompt_queue_items, migration 062).
 // Toda escrita é FULL: um 'queued' respondido ao chamador e um 'delivering' antes
@@ -207,35 +207,47 @@ export interface TranscriptProof {
   answered: boolean
 }
 
-export function transcriptProof(
-  jsonl: string | null,
-  text: string,
-  since: number,
-): TranscriptProof {
-  if (jsonl == null) return { verdict: 'unknown', answered: false }
+// Uma linha do JSONL reduzida ao que a prova lê. As demais (meta, tool_result,
+// system…) não mudam o veredito em nenhuma posição.
+type ProofLine =
+  | { kind: 'assistant' }
+  | { kind: 'broken'; raw: string }
+  | { kind: 'prompt'; ts: number; prompt: UserPrompt }
+
+function proofLine(line: string): ProofLine | null {
+  if (!line.trim()) return null
+  let obj: Record<string, unknown>
+  try {
+    obj = JSON.parse(line) as Record<string, unknown>
+  } catch {
+    return { kind: 'broken', raw: line }
+  }
+  if (obj.type === 'assistant') return { kind: 'assistant' }
+  const prompt = userPrompt(obj)
+  if (prompt == null) return null
+  const ts = typeof obj.timestamp === 'string' ? Date.parse(obj.timestamp) : NaN
+  return { kind: 'prompt', ts, prompt }
+}
+
+function proofOf(lines: Iterable<ProofLine>, text: string, since: number): TranscriptProof {
   const want = exact(sentForm(text))
   const wantLoose = loose(sentForm(text))
   const wantPrefix = wantLoose.slice(0, PREFIX_CHARS)
   let similar = false
   let found = false
-  for (const line of jsonl.split('\n')) {
-    if (!line.trim()) continue
-    let obj: Record<string, unknown>
-    try {
-      obj = JSON.parse(line) as Record<string, unknown>
-    } catch {
+  for (const line of lines) {
+    if (line.kind === 'broken') {
       // Linha cortada no meio (o claude morreu escrevendo): pode ser a nossa.
-      if (!found && line.includes(wantPrefix.slice(0, 40))) similar = true
+      if (!found && line.raw.includes(wantPrefix.slice(0, 40))) similar = true
       continue
     }
     if (found) {
-      if (obj.type === 'assistant') return { verdict: 'found', answered: true }
+      if (line.kind === 'assistant') return { verdict: 'found', answered: true }
       continue
     }
-    const ts = typeof obj.timestamp === 'string' ? Date.parse(obj.timestamp) : NaN
+    if (line.kind === 'assistant') continue
+    const { ts, prompt } = line
     if (Number.isFinite(ts) && ts < since - CLOCK_SLACK_MS) continue
-    const prompt = userPrompt(obj)
-    if (prompt == null) continue
     const got = prompt.text
     if (exact(got) === want) {
       // Depois do delivering_at = prova. Na folga de relógio (antes dele) ou sem
@@ -258,6 +270,41 @@ export function transcriptProof(
   return { verdict: similar ? 'unknown' : 'absent', answered: false }
 }
 
+function* proofLines(lines: Iterable<string>): Generator<ProofLine> {
+  for (const raw of lines) {
+    const line = proofLine(raw)
+    if (line) yield line
+  }
+}
+
+export function transcriptProof(
+  jsonl: string | null,
+  text: string,
+  since: number,
+): TranscriptProof {
+  if (jsonl == null) return { verdict: 'unknown', answered: false }
+  return proofOf(proofLines(jsonl.split('\n')), text, since)
+}
+
+// O tick da fila prova a entrega a cada poucos segundos enquanto ela não se
+// confirma: cada chamada lê só o que o claude acrescentou desde a anterior.
+// Assistants seguidos viram um: a prova só pergunta se houve algum depois.
+const proofScanner = createAppendScanner<ProofLine[]>(
+  () => [],
+  (lines, raw) => {
+    const line = proofLine(raw)
+    if (!line) return
+    if (line.kind === 'assistant' && lines.at(-1)?.kind === 'assistant') return
+    lines.push(line)
+  },
+  64,
+)
+
+function* withTail(lines: ProofLine[], tail: ProofLine | null): Generator<ProofLine> {
+  yield* lines
+  if (tail) yield tail
+}
+
 export function transcriptVerdict(
   jsonl: string | null,
   text: string,
@@ -274,9 +321,8 @@ export function deliveryProof(
   if (!ccSessionId) return { verdict: 'unknown', answered: false }
   const path = findTranscriptPath(ccSessionId)
   if (!path) return { verdict: 'unknown', answered: false }
-  try {
-    return transcriptProof(readFileSync(path, 'utf8'), text, since)
-  } catch {
-    return { verdict: 'unknown', answered: false }
-  }
+  const scan = proofScanner.scan(path)
+  if (!scan) return { verdict: 'unknown', answered: false }
+  // A linha sem '\n' no fim conta, como no split('\n'), mas não fica no cache.
+  return proofOf(withTail(scan.state, proofLine(scan.partial)), text, since)
 }

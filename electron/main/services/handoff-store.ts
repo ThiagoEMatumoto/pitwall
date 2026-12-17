@@ -405,6 +405,26 @@ export function count(opts?: ListFilter): number {
   return row.n
 }
 
+// O que a fila de atenção pode transformar em item: todo handoff não encerrado, e
+// os `done` com a mãe ou a filha entre as sessões vivas (resultado não consumido e
+// PTY órfã só valem com alguém vivo; `rejected` nunca vira item). O histórico de
+// `done` é a maioria das linhas e carrega o composed_prompt inteiro: lê-lo a cada
+// rebuild do grafo custava ~9 ms para nada.
+export function listForAttention(liveSessionIds: string[]): Handoff[] {
+  const live = JSON.stringify(liveSessionIds)
+  const rows = getDb()
+    .prepare(
+      `${SELECT_HANDOFF}
+        WHERE h.status NOT IN ('done', 'rejected')
+           OR (h.status = 'done'
+               AND (h.child_session_id IN (SELECT value FROM json_each(?))
+                    OR h.mother_session_id IN (SELECT value FROM json_each(?))))
+        ORDER BY h.created_at DESC`,
+    )
+    .all(live, live) as HandoffRow[]
+  return rows.map(toEntity)
+}
+
 export function list(opts?: ListFilter & { limit?: number }): Handoff[] {
   const { whereSql, params } = listWhere(opts)
   const limitSql = opts?.limit !== undefined ? ' LIMIT ?' : ''

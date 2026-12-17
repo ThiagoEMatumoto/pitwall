@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
-import { parseSubagentTurns, type SubagentInfo } from './chat-transcript'
+import { stepSubagentTurn, type SubagentInfo, type SubagentTurns } from './chat-transcript'
+import { createAppendScanner } from './jsonl-append-scan'
 
 // Turns de subagente vivem em arquivos aninhados:
 //   <dir>/<sessionId>/subagents/agent-*.jsonl
@@ -124,6 +125,13 @@ const turnsCache = new Map<
     value: { turnCount: number; turns: string[] }
   }
 >()
+// Lê só o que o subagente acrescentou desde a última leitura (o .jsonl cresce o
+// turno inteiro enquanto o chat está aberto).
+const turnsScanner = createAppendScanner<SubagentTurns>(
+  () => ({ turnCount: 0, turns: [] }),
+  stepSubagentTurn,
+  TURNS_CACHE_MAX,
+)
 
 export function readSubagentIndex(dir: string, sessionId: string): Map<string, SubagentRef> {
   const out = new Map<string, SubagentRef>()
@@ -190,12 +198,11 @@ export function readSubagentTurns(jsonlPath: string): {
   }
   const hit = turnsCache.get(jsonlPath)
   if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.value
-  let value: { turnCount: number; turns: string[] }
-  try {
-    value = parseSubagentTurns(readFileSync(jsonlPath, 'utf8'))
-  } catch {
-    return { turnCount: 0, turns: [] }
-  }
+  const scan = turnsScanner.scan(jsonlPath)
+  if (!scan) return { turnCount: 0, turns: [] }
+  // Objeto novo a cada mudança: o chat compara o publicado com este (sameTurns).
+  const value: SubagentTurns = { turnCount: scan.state.turnCount, turns: [...scan.state.turns] }
+  stepSubagentTurn(value, scan.partial)
   turnsCache.delete(jsonlPath)
   turnsCache.set(jsonlPath, { mtimeMs: st.mtimeMs, size: st.size, value })
   if (turnsCache.size > TURNS_CACHE_MAX) {
@@ -227,4 +234,5 @@ export function readSubagentInfos(dir: string, sessionId: string): Map<string, S
 export function clearSubagentCachesForTest(): void {
   metaIndexCache.clear()
   turnsCache.clear()
+  turnsScanner.clear()
 }

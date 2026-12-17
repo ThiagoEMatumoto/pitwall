@@ -127,7 +127,10 @@ export function registerSessionGraphIpc(): void {
   })
   // Cada tick de atividade reconstrói o grafo; só vai pras janelas quando mudou.
   let last = ''
-  const tick = setInterval(() => resolveFeaturesSafely(), FEATURE_RESOLVE_TICK_MS)
+  const tick = setInterval(
+    () => perfTime('feature.resolveTick', () => resolveFeaturesSafely()),
+    FEATURE_RESOLVE_TICK_MS,
+  )
   tick.unref?.()
   const pushGraph = (): void => {
     // Antes do grafo: a sessão que trocou de branch já sai no card novo. Um

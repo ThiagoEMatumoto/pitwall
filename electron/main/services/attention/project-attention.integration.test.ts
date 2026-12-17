@@ -622,3 +622,69 @@ describe('humanQueue', () => {
     expect(humanQueue(items, { includeInfo: true })).toHaveLength(1)
   })
 })
+
+describe('listForAttention: a fila sai igual à do histórico inteiro', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(T0)
+    testDb = new Database(':memory:')
+    testDb.pragma('foreign_keys = ON')
+    applyAllMigrations(testDb)
+    seedRepos(testDb, 12)
+    seedSession(testDb, 'm')
+    seedSession(testDb, 'm-morta')
+    transcriptPath = '/tmp/transcript.jsonl'
+  })
+  afterEach(() => {
+    testDb.close()
+    vi.useRealTimers()
+  })
+
+  function childOf(mother: string, repo: string, childSid: string) {
+    seedSession(testDb, childSid, { repoId: repo })
+    const h = store.create({
+      targetRepoId: repo,
+      motherSessionId: mother,
+      task: `task ${childSid}`,
+      composedPrompt: 'p'.repeat(2_000),
+    })
+    return store.markRunning(h.id, childSid)
+  }
+
+  it('cada status, com mãe/filha vivas e mortas: mesmos itens, sem o histórico encerrado', () => {
+    childOf('m', 'r1', 'c-run')
+    legacyAsk(testDb, childOf('m', 'r2', 'c-ask').id, 'Qual branch?')
+    store.report(childOf('m', 'r3', 'c-done-mae-viva').id, 'feito')
+    store.report(childOf('m-morta', 'r4', 'c-done-filha-viva').id, 'feito')
+    store.report(childOf('m-morta', 'r5', 'c-done-tudo-morto').id, 'feito')
+    store.markConsumed(store.report(childOf('m', 'r6', 'c-done-consumido').id, 'feito').id)
+    store.fail(childOf('m-morta', 'r7', 'c-fail').id, 'quebrou')
+    store.failIfRunning(childOf('m', 'r8', 'c-int').id, store.ENDED_BY_USER_ERROR)
+    store.failIfRunning(childOf('m', 'r9', 'c-int-crash').id, 'PTY morreu')
+    store.reject(
+      store.create({ targetRepoId: 'r10', motherSessionId: 'm', task: 't', composedPrompt: 'p' }).id,
+    )
+
+    const live = [
+      liveOf('m', 'working', null),
+      liveOf('c-run', 'working', null),
+      liveOf('c-ask', 'waiting', null),
+      liveOf('c-done-filha-viva', 'idle', null),
+    ]
+    const relevant = store.listForAttention(live.map((s) => s.sessionId))
+    const withRelevant = projectAttention({
+      handoffs: relevant,
+      transitions: readTransitions(testDb, relevant),
+      live,
+      ...readRequestInput(),
+    })
+
+    expect(withRelevant).toEqual(project(live))
+    expect(withRelevant.length).toBeGreaterThan(0)
+    // O recorte de fato corta: o done com tudo morto e o rejected ficam de fora.
+    const ids = new Set(relevant.map((h) => h.childSessionId ?? h.task))
+    expect(ids.has('c-done-tudo-morto')).toBe(false)
+    expect(relevant.some((h) => h.status === 'rejected')).toBe(false)
+    expect(relevant.length).toBeLessThan(store.list().length)
+  })
+})
