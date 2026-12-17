@@ -105,7 +105,18 @@ import {
 import * as designStore from './services/design/design-store'
 import * as designAssets from './services/design/asset-store'
 import { installThumbnailScheduler } from './services/design/thumbnails'
-import { armOrphanSweep, ensureScopeProbe } from './services/systemd-scope'
+import {
+  armOrphanSweep,
+  bootScopeProbeSettled,
+  startBootScopeProbe,
+} from './services/systemd-scope'
+import {
+  encodeBootArg,
+  SHOW_INTRO_ON_BOOT_KEY,
+  THEME_PREF_KEY,
+  toBootThemePref,
+  toIntroVariant,
+} from '../../shared/boot-prefs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -170,6 +181,18 @@ setGpuState({
 // Scheme privilegiado precisa ser registrado antes do ready.
 registerDesignScheme()
 
+// O que a intro precisa no 1º frame, sem esperar IPC (ver shared/boot-prefs.ts).
+// Fixado na criação da janela: um reload do renderer reaproveita o valor do boot,
+// e o tema async do App corrige logo depois se ele mudou.
+function bootArg(): string {
+  return encodeBootArg({
+    showIntro: safeGetPref<unknown>(SHOW_INTRO_ON_BOOT_KEY, true) !== false,
+    theme: toBootThemePref(safeGetPref<unknown>(THEME_PREF_KEY, null)),
+    gpuOff,
+    introVariant: toIntroVariant(process.env.CM_INTRO_VARIANT),
+  })
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1400,
@@ -185,6 +208,7 @@ function createMainWindow(): BrowserWindow {
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: [bootArg()],
     },
   })
 
@@ -347,11 +371,12 @@ app.whenReady().then(async () => {
   registerProjectIpc()
   registerRepoDependenciesIpc()
   registerHandoffsIpc()
-  // Antes das sessões: o restore do renderer spawna logo depois da janela, e o
-  // probe (≤2s) decide se cada sessão ganha o próprio scope systemd. Depois de um
+  // O probe (≤2s) decide se cada sessão ganha o próprio scope systemd. Não segura
+  // a janela: quem spawna no boot espera bootScopeProbeSettled (o
+  // workspace:get-boot-state do restore e a volta das filhas abaixo). Depois de um
   // boot que não veio de quit limpo, o primeiro probe ok varre os scopes órfãos.
   armOrphanSweep(previousShutdownWasClean())
-  await ensureScopeProbe()
+  void startBootScopeProbe()
   registerSessionIpc()
   registerBatonIpc()
   registerSessionGraphIpc()
@@ -420,8 +445,9 @@ app.whenReady().then(async () => {
   createMainWindow()
   // Filhas em voo sem aba voltam vivas (a lazy restore só sobe quem tinha pane).
   // Depois do MCP no ar (o --mcp-config da filha aponta pra ele) e do attach do
-  // tuiMenuWatch (registerSessionIpc), pra a tela dela ser vigiada desde o spawn.
-  void mcpReady.then(() => {
+  // tuiMenuWatch (registerSessionIpc), pra a tela dela ser vigiada desde o spawn,
+  // e do probe do scope, pra cada filha subir no próprio scope.
+  void Promise.all([mcpReady, bootScopeProbeSettled()]).then(() => {
     if (driveSafeBlocks('boot child resume')) return
     resumeSweptChildren(handoffsInterruptedAtOpen(), resumeHandoffChild)
   })

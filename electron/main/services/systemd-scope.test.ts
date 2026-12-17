@@ -19,6 +19,7 @@ import {
   SCOPE_RETRY_BACKOFF_MS,
   armOrphanSweep,
   SYSTEMD_SCOPE_PREF,
+  bootScopeProbeSettled,
   ensureScopeProbe,
   isPermanentScopeFailure,
   reportScopeFailure,
@@ -26,6 +27,7 @@ import {
   scopeState,
   scopeUnitName,
   scopeWrapEnabled,
+  startBootScopeProbe,
   sweepOrphanScopes,
   unitOwnerPid,
   wrapInScope,
@@ -196,6 +198,37 @@ describe('probe e estado', () => {
 
   it('sem wrapper antes do probe terminar', () => {
     expect(scopeWrapEnabled()).toBe(false)
+  })
+})
+
+describe('probe do boot', () => {
+  it('quem espera o boot só segue com o resultado do probe já gravado', async () => {
+    probeExits(null)
+    void startBootScopeProbe()
+    expect(scopeState().kind).toBe('unknown')
+    await bootScopeProbeSettled()
+    expect(scopeWrapEnabled()).toBe(true)
+  })
+
+  it('é um probe só, mesmo chamado de novo depois de terminar', async () => {
+    probeExits(null)
+    await startBootScopeProbe()
+    await startBootScopeProbe()
+    expect(execFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('probe que estoura o timeout solta a espera, e o spawn segue direto', async () => {
+    const timedOut = Object.assign(new Error('timeout'), { killed: true })
+    probeExits(timedOut)
+    void startBootScopeProbe()
+    await bootScopeProbeSettled()
+    expect(scopeState().kind).toBe('backoff')
+    expect(scopeWrapEnabled()).toBe(false)
+  })
+
+  it('sem probe do boot iniciado, a espera não segura ninguém', async () => {
+    await expect(bootScopeProbeSettled()).resolves.toBeUndefined()
+    expect(execFile).not.toHaveBeenCalled()
   })
 })
 

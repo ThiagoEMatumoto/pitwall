@@ -1,59 +1,66 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { prefsApi } from '@/lib/ipc'
-import { SHOW_INTRO_ON_BOOT_KEY } from '@/lib/session-prefs-store'
-import { Splash } from './Splash'
+import { startTransition, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { markAppMounted } from './boot-sequence'
+import { Splash, type SplashMode } from './Splash'
+import type { IntroVariant } from '../../../shared/boot-prefs'
 
-type Phase = 'resolving' | 'intro' | 'done'
+interface Intro {
+  variant: IntroVariant
+  mode: SplashMode
+}
 
-// Cobre a janela por ~1 frame enquanto decidimos se mostra a intro — evita um
-// flash do app antes da splash (bg igual ao da splash, então é imperceptível).
-const cover: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 200,
-  background: '#050507',
-  WebkitAppRegion: 'drag',
-} as CSSProperties
+// window.api.boot chega síncrono do main (shared/boot-prefs.ts): a decisão sai
+// no 1º render, sem cobertura nem espera de IPC.
+function resolveIntro(): Intro | null {
+  const boot = window.api?.boot
+  if (!boot?.showIntro) return null
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  const mode: SplashMode = reduced ? 'reduced' : boot.gpuOff ? 'lite' : 'full'
+  return { variant: boot.introVariant, mode }
+}
 
-// Gate visual de boot. Sempre renderiza o app por baixo (o restore de sessões
-// roda no App/store independentemente disto — a splash é um overlay, nunca
-// bloqueia o boot). Decide exibir a intro lendo a pref + prefers-reduced-motion.
+// Avisa quando a árvore do app já está no DOM (effect = depois do commit).
+function Mounted({ children, onMounted }: { children: ReactNode; onMounted: () => void }) {
+  useEffect(onMounted, [onMounted])
+  return <>{children}</>
+}
+
 export function BootSplashGate({ children }: { children: ReactNode }) {
-  const [phase, setPhase] = useState<Phase>('resolving')
-  const [exiting, setExiting] = useState(false)
+  const [intro] = useState(resolveIntro)
+  const [appOn, setAppOn] = useState(intro === null)
+  const [appReady, setAppReady] = useState(false)
+  const [splashOn, setSplashOn] = useState(intro !== null)
 
+  // O app só entra depois que o 1º frame da intro pintou (2 rAF), e em
+  // transition: o React fatia o render em vez de ocupar o main thread num bloco.
   useEffect(() => {
-    let cancelled = false
-    void (async () => {
-      const reduced =
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-      let show = !reduced
-      if (show) {
-        try {
-          const raw = await prefsApi.get<boolean>(SHOW_INTRO_ON_BOOT_KEY)
-          show = raw !== false
-        } catch {
-          show = true
-        }
-      }
-      if (!cancelled) setPhase(show ? 'intro' : 'done')
-    })()
+    if (appOn) return
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => startTransition(() => setAppOn(true)))
+    })
     return () => {
-      cancelled = true
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
     }
-  }, [])
+  }, [appOn])
 
-  const handleFinish = () => {
-    setExiting(true)
-    // Deixa a transição de opacity (0.32s no CSS) rodar antes de desmontar.
-    setTimeout(() => setPhase('done'), 320)
-  }
+  const onAppMounted = useCallback(() => {
+    markAppMounted()
+    setAppReady(true)
+  }, [])
+  const onSplashGone = useCallback(() => setSplashOn(false), [])
 
   return (
     <>
-      {children}
-      {phase === 'resolving' && <div style={cover} />}
-      {phase === 'intro' && <Splash onFinish={handleFinish} exiting={exiting} />}
+      {appOn && <Mounted onMounted={onAppMounted}>{children}</Mounted>}
+      {splashOn && intro && (
+        <Splash
+          variant={intro.variant}
+          mode={intro.mode}
+          appReady={appReady}
+          onGone={onSplashGone}
+        />
+      )}
     </>
   )
 }

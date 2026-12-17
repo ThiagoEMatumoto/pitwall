@@ -136,6 +136,20 @@ export function ensureScopeProbe(): Promise<boolean> {
   return probe
 }
 
+// O probe do boot corre junto com a abertura da janela. Quem spawna sessões no
+// boot (o restore do renderer, a volta das filhas) espera por aqui para cada uma
+// ganhar o próprio scope; o teto é o timeout do probe, depois disso o spawn é direto.
+let bootProbe: Promise<boolean> | null = null
+
+export function startBootScopeProbe(): Promise<boolean> {
+  bootProbe ??= ensureScopeProbe()
+  return bootProbe
+}
+
+export function bootScopeProbeSettled(): Promise<unknown> {
+  return bootProbe ?? Promise.resolve()
+}
+
 function prefEnabled(): boolean {
   try {
     return getPref<boolean>(SYSTEMD_SCOPE_PREF, true) !== false
@@ -319,6 +333,7 @@ export function setScopeUnitPrefixForTests(prefix: string = UNIT_PREFIX): void {
 
 export function resetScopeProbeForTests(): void {
   probe = null
+  bootProbe = null
   state = { kind: 'unknown' }
   consecutiveBackoffs = 0
   sweep = 'unarmed'
