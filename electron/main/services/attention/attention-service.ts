@@ -87,7 +87,7 @@ export function readAttentionInputFrom(
     feature_id: string | null
     repo_id: string | null
   }>
-  const handoffs = handoffStore.list()
+  const handoffs = handoffStore.listForAttention([...states.keys()])
   return {
     handoffs,
     transitions: readTransitions(db, handoffs),

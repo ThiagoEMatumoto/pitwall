@@ -1657,10 +1657,8 @@ export function registerSessionIpc(): void {
     // runningIds() = sessions.id (UUID) das PTYs vivas neste app. Para cada uma,
     // LEFT JOIN sessions→repos→projects — sessão avulsa (repo_id null) vem com
     // as colunas do repo/projeto nulas e vira repo: null no LiveSessionInfo.
-    for (const sessionId of ptyManager.runningIds()) {
-      const row = db
-        .prepare(
-          `SELECT
+    const liveRow = db.prepare(
+      `SELECT
              s.cc_session_id AS cc_session_id,
              s.provider AS provider,
              s.title AS session_title,
@@ -1675,8 +1673,9 @@ export function registerSessionIpc(): void {
            LEFT JOIN repos r ON r.id = s.repo_id
            LEFT JOIN projects p ON p.id = r.project_id
            WHERE s.id = ?`,
-        )
-        .get(sessionId) as
+    )
+    for (const sessionId of ptyManager.runningIds()) {
+      const row = liveRow.get(sessionId) as
         | (Omit<LiveSessionJoinRow, 'cc_session_id'> & {
             cc_session_id: string | null
             provider: AgentProviderId | null
@@ -1770,10 +1769,9 @@ export function registerSessionIpc(): void {
     // ccSessionIds com PTY viva neste app: uma sessão retomada deixa linhas
     // antigas 'exited' no DB — não podem aparecer como encerradas de novo.
     const liveCc = new Set<string>()
+    const ccOf = db.prepare('SELECT cc_session_id FROM sessions WHERE id = ?')
     for (const sessionId of ptyManager.runningIds()) {
-      const row = db
-        .prepare('SELECT cc_session_id FROM sessions WHERE id = ?')
-        .get(sessionId) as { cc_session_id: string | null } | undefined
+      const row = ccOf.get(sessionId) as { cc_session_id: string | null } | undefined
       if (row?.cc_session_id) liveCc.add(row.cc_session_id)
     }
 
