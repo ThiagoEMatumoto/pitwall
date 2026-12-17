@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sessionsApi } from '@/lib/ipc'
-import type { PtyDataEvent, PtyExitEvent } from '../../../shared/types/ipc'
+import type { PtyExitEvent } from '../../../shared/types/ipc'
 
 interface State {
   exited: boolean
@@ -46,10 +46,7 @@ export function useSession(sessionId: string) {
 
   useEffect(() => {
     setState(INITIAL)
-    const offData = sessionsApi.onData((e: PtyDataEvent) => {
-      if (e.sessionId !== sessionId) return
-      dataHandlerRef.current?.(e.data)
-    })
+    const offData = sessionsApi.onSessionData(sessionId, (data) => dataHandlerRef.current?.(data))
     const offExit = sessionsApi.onExit((e: PtyExitEvent) => {
       if (e.sessionId !== sessionId) return
       setState((s) => ({ ...s, exited: true, exitCode: e.exitCode }))
