@@ -81,6 +81,25 @@ function loadLinks(taskId: string): TaskLink[] {
   return rows.map((r) => ({ parentType: r.parent_type as TaskParentType, parentId: r.parent_id }))
 }
 
+// Links de várias tarefas numa query só (list() fazia um SELECT por tarefa).
+// `taskIdsSql` seleciona os ids e consome `params`; dentro de cada tarefa a
+// ordem é a mesma de loadLinks (parent_type, parent_id).
+function loadLinksByTask(taskIdsSql: string, params: unknown[]): Map<string, TaskLink[]> {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM task_links WHERE task_id IN (${taskIdsSql})
+       ORDER BY task_id ASC, parent_type ASC, parent_id ASC`,
+    )
+    .all(...params) as TaskLinkRow[]
+  const byTask = new Map<string, TaskLink[]>()
+  for (const r of rows) {
+    const links = byTask.get(r.task_id) ?? []
+    links.push({ parentType: r.parent_type as TaskParentType, parentId: r.parent_id })
+    byTask.set(r.task_id, links)
+  }
+  return byTask
+}
+
 function loadTask(id: string): Task | null {
   const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined
   if (!row) return null
@@ -112,7 +131,8 @@ export function list(filter?: TaskListFilter): Task[] {
     .prepare(`SELECT t.* FROM tasks t ${join} ${clause} ORDER BY t.position ASC, t.created_at ASC`)
     .all(...params) as TaskRow[]
 
-  let tasks = rows.map((row) => rowToTask(row, loadLinks(row.id)))
+  const links = loadLinksByTask(`SELECT t.id FROM tasks t ${join} ${clause}`, params)
+  let tasks = rows.map((row) => rowToTask(row, links.get(row.id) ?? []))
 
   // tags são strings opacas sem FK → filtro em memória (igual a objectives).
   if (filter?.tag) {
