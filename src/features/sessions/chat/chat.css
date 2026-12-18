@@ -34,6 +34,29 @@
 .chat-prose h3 {
   text-wrap: balance;
 }
+/* O primeiro bloco da resposta não abre com a margem de título: do balão ao 1º
+   heading eram 62px, o ritmo entre linhas já separa os dois. */
+.chat-prose .markdown-body > :first-child {
+  margin-top: 0;
+}
+
+/* Código em bloco num contêiner só. O MarkdownViewer moldura o <pre> e o tema do
+   highlight (github-dark) pinta o <code> por dentro: no Claro eram duas caixas,
+   uma clara e outra escura. No chat a caixa é a do código. Sem camada, este
+   arquivo vence os utilitários do <pre>. */
+.chat-prose .markdown-body pre {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+}
+.chat-prose .markdown-body pre code.hljs {
+  display: block;
+  padding: var(--spacing-g3);
+  border-radius: var(--radius-card);
+}
+
 .chat-prose .markdown-body h1 {
   font-size: var(--text-headline);
   line-height: var(--text-headline--line-height);

@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/Icon'
 // Linha clicável de telemetria: mesma altura, mesmo foco, mesmo chevron em
 // todo o chat — linhas de ferramenta, grupo e raciocínio falam a mesma língua.
 export const ROW_BUTTON =
-  'flex w-full min-w-0 items-center gap-g2 rounded-control px-g2 py-g1 text-left text-caption transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring'
+  'group/row flex w-full min-w-0 items-center gap-g2 rounded-control px-g2 py-g1 text-left text-caption transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring'
 
 export function Chevron({ open }: { open: boolean }) {
   return (

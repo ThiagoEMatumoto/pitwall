@@ -53,10 +53,8 @@ function OutputBlock({ content, isError }: { content: string; isError?: boolean 
   }
   return (
     <div
-      className={`group/out relative overflow-hidden rounded-card border bg-[var(--color-bg)] ${
-        isError
-          ? 'border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)]'
-          : 'border-[var(--color-border)]'
+      className={`group/out relative overflow-hidden rounded-control bg-[var(--color-surface-2)] ${
+        isError ? 'border border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)]' : ''
       }`}
     >
       <CopyButton
@@ -75,7 +73,7 @@ function OutputBlock({ content, isError }: { content: string; isError?: boolean 
         <button
           type="button"
           onClick={() => setAll((a) => !a)}
-          className="w-full border-t border-[var(--color-border)] px-g3 py-g1 text-left text-caption text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)] focus-ring focus-visible:-outline-offset-2"
+          className="w-full border-t border-[var(--color-hairline)] px-g3 py-g1 text-left text-caption text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)] focus-ring focus-visible:-outline-offset-2"
         >
           {all ? 'Mostrar menos' : `Mostrar mais ${hidden} ${hidden === 1 ? 'linha' : 'linhas'}`}
         </button>
@@ -86,7 +84,7 @@ function OutputBlock({ content, isError }: { content: string; isError?: boolean 
 
 function CommandBlock({ command }: { command: string }) {
   return (
-    <div className="group/cmd relative rounded-card border border-[var(--color-border)] bg-[var(--color-bg)]">
+    <div className="group/cmd relative rounded-control bg-[var(--color-surface-2)]">
       <CopyButton
         text={command}
         className="absolute right-g1 top-g1 opacity-0 transition group-hover/cmd:opacity-100 focus-visible:opacity-100"
@@ -198,7 +196,7 @@ export function ToolRow({
           size={13}
           className={`shrink-0 ${result?.isError ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-dim)]'}`}
         />
-        <span className="shrink-0 font-medium text-[var(--color-text-dim)]">{view.label}</span>
+        <span className="shrink-0 font-medium text-[var(--color-text-dim)] transition-colors group-hover/row:text-[var(--color-text)]">{view.label}</span>
         {view.target && (
           <span className="min-w-0 truncate font-mono text-label text-[var(--color-text)]/80">
             {view.target}
@@ -212,7 +210,7 @@ export function ToolRow({
         </span>
       </button>
       {open && (
-        <div className="chat-reveal mb-g2 ml-g5 mt-g1 flex flex-col gap-g2">
+        <div className="chat-reveal mb-g2 ml-g6 mt-g1 flex flex-col gap-g2 border-l border-[var(--color-hairline)] pl-g3">
           {view.command && <CommandBlock command={view.command} />}
           {diff && diff.length > 0 && <DiffBlock lines={diff} />}
           {showInput && <OutputBlock content={pretty(use.input)} />}
@@ -278,7 +276,7 @@ export const ToolGroup = memo(function ToolGroup({ entries: tools, running }: To
         >
           <Chevron open={expanded} />
           <Icon as={Layers} size={13} className="shrink-0 text-[var(--color-text-dim)]" />
-          <span className="shrink-0 font-medium text-[var(--color-text-dim)]">
+          <span className="shrink-0 font-medium text-[var(--color-text-dim)] transition-colors group-hover/row:text-[var(--color-text)]">
             {summarizeTools(tools.map((t) => t.use.name))}
           </span>
           {errors > 0 && (
@@ -305,10 +303,10 @@ export const ToolGroup = memo(function ToolGroup({ entries: tools, running }: To
         </button>
       )}
       {showList && (
-        // Lista em material base quando agrupada. Classes e não <Surface>: o elemento
+        // Agrupada, a lista entra recuada num fio hairline, sem caixa. O elemento
         // tem de ser o mesmo com 1 ou N chamadas, senão a linha aberta desmonta.
         <div
-          className={`flex min-w-0 flex-col ${multi ? 'chat-reveal material-base ml-g4 mt-g1 rounded-card p-g1' : ''}`}
+          className={`flex min-w-0 flex-col ${multi ? 'chat-reveal ml-g6 mt-g1 border-l border-[var(--color-hairline)] pl-g1' : ''}`}
         >
           {/* Chamadas paralelas: todas as que ainda não têm resultado estão rodando. */}
           {tools.map((e) => {
@@ -356,7 +354,7 @@ export function ToolResultCard({
           className={`shrink-0 ${isError ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-dim)]'}`}
         />
         <span
-          className={`shrink-0 font-medium ${isError ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-dim)]'}`}
+          className={`shrink-0 font-medium ${isError ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-dim)] transition-colors group-hover/row:text-[var(--color-text)]'}`}
         >
           {isError ? 'Erro' : interrupted ? 'Resultado parcial' : 'Resultado'}
         </span>
@@ -372,7 +370,7 @@ export function ToolResultCard({
         )}
       </button>
       {open && (
-        <div className="chat-reveal mb-g2 ml-g5 mt-g1">
+        <div className="chat-reveal mb-g2 ml-g6 mt-g1 border-l border-[var(--color-hairline)] pl-g3">
           <OutputBlock content={content} isError={isError} />
         </div>
       )}
