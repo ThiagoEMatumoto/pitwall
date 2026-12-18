@@ -24,7 +24,7 @@ vi.mock('@/lib/nav', () => ({
 }))
 vi.mock('@/lib/ipc', () => ({
   featuresApi: { get: vi.fn(), listWithStats: vi.fn().mockResolvedValue([]) },
-  sessionsApi: { listByFeature: vi.fn().mockResolvedValue([]) },
+  sessionsApi: { listFeatureIndex: vi.fn().mockResolvedValue([]) },
   prefsApi: {
     get: vi.fn().mockResolvedValue(null),
     set: (key: string, value: unknown) => h.prefsSet(key, value),

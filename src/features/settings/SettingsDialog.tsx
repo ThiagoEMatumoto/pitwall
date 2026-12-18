@@ -636,6 +636,8 @@ function AppearanceTab({ open }: { open: boolean }) {
   const [pref, setPref] = useState<ThemePref>({ presetId: DEFAULT_PRESET_ID })
   const showIntroOnBoot = useSessionPrefsStore((s) => s.showIntroOnBoot)
   const setShowIntroOnBoot = useSessionPrefsStore((s) => s.setShowIntroOnBoot)
+  const introSound = useSessionPrefsStore((s) => s.introSound)
+  const setIntroSound = useSessionPrefsStore((s) => s.setIntroSound)
 
   useEffect(() => {
     if (!open) return
@@ -710,6 +712,12 @@ function AppearanceTab({ open }: { open: boolean }) {
           label="Mostrar a intro do Pitwall no boot"
           checked={showIntroOnBoot}
           onChange={(v) => void setShowIntroOnBoot(v)}
+        />
+        <Toggle
+          label="Tocar o som da intro"
+          checked={introSound}
+          disabled={!showIntroOnBoot}
+          onChange={(v) => void setIntroSound(v)}
         />
       </div>
 

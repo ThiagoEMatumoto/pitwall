@@ -22,7 +22,7 @@ vi.mock('@/lib/ipc', () => ({
   },
   sessionsApi: {
     setFeature: (sessionId: string, featureId: string | null) => setFeature(sessionId, featureId),
-    listByFeature: vi.fn(),
+    listFeatureIndex: vi.fn().mockResolvedValue([]),
   },
   loopApi: { onUpdated: vi.fn(() => () => {}) },
   sessionGraphApi: {

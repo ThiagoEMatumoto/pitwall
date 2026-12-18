@@ -17,7 +17,7 @@ vi.mock('@/store/appStore', () => ({
 
 const listByRepo = vi.fn()
 vi.mock('@/lib/ipc', () => ({
-  sessionsApi: { listByRepo: (id: string) => listByRepo(id), listByFeature: vi.fn() },
+  sessionsApi: { listByRepo: (id: string) => listByRepo(id), listFeatureIndex: vi.fn().mockResolvedValue([]) },
   featuresApi: { get: vi.fn(), listWithStats: vi.fn().mockResolvedValue([]) },
 }))
 

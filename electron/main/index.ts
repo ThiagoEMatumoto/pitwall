@@ -113,6 +113,7 @@ import {
 import {
   type BootThemePref,
   encodeBootArg,
+  INTRO_SOUND_KEY,
   SHOW_INTRO_ON_BOOT_KEY,
   THEME_PREF_KEY,
   toBootThemePref,
@@ -194,6 +195,7 @@ function bootArg(theme: BootThemePref | null): string {
   introOffered = true
   return encodeBootArg({
     showIntro,
+    introSound: safeGetPref<unknown>(INTRO_SOUND_KEY, false) === true,
     theme,
     gpuOff,
   })

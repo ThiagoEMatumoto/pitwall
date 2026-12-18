@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { open, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
 import { stepSubagentTurn, type SubagentInfo, type SubagentTurns } from './chat-transcript'
@@ -9,37 +10,92 @@ import { createAppendScanner } from './jsonl-append-scan'
 // Cada linha `type==='assistant'` é um turn de subagente (todas têm
 // isSidechain:true). Conta linhas assistant em todos os arquivos da pasta.
 // Degrada para 0 quando a pasta não existe — não quebra o scan.
-export function countSubagentTurns(dir: string, sessionId: string): number {
+// Assíncrona e em blocos: o scan de métricas recontava, de uma vez só na main
+// thread, centenas de MB de subagentes de cada sessão mudada.
+export async function countSubagentTurns(dir: string, sessionId: string): Promise<number> {
   const subDir = join(dir, sessionId, 'subagents')
-  if (!existsSync(subDir)) return 0
-
   let files: string[]
   try {
-    files = readdirSync(subDir).filter((f) => f.endsWith('.jsonl'))
+    files = (await readdir(subDir)).filter((f) => f.endsWith('.jsonl'))
   } catch {
     return 0
   }
-
   let count = 0
-  for (const file of files) {
-    let content: string
-    try {
-      content = readFileSync(join(subDir, file), 'utf8')
-    } catch {
-      continue // arquivo ilegível — pula.
-    }
-    for (const raw of content.split('\n')) {
-      const line = raw.trim()
-      if (!line) continue
-      try {
-        const obj = JSON.parse(line) as { type?: string }
-        if (obj.type === 'assistant') count += 1
-      } catch {
-        // linha inválida ou parcial — ignora.
-      }
-    }
-  }
+  for (const file of files) count += await countFileTurns(join(subDir, file))
   return count
+}
+
+// Contagem por arquivo, válida enquanto tamanho e mtime não mudam: cada
+// transcript principal mudado reconta a pasta inteira da sessão.
+const countCache = new Map<string, { size: number; mtimeMs: number; count: number }>()
+const COUNT_CACHE_MAX = 20_000
+const COUNT_CHUNK = 1 << 18
+
+async function countFileTurns(path: string): Promise<number> {
+  let st: { size: number; mtimeMs: number }
+  try {
+    st = await stat(path)
+  } catch {
+    return 0 // arquivo sumiu ou ilegível — pula.
+  }
+  const known = countCache.get(path)
+  if (known && known.size === st.size && known.mtimeMs === st.mtimeMs) return known.count
+  let count: number
+  try {
+    count = await countAssistantLines(path)
+  } catch {
+    return 0
+  }
+  countCache.delete(path)
+  countCache.set(path, { size: st.size, mtimeMs: st.mtimeMs, count })
+  if (countCache.size > COUNT_CACHE_MAX) countCache.delete(countCache.keys().next().value as string)
+  return count
+}
+
+async function countAssistantLines(path: string): Promise<number> {
+  const fh = await open(path, 'r')
+  try {
+    const buf = Buffer.allocUnsafe(COUNT_CHUNK)
+    // Pedaços da linha em aberto, juntados uma vez só na quebra de linha: concatenar
+    // a cada bloco seria quadrático numa linha muito maior que o bloco.
+    const pending: Buffer[] = []
+    let count = 0
+    for (;;) {
+      const { bytesRead } = await fh.read(buf, 0, buf.length, null)
+      if (bytesRead === 0) break
+      const chunk = buf.subarray(0, bytesRead)
+      let start = 0
+      for (let nl = chunk.indexOf(0x0a); nl !== -1; nl = chunk.indexOf(0x0a, start)) {
+        const tail = chunk.subarray(start, nl)
+        const line = pending.length > 0 ? Buffer.concat([...pending, tail]) : tail
+        pending.length = 0
+        count += assistantTurn(line.toString('utf8'))
+        start = nl + 1
+      }
+      // Cópia: buf é reaproveitado na próxima leitura.
+      if (start < chunk.length) pending.push(Buffer.from(chunk.subarray(start)))
+    }
+    if (pending.length > 0) count += assistantTurn(Buffer.concat(pending).toString('utf8'))
+    return count
+  } finally {
+    await fh.close()
+  }
+}
+
+// Sem "assistant" no texto a linha não tem type 'assistant' (o Claude Code grava
+// com JSON.stringify, que não escapa ASCII): pula o JSON.parse.
+function assistantTurn(raw: string): number {
+  const line = raw.trim()
+  if (!line || !line.includes('assistant')) return 0
+  try {
+    return (JSON.parse(line) as { type?: string }).type === 'assistant' ? 1 : 0
+  } catch {
+    return 0 // linha inválida ou parcial — ignora.
+  }
+}
+
+export function clearSubagentCountCacheForTest(): void {
+  countCache.clear()
 }
 
 // Meta de um subagente: agent-<hash>.meta.json = { agentType, description, toolUseId }.
