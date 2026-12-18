@@ -62,20 +62,20 @@ function KpiCard({
 
   return (
     <div
-      className="flex flex-col gap-2 rounded-[14px] border p-4"
+      className="flex flex-col gap-g2 rounded-panel border p-g4"
       style={{
         borderColor: 'var(--color-border)',
         background: 'var(--color-surface)',
       }}
     >
-      <span className="text-[11px] uppercase tracking-wide" style={{ color: 'var(--color-text-dim)' }}>
+      <span className="text-caption" style={{ color: 'var(--color-text-dim)' }}>
         {label}
       </span>
 
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-g2">
         <span
           data-testid="kpi-value"
-          className="font-mono text-2xl font-semibold tabular-nums"
+          className="text-title font-semibold tabular-nums"
           style={{ color: valueColor }}
         >
           {formatPct(value)}
@@ -83,7 +83,7 @@ function KpiCard({
         {delta && (
           <span
             data-testid="kpi-delta"
-            className="font-mono text-[11px] font-medium tabular-nums"
+            className="text-caption font-medium tabular-nums"
             style={{ color: deltaColor }}
           >
             {deltaArrow} {formatDelta(delta)}
@@ -92,7 +92,7 @@ function KpiCard({
       </div>
 
       <div
-        className="relative h-1.5 w-full overflow-hidden rounded-full"
+        className="relative h-g1 w-full overflow-hidden rounded-full"
         style={{ background: 'var(--color-surface-2)' }}
       >
         <div
@@ -111,7 +111,7 @@ function KpiCard({
         />
       </div>
 
-      <span data-testid="kpi-target" className="text-[11px]" style={{ color: 'var(--color-text-dim)' }}>
+      <span data-testid="kpi-target" className="text-caption" style={{ color: 'var(--color-text-dim)' }}>
         Meta &gt; {formatPct(target)}
       </span>
     </div>
@@ -130,8 +130,8 @@ export function AgentOrchestrationMetrics({
   const hasData = subagentTypeDistribution.length > 0
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-3">
+    <div className="flex flex-col gap-g4">
+      <div className="grid grid-cols-3 gap-g3">
         <KpiCard
           label={ORCH_KPI.parallelization.label}
           value={totals.parallelizationRatio}
@@ -192,7 +192,7 @@ export function AgentOrchestrationMetrics({
           </ResponsiveContainer>
         </div>
       ) : (
-        <p className="text-sm" style={{ color: 'var(--color-text-dim)' }}>
+        <p className="text-label" style={{ color: 'var(--color-text-dim)' }}>
           Sem invocações de subagente na janela.
         </p>
       )}

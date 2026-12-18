@@ -35,9 +35,9 @@ describe('heroCopy — plural e destaque', () => {
 })
 
 describe('heroStamp', () => {
-  it('"QUI 17 DEZ · 15:42", sem os pontos do toLocaleDateString', () => {
-    expect(heroStamp(new Date(2026, 11, 17, 15, 42))).toBe('QUI 17 DEZ · 15:42')
-    expect(heroStamp(new Date(2026, 0, 4, 9, 5))).toBe('DOM 4 JAN · 09:05')
+  it('"Qui 17 dez · 15:42", em sentence case e sem os pontos do toLocaleDateString', () => {
+    expect(heroStamp(new Date(2026, 11, 17, 15, 42))).toBe('Qui 17 dez · 15:42')
+    expect(heroStamp(new Date(2026, 0, 4, 9, 5))).toBe('Dom 4 jan · 09:05')
   })
 })
 

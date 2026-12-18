@@ -1,4 +1,4 @@
-// Formatadores compactos dos números de uso da Home (tiles, chart, side stats).
+// Formatadores compactos dos números de uso (KPIs da Home, chat, limites de contexto).
 
 export function fmtUsd(value: number): string {
   return `$${value.toFixed(2)}`
@@ -13,9 +13,4 @@ export function fmtTokens(value: number): string {
 
 export function fmtInt(value: number): string {
   return value.toLocaleString('pt-BR')
-}
-
-// claude-sonnet-4-5-20250929 → sonnet-4-5 (corta vendor prefix e date suffix).
-export function fmtModelName(model: string): string {
-  return model.replace(/^claude-/, '').replace(/-\d{8}$/, '')
 }

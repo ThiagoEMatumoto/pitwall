@@ -1546,22 +1546,16 @@ try {
     .click()
     .catch(() => {})
   await page.waitForTimeout(1200)
-  await shot('home')
-  const hc = await page
-    .getByTestId('home-sessions-crew')
-    .innerText()
-    .catch(() => '')
-  const homeCard = await page
-    .getByText('Sessões agora')
-    .locator('..')
-    .innerText()
-    .catch(() => '')
+  await shot('home-equipe')
+  // A Home perdeu o "Sessões agora" (e as tarefas): quem diz quantas vivem só na
+  // equipe fora do seletor é a própria Equipe, que aparece em qualquer área.
+  const crewTitle = await page.getByTestId('crew-dock-title').innerText().catch(() => '')
+  const railKids = await page.getByTestId('crew-rail-child').count()
+  const crewN = crewTitle ? Number.parseInt(crewTitle.replace(/\D+/g, ''), 10) || 0 : railKids
   check(
-    /^2 na equipe$/.test(hc.trim()) && /11/.test(homeCard),
-    `Home: "Sessões agora" com o total e "${hc}" ("${homeCard.replace(/\s+/g, ' ').slice(0, 40)}")`,
+    crewN === 2,
+    `a Equipe mostra as 2 filhas que estão só nela (título "${crewTitle.trim()}", trilha ${railKids})`,
   )
-  const titles = await page.getByTestId('task-row-title').count()
-  console.log('[polish-r5] tasks com título em linha própria na Home:', titles)
 } catch (e) {
   fatal = e
   console.log('[polish-r5] FATAL', e)

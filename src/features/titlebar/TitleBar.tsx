@@ -22,6 +22,15 @@ const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
 // ao texto do tema fica amarelada no escuro e escura no claro.
 const FLAG_TEXT = 'color-mix(in srgb, var(--color-flag-attention) 45%, var(--color-text))'
 
+// Abaixo desta largura de toolbar o chip "N sua vez" vira só o ponto. A 900px de
+// janela a toolbar tem 668px com a sidebar aberta e 836px com ela recolhida.
+export const TOOLBAR_COMPACT_BELOW = 800
+
+// 0 = ainda não medido (primeiro render, jsdom): fica o chip inteiro.
+export function isCompactToolbar(width: number): boolean {
+  return width > 0 && width < TOOLBAR_COMPACT_BELOW
+}
+
 // A sessão em foco na área de projetos: vem do AppShell, que é quem sabe a aba
 // ativa do dockview.
 export interface ProjectFocus {
@@ -43,40 +52,45 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
   const overrides = useKeybindingsStore((s) => s.overrides)
   const nextCombo = formatCombo(resolveCombo('attention.next', overrides))
   const paletteCombo = formatCombo(resolveCombo('palette.toggle', overrides))
+  const [header, setHeader] = useState<HTMLElement | null>(null)
+  const compact = isCompactToolbar(useElementWidth(header))
 
-  // Esquerda e direita crescem por igual a partir da mesma base: com folga a busca
-  // fica no centro. A direita nunca encolhe abaixo do conteúdo (sem min-w-0), então
-  // quem cede é a busca (flex-shrink 3) e, bem menos, o breadcrumb.
+  // Esquerda e direita crescem por igual a partir da base 0: com folga a busca
+  // fica no centro. Quando falta largura, só a busca encolhe (de 320 até 160px):
+  // a esquerda guarda 192px (histórico + breadcrumb) e a direita nunca fica menor
+  // que o conteúdo (sem min-w-0), com os controles da janela em shrink-0.
   // O header NÃO é @container: no Chromium 128 (Electron 32) container-type vira
   // containing block e stacking context, e o popover da fila (z-[1200]) ficaria
-  // por baixo do conteúdo. Containers só nos slots folha (busca e uso).
+  // por baixo do conteúdo. Por isso o degrau do chip é medido em JS, e os
+  // containers ficam só nos slots folha (busca e uso).
   return (
     <header
+      ref={setHeader}
       data-titlebar
+      data-compact={compact || undefined}
       className="flex h-g12 shrink-0 items-center gap-g3 border-b border-[var(--color-border)] pl-g3 select-none"
       style={drag}
       onDoubleClick={() => void windowApi.toggleMaximize()}
     >
-      <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-g2">
+      <div className="flex min-w-g48 flex-1 items-center gap-g2">
         <HistoryNav />
         <Breadcrumb projectFocus={projectFocus ?? null} />
       </div>
 
-      <div className="@container/search flex min-w-g8 flex-[0_3_25rem] justify-center">
+      <div className="@container/search flex w-g80 min-w-g40 flex-initial justify-center">
         <button
           type="button"
           data-testid="titlebar-search"
           onClick={onOpenPalette}
           onDoubleClick={(e) => e.stopPropagation()}
           aria-label={`Buscar ações, projetos, repos (${paletteCombo})`}
+          title={`Buscar ações, projetos, repos (${paletteCombo})`}
           style={noDrag}
-          className="flex h-g8 w-full items-center gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-fill-hover)] pl-g3 pr-g1 text-ui text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-active)] hover:text-[var(--color-text)] focus-ring @max-[15rem]/search:w-auto @max-[6rem]/search:pl-g2 @max-[6rem]/search:pr-g2"
+          className="flex h-g8 w-full items-center gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-fill-hover)] pl-g3 pr-g1 text-ui text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-active)] hover:text-[var(--color-text)] focus-ring @max-[200px]/search:pr-g3"
         >
           <Icon as={Search} size={14} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-left @max-[15rem]/search:hidden">
-            Buscar ações, projetos, repos…
-          </span>
-          <kbd className="shrink-0 rounded-control border border-[var(--color-border)] px-g1 font-mono text-caption text-[var(--color-text-dim)] @max-[6rem]/search:hidden">
+          <span className="min-w-0 flex-1 truncate text-left">Buscar ações, projetos, repos…</span>
+          <kbd className="shrink-0 rounded-control border border-[var(--color-border)] px-g1 font-mono text-caption text-[var(--color-text-dim)] @max-[200px]/search:hidden">
             {paletteCombo}
           </kbd>
         </button>
@@ -84,29 +98,15 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
 
       <div
         data-testid="titlebar-trailing"
-        className="flex flex-[1_1_10rem] items-center justify-end gap-g2 self-stretch"
+        className="flex flex-1 items-center justify-end gap-g2 self-stretch"
       >
         {waitingCount > 0 && (
-          <button
-            type="button"
-            data-testid="titlebar-attention-badge"
+          <AttentionChip
+            count={waitingCount}
+            compact={compact}
+            nextCombo={nextCombo}
             onClick={() => cycleAttention(queue, 1)}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="flex h-g7 shrink-0 items-center gap-g2 rounded-control px-g2 text-label font-semibold tabular-nums transition-[filter] duration-(--duration-fast) hover:brightness-110 focus-ring"
-            style={{
-              ...noDrag,
-              background: 'color-mix(in srgb, var(--color-flag-attention) 14%, transparent)',
-              color: FLAG_TEXT,
-            }}
-            title={`${waitingCount} sessão(ões) esperando você. Pular para a próxima (${nextCombo})`}
-          >
-            <span
-              aria-hidden="true"
-              className="h-g2 w-g2 rounded-full"
-              style={{ background: 'var(--color-flag-attention)' }}
-            />
-            {waitingCount} sua vez
-          </button>
+          />
         )}
         <div style={noDrag} className="flex shrink-0 items-center">
           <AttentionQueueButton queue={queue} />
@@ -116,6 +116,52 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
         <WindowControls maximized={maximized} />
       </div>
     </header>
+  )
+}
+
+// "N sua vez": chip com o número na toolbar larga; na estreita, só o ponto, com o
+// número no nome acessível e no title.
+export function AttentionChip({
+  count,
+  compact,
+  nextCombo,
+  onClick,
+}: {
+  count: number
+  compact: boolean
+  nextCombo: string
+  onClick: () => void
+}) {
+  const label = `${count} sua vez`
+  const hint = `Pular para a próxima (${nextCombo})`
+  return (
+    <button
+      type="button"
+      data-testid="titlebar-attention-badge"
+      data-compact={compact || undefined}
+      onClick={onClick}
+      onDoubleClick={(e) => e.stopPropagation()}
+      aria-label={compact ? label : undefined}
+      title={compact ? `${label}. ${hint}` : `${count} sessão(ões) esperando você. ${hint}`}
+      className={cx(
+        'flex h-g7 shrink-0 items-center justify-center rounded-control text-label font-semibold tabular-nums transition-[filter,background-color] duration-(--duration-fast) focus-ring',
+        compact ? 'w-g7 hover:bg-[var(--color-fill-hover)]' : 'gap-g2 px-g2 hover:brightness-110',
+      )}
+      style={{
+        ...noDrag,
+        background: compact
+          ? undefined
+          : 'color-mix(in srgb, var(--color-flag-attention) 14%, transparent)',
+        color: FLAG_TEXT,
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="size-g2 shrink-0 rounded-full"
+        style={{ background: 'var(--color-flag-attention)' }}
+      />
+      {!compact && label}
+    </button>
   )
 }
 
@@ -141,6 +187,20 @@ function useMaximized(): boolean {
     return windowApi.onMaximizeChange(setMaximized)
   }, [])
   return maximized
+}
+
+function useElementWidth(el: HTMLElement | null): number {
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!el) return
+    const measure = () => setWidth(el.getBoundingClientRect().width)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return width
 }
 
 function HistoryNav() {
@@ -210,38 +270,21 @@ function Breadcrumb({ projectFocus }: { projectFocus: ProjectFocus | null }) {
     const session = sessionLabel ?? projectFocus?.sessionTitle
     if (session) parts.push(session)
   }
+  // Só o último segmento fica à vista; o caminho inteiro vai para o title e, para
+  // leitor de tela, os anteriores seguem no texto (sr-only).
+  const current = parts[parts.length - 1]
+  const before = parts.slice(0, -1)
   return (
     <nav
       aria-label="Local"
       data-testid="titlebar-breadcrumb"
-      className="flex min-w-0 items-center gap-g1 overflow-hidden text-body"
+      title={parts.join(' / ')}
+      className="flex min-w-0 items-center overflow-hidden text-body"
     >
-      {parts.map((part, i) => {
-        const last = i === parts.length - 1
-        // A sessão (última) cede quase tudo; área e projeto só truncam quando ela
-        // já não basta.
-        return (
-          <span
-            key={`${i}-${part}`}
-            className={cx('flex min-w-0 items-center gap-g1', !last && 'shrink-[0.2]')}
-          >
-            {i > 0 && (
-              <span aria-hidden="true" className="text-[var(--color-text-dim)]">
-                /
-              </span>
-            )}
-            <span
-              aria-current={last ? 'location' : undefined}
-              className={cx(
-                'truncate',
-                last ? 'font-semibold text-[var(--color-text)]' : 'text-[var(--color-text-dim)]',
-              )}
-            >
-              {part}
-            </span>
-          </span>
-        )
-      })}
+      {before.length > 0 && <span className="sr-only">{`${before.join(' / ')} / `}</span>}
+      <span aria-current="location" className="truncate font-semibold text-[var(--color-text)]">
+        {current}
+      </span>
     </nav>
   )
 }

@@ -1,101 +1,60 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { clippedBackgroundCount, clippedCount } from './overflow'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NO_OVERFLOW, overflowOf, sameOverflow, type Item, type Overflow } from './overflow'
 
-export interface Clipped {
-  left: number
-  right: number
-  // Índices dos cards cortados a ponto de sobrar menos que ícone + nome.
-  hidden: number[]
+const ITEMS = '[data-strip-chip], [data-strip-background]'
+
+function itemOf(el: HTMLElement, count: number): Item {
+  const { top, bottom } = el.getBoundingClientRect()
+  return { top, bottom, count, waiting: el.dataset.waiting === 'true' }
 }
 
-const NONE: Clipped = { left: 0, right: 0, hidden: [] }
-
-// Mede o que ficou fora da faixa visível do Pista: o "+N" que abre o seletor,
-// os cards cortados demais (somem, mas guardam o lugar) e o card "aguardando"
-// fora da vista (o botão que rola até ele — o card não pula de posição sozinho).
-// `layoutKey` muda quando a lista ou a densidade mudam e pede uma nova medição.
+// Mede o que desceu de linha na faixa do Pista (regra em overflow.ts). Remede
+// quando a faixa muda de tamanho, quando um item muda de largura (nome, rótulo e
+// marca da feature mexem num chip sem mexer na faixa) e quando `layoutKey` muda
+// (lista, densidade).
 export function usePistaOverflow(layoutKey: unknown) {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const [waitingOffscreen, setWaitingOffscreen] = useState(false)
-  const [clipped, setClipped] = useState<Clipped>(NONE)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [overflow, setOverflow] = useState<Overflow>(NO_OVERFLOW)
 
-  const findOffscreenWaiting = useCallback((): HTMLElement | null => {
-    const el = scrollRef.current
-    if (!el) return null
-    const bounds = el.getBoundingClientRect()
-    for (const card of el.querySelectorAll<HTMLElement>('[data-waiting="true"]')) {
-      const r = card.getBoundingClientRect()
-      if (r.right > bounds.right + 1 || r.left < bounds.left - 1) return card
-    }
-    return null
+  const measure = useCallback(() => {
+    const el = trackRef.current
+    const next = el
+      ? overflowOf(
+          el.getBoundingClientRect(),
+          [...el.querySelectorAll<HTMLElement>('[data-strip-chip]')].map((c) => itemOf(c, 1)),
+          [...el.querySelectorAll<HTMLElement>('[data-strip-background]')].map((g) =>
+            itemOf(g, Number(g.dataset.stripBackground)),
+          ),
+        )
+      : NO_OVERFLOW
+    setOverflow((prev) => (sameOverflow(prev, next) ? prev : next))
   }, [])
 
-  const checkOverflow = useCallback(() => {
-    setWaitingOffscreen(findOffscreenWaiting() !== null)
-    const el = scrollRef.current
-    if (!el) return
-    const bounds = el.getBoundingClientRect()
-    const cards = [...el.querySelectorAll<HTMLElement>('[data-strip-chip]')].map((c) =>
-      c.getBoundingClientRect(),
-    )
-    const cut = clippedCount(bounds, cards)
-    const groups = [...el.querySelectorAll<HTMLElement>('[data-strip-background]')].map((g) => {
-      const { left, right } = g.getBoundingClientRect()
-      return {
-        left,
-        right,
-        count: Number(g.dataset.stripBackground),
-        // A mesma regra de `hidden` do BackgroundChildrenChip, sobre a medição
-        // de agora: o atributo no DOM ainda é o da medição anterior.
-        hiddenWithMother:
-          g.dataset.stripMotherIndex !== undefined &&
-          cut.hidden.includes(Number(g.dataset.stripMotherIndex)) &&
-          g.dataset.waiting !== 'true',
-      }
-    })
-    const cutBackground = clippedBackgroundCount(bounds, groups)
-    const next = {
-      left: cut.left + cutBackground.left,
-      right: cut.right + cutBackground.right,
-      hidden: cut.hidden,
-    }
-    setClipped((prev) =>
-      prev.left === next.left &&
-      prev.right === next.right &&
-      prev.hidden.join() === next.hidden.join()
-        ? prev
-        : next,
-    )
-  }, [findOffscreenWaiting])
-
   useEffect(() => {
-    checkOverflow()
-    window.addEventListener('resize', checkOverflow)
-    // Arrastar o split-pane muda a largura do dock sem window resize — o
-    // ResizeObserver no container cobre qualquer mudança de layout.
-    const el = scrollRef.current
-    const observer = el ? new ResizeObserver(checkOverflow) : null
-    if (el && observer) observer.observe(el)
+    measure()
+    window.addEventListener('resize', measure)
+    const el = trackRef.current
+    const observer = el ? new ResizeObserver(measure) : null
+    if (el && observer) {
+      observer.observe(el)
+      el.querySelectorAll(ITEMS).forEach((item) => observer.observe(item))
+    }
     return () => {
-      window.removeEventListener('resize', checkOverflow)
+      window.removeEventListener('resize', measure)
       observer?.disconnect()
     }
-  }, [checkOverflow, layoutKey])
+  }, [measure, layoutKey])
 
-  const scrollToWaiting = useCallback(() => {
-    findOffscreenWaiting()?.scrollIntoView({ inline: 'nearest', behavior: 'smooth' })
-  }, [findOffscreenWaiting])
-
-  return { scrollRef, clipped, waitingOffscreen, checkOverflow, scrollToWaiting }
+  return { trackRef, overflow }
 }
 
-const FADE_PX = 24
-
-// Fade na borda que tem cards além dela, no lugar da scrollbar.
-export function fadeMask(clipped: { left: number; right: number }): CSSProperties | undefined {
-  if (!clipped.left && !clipped.right) return undefined
-  const l = clipped.left ? `transparent, black ${FADE_PX}px` : 'black, black'
-  const r = clipped.right ? `black calc(100% - ${FADE_PX}px), transparent` : 'black'
-  const mask = `linear-gradient(to right, ${l}, ${r})`
-  return { maskImage: mask, WebkitMaskImage: mask }
+// React 18 só tipa `inert` nos tipos experimentais: vai direto no DOM. O item que
+// desceu de linha continua no layout (é a quebra que o tira da vista), então sai
+// do Tab e do clique por aqui.
+export function useInert<T extends HTMLElement>(inert: boolean) {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    ref.current?.toggleAttribute('inert', inert)
+  }, [inert])
+  return ref
 }

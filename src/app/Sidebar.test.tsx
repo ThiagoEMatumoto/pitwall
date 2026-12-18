@@ -59,6 +59,36 @@ describe('Sidebar', () => {
     expect(screen.getByTestId('rail-overview')).not.toHaveAttribute('aria-current')
   })
 
+  it('rótulo de grupo é o único caps: caption semibold dim, uppercase + tracking-caps', () => {
+    render(<Sidebar onOpenSettings={() => {}} />)
+    const label = screen.getByTestId('sidebar-section-label-work')
+    expect(label).toHaveTextContent('Trabalho')
+    expect(label).toHaveClass(
+      'text-caption',
+      'font-semibold',
+      'text-text-dim',
+      'uppercase',
+      'tracking-caps',
+    )
+    expect(label.className).not.toMatch(/font-display|tracking-\[/)
+  })
+
+  it('item ativo: só o preenchimento e o ícone em accent, sem a barra laranja', () => {
+    render(<Sidebar onOpenSettings={() => {}} />)
+    const active = screen.getByTestId('rail-overview')
+    expect(active).toHaveClass('bg-fill-active')
+    expect(active.className).not.toMatch(/shadow-\[inset/)
+    expect(active.querySelector('svg')).toHaveClass('text-accent')
+    const idle = screen.getByTestId('rail-metrics')
+    expect(idle).not.toHaveClass('bg-fill-active')
+    expect(idle.querySelector('svg')).not.toHaveClass('text-accent')
+  })
+
+  it('a lista não rola na horizontal (badge que escapa não vira pílula no rodapé)', () => {
+    render(<Sidebar onOpenSettings={() => {}} />)
+    expect(screen.getByTestId('sidebar-scroll')).toHaveClass('overflow-x-hidden', 'overflow-y-auto')
+  })
+
   it('recolher vira rail de ícones com tooltip e grava a escolha nas prefs', async () => {
     render(<Sidebar onOpenSettings={() => {}} />)
     await waitFor(() => expect(useShellSidebarStore.getState().loaded).toBe(true))

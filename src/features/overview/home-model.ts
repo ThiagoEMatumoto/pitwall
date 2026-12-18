@@ -22,11 +22,11 @@ export function heroCopy(onTrack: number, waiting: number): HeroCopy {
   }
 }
 
-const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
-const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
+const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
-// "QUI 17 DEZ · 15:42" — montado à mão: o toLocaleDateString pt-BR põe ponto
-// nas abreviações ("qui.", "dez.").
+// "Qui 17 dez · 15:42", em sentence case — montado à mão: o toLocaleDateString
+// pt-BR põe ponto nas abreviações ("qui.", "dez.").
 export function heroStamp(d: Date): string {
   const hh = String(d.getHours()).padStart(2, '0')
   const mm = String(d.getMinutes()).padStart(2, '0')

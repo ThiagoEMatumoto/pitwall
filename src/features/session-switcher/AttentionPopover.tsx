@@ -167,8 +167,8 @@ function MultiSelectActions({
 }) {
   if (!singleQuestion(menu) || !menu.multiSelect) return null
   return (
-    <div className="flex flex-col gap-1.5" data-testid="attention-multi">
-      <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-col gap-g1" data-testid="attention-multi">
+      <div className="flex flex-wrap gap-g1">
         {menu.options
           .filter((o) => o.sentinel == null)
           .map((o) => (
@@ -178,7 +178,7 @@ function MultiSelectActions({
               aria-pressed={o.checked === true}
               variant={o.checked ? 'primary' : 'ghost'}
               disabled={disabled}
-              className="!px-3 !py-1 text-xs"
+              className="!px-g3 !py-g1 text-caption"
               onClick={() => send({ kind: 'toggle', optionIndex: o.index })}
             >
               {o.checked ? '☑' : '☐'} {stripUnsafeDisplay(o.label)}
@@ -195,7 +195,7 @@ function MultiSelectActions({
         data-testid="attention-submit-multi"
         variant="primary"
         disabled={disabled}
-        className="!px-3 !py-1 self-start text-xs"
+        className="!px-g3 !py-g1 self-start text-caption"
         title="Abre a revisão das respostas"
         onClick={() => send({ kind: 'submit-multi' })}
       >
@@ -216,7 +216,7 @@ function MenuContext({ menu }: { menu: TuiMenu }) {
   return (
     <pre
       data-testid="attention-context"
-      className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 font-mono text-caption leading-snug text-[var(--color-text-dim)]"
+      className="max-h-g40 overflow-auto whitespace-pre-wrap break-all rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1 font-mono text-caption leading-snug text-[var(--color-text-dim)]"
     >
       {lines.join('\n')}
     </pre>
@@ -237,7 +237,7 @@ function OtherAnswer({
   const [text, setText] = useState('')
   const canSend = !disabled && text.trim() !== ''
   return (
-    <div className="flex items-center gap-2 rounded-md border border-[var(--color-border)] px-2 py-1">
+    <div className="flex items-center gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1">
       <input
         type="text"
         value={text}
@@ -249,11 +249,11 @@ function OtherAnswer({
           if (e.key === 'Enter' && canSend) onSend(text)
         }}
         placeholder={`${label}…`}
-        className="min-w-0 flex-1 bg-transparent text-xs text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+        className="min-w-0 flex-1 bg-transparent text-caption text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
       />
       <Button
         variant="ghost"
-        className="!px-2.5 !py-0.5 text-xs"
+        className="!px-g2 !py-g0h text-caption"
         disabled={!canSend}
         onClick={() => onSend(text)}
       >
@@ -467,14 +467,14 @@ export function AttentionMenuPanel({ item }: { item: AttentionItem }) {
       {menu && <MultiSelectActions menu={menu} disabled={sending} send={(a) => void send(a)} />}
 
       {actions.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-g1">
           {actions.map((a) => (
             <Button
               key={a.key}
               data-testid={`attention-action-${a.key}`}
               variant={a.variant}
               disabled={sending}
-              className="!px-3 !py-1 text-xs"
+              className="!px-g3 !py-g1 text-caption"
               title={a.optionLabel}
               onClick={() => void send({ kind: 'select', optionIndex: a.optionIndex })}
             >
@@ -486,7 +486,7 @@ export function AttentionMenuPanel({ item }: { item: AttentionItem }) {
               data-testid="attention-action-always-children"
               variant="ghost"
               disabled={sending}
-              className="!px-3 !py-1 text-xs"
+              className="!px-g3 !py-g1 text-caption"
               title={`Aprova agora e grava ${childRule} no allow de todas as filhas`}
               onClick={() => void alwaysForChildren()}
             >
@@ -496,14 +496,14 @@ export function AttentionMenuPanel({ item }: { item: AttentionItem }) {
         </div>
       )}
       {plan && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-g1">
           {plan.map((c) => (
             <Button
               key={c.intent}
               data-testid={`attention-plan-${c.intent}`}
               variant={c.tone === 'secondary' ? 'ghost' : c.tone}
               disabled={sending}
-              className="!px-3 !py-1 text-xs"
+              className="!px-g3 !py-g1 text-caption"
               title={c.optionLabel}
               onClick={() => void send({ kind: 'plan', intent: c.intent })}
             >
@@ -514,7 +514,7 @@ export function AttentionMenuPanel({ item }: { item: AttentionItem }) {
             data-testid="attention-plan-reject"
             variant="ghost"
             disabled={sending}
-            className="!px-3 !py-1 text-xs"
+            className="!px-g3 !py-g1 text-caption"
             title="Esc: rejeita o plano sem mandar mudanças"
             onClick={() => void send({ kind: 'plan', intent: 'reject' })}
           >
@@ -552,7 +552,7 @@ export function AttentionMenuPanel({ item }: { item: AttentionItem }) {
           variant="ghost"
           data-testid="attention-chat"
           disabled={sending}
-          className="!px-3 !py-1 self-start text-xs"
+          className="!px-g3 !py-g1 self-start text-caption"
           title="Recusa a pergunta dizendo que você quer esclarecer; depois escreva para a sessão."
           onClick={() => void send({ kind: 'chat' })}
         >
@@ -588,14 +588,14 @@ export function AttentionPopover({ item, onClose, pinned = false }: PopoverProps
         e.stopPropagation()
         onClose()
       }}
-      className="flex w-[340px] max-w-[80vw] flex-col gap-2 rounded-xl border p-3 text-xs shadow-xl outline-none"
+      className="flex w-[340px] max-w-[80vw] flex-col gap-g2 rounded-card border p-g3 text-caption shadow-xl outline-none"
       style={{
         background: 'var(--color-surface-2)',
         borderColor: 'var(--color-border)',
         color: 'var(--color-text)',
       }}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-g2">
         {meta && (
           <Icon as={meta.icon} size={14} className="shrink-0" style={{ color: meta.color }} />
         )}
@@ -610,7 +610,7 @@ export function AttentionPopover({ item, onClose, pinned = false }: PopoverProps
             type="button"
             aria-label="Fechar"
             onClick={onClose}
-            className="rounded p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+            className="rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
           >
             <Icon as={X} size={12} />
           </button>
@@ -619,13 +619,13 @@ export function AttentionPopover({ item, onClose, pinned = false }: PopoverProps
 
       <AttentionMenuPanel item={item} />
 
-      <div className="flex justify-end gap-1.5">
+      <div className="flex justify-end gap-g1">
         {/* Filha do dock fica fora dos alvos de envio: fala com ela pelo CrewPeek. */}
         {item.detail === 'turn-end' && item.kind !== 'crew' && item.sessionId && (
           <Button
             variant="ghost"
             data-testid="attention-send-message"
-            className="!px-3 !py-1 text-xs"
+            className="!px-g3 !py-g1 text-caption"
             onClick={() => {
               useQuickComposerStore.getState().openFor(item.sessionId)
               onClose?.()
@@ -637,7 +637,7 @@ export function AttentionPopover({ item, onClose, pinned = false }: PopoverProps
         <Button
           variant="ghost"
           data-testid="attention-open"
-          className="!px-3 !py-1 text-xs"
+          className="!px-g3 !py-g1 text-caption"
           onClick={() => {
             openAttentionItem(item)
             onClose?.()
@@ -662,7 +662,7 @@ function QueueRow({
   const meta = item.detail ? REASON_META[item.detail] : null
   const panelId = useId()
   return (
-    <li className="flex flex-col gap-1.5">
+    <li className="flex flex-col gap-g1">
       <button
         type="button"
         data-testid="attention-queue-item"
@@ -670,7 +670,7 @@ function QueueRow({
         aria-expanded={expanded}
         aria-controls={expanded ? panelId : undefined}
         onClick={onToggle}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-[var(--color-surface)]"
+        className="flex w-full items-center gap-g2 rounded-control px-g2 py-g1 text-left hover:bg-[var(--color-surface)]"
       >
         <Icon
           as={meta?.icon ?? MessageCircleQuestion}
@@ -734,7 +734,7 @@ export function AttentionQueueButton({ queue }: { queue: AttentionItem[] }) {
         title="Ver a fila de atenção"
         onClick={() => setOpen((v) => !v)}
         onDoubleClick={(e) => e.stopPropagation()}
-        className="flex h-5 w-5 items-center justify-center rounded-full text-[var(--color-accent)] transition hover:brightness-125"
+        className="flex h-g4 w-g4 items-center justify-center rounded-full text-[var(--color-accent)] transition hover:brightness-125"
         style={{ background: 'color-mix(in srgb, var(--color-accent) 14%, transparent)' }}
       >
         <Icon as={ChevronDown} size={12} />
@@ -742,10 +742,10 @@ export function AttentionQueueButton({ queue }: { queue: AttentionItem[] }) {
       {open && (
         <div
           data-testid="attention-queue-list"
-          className="absolute left-0 top-7 z-[1200] w-[360px] max-w-[85vw] rounded-xl border p-1.5 text-xs shadow-xl"
+          className="absolute left-0 top-g6 z-[1200] w-[360px] max-w-[85vw] rounded-card border p-g1 text-caption shadow-xl"
           style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
         >
-          <ul className="flex max-h-[70vh] flex-col gap-0.5 overflow-auto">
+          <ul className="flex max-h-[70vh] flex-col gap-g0h overflow-auto">
             {queue.map((item) => (
               <QueueRow
                 key={item.key}

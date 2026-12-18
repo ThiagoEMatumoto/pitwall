@@ -30,6 +30,7 @@ const { readRequestInput, readTransitions, toAttentionLive } =
 const harness = await import('../../electron/main/services/attention/attention-test-harness')
 const { projectAttention } = await import('../../shared/attention/project-attention')
 const { Sidebar } = await import('./Sidebar')
+const { useShellSidebarStore } = await import('./sidebar-store')
 const { TitleBar } = await import('@/features/titlebar/TitleBar')
 const { FeatureSwitcher, openFeatureSwitcher } =
   await import('@/features/session-canvas/FeatureSwitcher')
@@ -196,5 +197,20 @@ describe('Sidebar → Room', () => {
     act(() => useHandoffsStore.setState({ handoffs: store.list().slice(0, 1) }))
     expect(titleBarCount()).toBe('1')
     expect(railCount()).toBe(titleBarCount())
+  })
+
+  it('recolhida, o badge fica dentro do botão (inset g1), sem escapar da lista', () => {
+    const items = seedFailures()
+    useShellSidebarStore.setState({ collapsed: true, loaded: true })
+    act(() => {
+      useHandoffsStore.setState({ handoffs: store.list() })
+      useAttentionListStore.setState({ items })
+    })
+    render(<Sidebar onOpenSettings={() => {}} />)
+    const badge = screen.getByTestId('rail-room-badge')
+    expect(badge).toHaveTextContent('2')
+    expect(badge).toHaveClass('absolute', 'right-g1', 'top-g1', 'tabular-nums')
+    expect(badge.className).not.toMatch(/-right-|-top-/)
+    useShellSidebarStore.setState({ collapsed: false, loaded: false })
   })
 })

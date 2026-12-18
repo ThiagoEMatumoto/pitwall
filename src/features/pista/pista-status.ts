@@ -1,14 +1,13 @@
-import type { ComponentType } from 'react'
-import { Circle, Loader, Zap, type LucideProps } from 'lucide-react'
 import type { LiveSessionInfo } from '../../../shared/types/ipc'
 
 type LiveStatus = LiveSessionInfo['status']
 
-// Rótulo de estado do card: SEMPRE texto, nunca só cor. Não há estado de erro
-// em LiveSessionInfo.status; quando houver, entra aqui como 'ERRO' (flag-error).
+// Rótulo de estado do card: SEMPRE texto, nunca só cor. Cor só em "Sua vez" (e em
+// "Erro", quando LiveSessionInfo.status ganhar um estado de erro: entra aqui com
+// flag-error); o resto fica em text-dim, peso regular.
 export interface PistaTone {
-  label: 'SUA VEZ' | 'ANDANDO' | 'OCIOSO'
-  // Classe de texto do rótulo e a cor (var) da barra lateral do card.
+  label: 'Sua vez' | 'Andando' | 'Ocioso'
+  // Classe do rótulo e a cor (var) da barra de 3px do card.
   textClass: string
   barColor: string
 }
@@ -17,42 +16,33 @@ export function pistaTone(status: LiveStatus): PistaTone {
   switch (status) {
     case 'waiting':
       return {
-        label: 'SUA VEZ',
-        textClass: 'text-flag-attention',
+        label: 'Sua vez',
+        textClass: 'font-medium text-flag-attention',
         barColor: 'var(--color-flag-attention)',
       }
     case 'working':
     case 'starting':
-      return {
-        label: 'ANDANDO',
-        textClass: 'text-flag-running',
-        barColor: 'var(--color-flag-running)',
-      }
+      return { label: 'Andando', textClass: 'text-text-dim', barColor: 'var(--color-text-dim)' }
     case 'idle':
     case 'ended':
     default:
-      return { label: 'OCIOSO', textClass: 'text-text-dim', barColor: 'var(--color-text-dim)' }
+      return { label: 'Ocioso', textClass: 'text-text-dim', barColor: 'var(--color-border)' }
   }
 }
 
-// A FORMA carrega o status (gira trabalhando, raio aguardando, círculo ocioso).
-// Aguardando é desenhado pelo ApexDot pulsante no card; o raio fica de reserva
-// para quem só tem o ícone.
-export function statusIcon(status: LiveStatus): {
-  icon: ComponentType<LucideProps>
-  spin: boolean
-} {
-  switch (status) {
-    case 'working':
-    case 'starting':
-      return { icon: Loader, spin: true }
-    case 'waiting':
-      return { icon: Zap, spin: false }
-    case 'idle':
-    case 'ended':
-    default:
-      return { icon: Circle, spin: false }
+// 2ª linha do card: a primeira candidata (última fala, projeto, repo) que diz algo
+// além do nome. Sessão costuma ter o nome do repo, e "demo-api / demo-api" era
+// ruído. Sem nenhuma, o card fica com uma linha.
+export function cardSubtitle(
+  name: string,
+  candidates: ReadonlyArray<string | null | undefined>,
+): string | null {
+  const key = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
+  for (const candidate of candidates) {
+    const line = candidate?.replace(/\s+/g, ' ').trim()
+    if (line && key(line) !== key(name)) return line
   }
+  return null
 }
 
 // Descrição longa: tooltip do card e itens do menu "em 2º plano".

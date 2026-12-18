@@ -35,21 +35,26 @@ describe('UsageWidget (encolhe na toolbar)', () => {
     const slot = screen.getByTestId('usage-widget')
     expect(slot).toHaveClass('@container/usage', 'shrink')
     expect(slot).toHaveAttribute('title', '5h 42% · 7d 13%')
+    expect(slot).toHaveClass('basis-g32', 'min-w-g6')
     expect(screen.getByRole('img', { name: 'Uso do Claude: 5h 42% · 7d 13%' })).toHaveClass(
       'hidden',
-      '@max-[8rem]/usage:flex',
+      '@max-[112px]/usage:flex',
     )
     expect(screen.getByTestId('usage-5h').closest('.min-w-0')).toHaveClass(
-      '@max-[8rem]/usage:hidden',
+      '@max-[112px]/usage:hidden',
     )
+    // Números em tabular-nums, sem mono (mono só em código e kbd).
+    const numbers = screen.getByTestId('usage-5h').parentElement!
+    expect(numbers).toHaveClass('tabular-nums')
+    expect(numbers).not.toHaveClass('font-mono')
   })
 
   it('sem login, o aviso também vai para o ícone', async () => {
     current = { state: 'no-token', fetchedAt: 1 }
     render(<UsageWidget />)
-    expect(await screen.findByText('entre no Claude Code')).toBeInTheDocument()
+    expect(await screen.findByText('Entre no Claude Code')).toBeInTheDocument()
     expect(
-      screen.getByRole('img', { name: 'Uso do Claude: entre no Claude Code' }),
+      screen.getByRole('img', { name: 'Uso do Claude: Entre no Claude Code' }),
     ).toBeInTheDocument()
   })
 })

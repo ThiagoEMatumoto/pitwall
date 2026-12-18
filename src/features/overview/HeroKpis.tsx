@@ -7,7 +7,8 @@ const SPARK_W = 96
 const SPARK_H = 14
 
 // Três números à direita do hero (janela do useHomeMetrics). Sem snapshot, "—":
-// zero seria afirmar que não houve uso.
+// zero seria afirmar que não houve uso. Sparkline só com algum token na semana:
+// uma linha reta no zero desenha um dado que não existe.
 export function HeroKpis({
   snapshot,
   loading,
@@ -17,6 +18,7 @@ export function HeroKpis({
 }) {
   const kpis = snapshot ? heroKpis(snapshot.perDay, Date.now()) : null
   const pending = loading && !snapshot
+  const hasTokens = kpis?.tokensPerDay.some((v) => v > 0) ?? false
 
   return (
     <div
@@ -25,17 +27,17 @@ export function HeroKpis({
       className="grid grid-cols-3 gap-g8 pb-g1 @max-lg/home:grid-cols-2 @max-lg/home:gap-y-g3"
     >
       <Kpi
-        label="CUSTO HOJE"
+        label="Custo hoje"
         value={kpis ? fmtUsd(kpis.costToday) : '—'}
         sub={kpis?.costVsAvgPct != null ? <CostDelta pct={kpis.costVsAvgPct} /> : null}
       />
       <Kpi
-        label="TOKENS 7D"
+        label="Tokens 7d"
         value={kpis ? fmtTokens(kpis.tokens7d) : '—'}
-        sub={kpis ? <Sparkline values={kpis.tokensPerDay} /> : null}
+        sub={kpis && hasTokens ? <Sparkline values={kpis.tokensPerDay} /> : null}
       />
       <Kpi
-        label="SESSÕES 7D"
+        label="Sessões 7d"
         value={kpis ? fmtInt(kpis.sessions7d) : '—'}
         sub={kpis ? `${fmtInt(kpis.sessionsPerDay)} por dia` : null}
       />
@@ -46,13 +48,9 @@ export function HeroKpis({
 function Kpi({ label, value, sub }: { label: string; value: string; sub: ReactNode }) {
   return (
     <div className="flex flex-col gap-g1">
-      <span className="text-caption font-semibold tracking-[0.12em] text-[var(--color-text-dim)]">
-        {label}
-      </span>
-      <span className="font-mono text-title font-medium tabular-nums text-[var(--color-text)]">
-        {value}
-      </span>
-      <span className="flex h-g4 items-center font-mono text-caption text-[var(--color-text-dim)]">
+      <span className="text-caption text-[var(--color-text-dim)]">{label}</span>
+      <span className="text-title font-medium tabular-nums text-[var(--color-text)]">{value}</span>
+      <span className="flex h-g4 items-center text-caption tabular-nums text-[var(--color-text-dim)]">
         {sub}
       </span>
     </div>

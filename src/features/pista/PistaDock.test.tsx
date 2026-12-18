@@ -149,6 +149,8 @@ function setup(
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('[data-strip-chip]')]
 const cardNames = () => cards().map((c) => c.querySelector('.truncate')?.textContent ?? '')
+// Filtro de foco, seletor e dica do atalho moram no menu "⋯" junto ao cabeçalho.
+const openMenu = () => fireEvent.click(screen.getByTestId('pista-menu'))
 
 beforeAll(() => {
   globalThis.ResizeObserver = class {
@@ -197,8 +199,9 @@ describe('Pista — clique no card', () => {
     setup()
     const [card] = cards()
     const actions = within(card).getByTestId('strip-chip-actions')
+    const main = card.querySelector<HTMLElement>('[data-pista-card-main]')!
 
-    for (const target of [actions, card, screen.getByText('pw')]) {
+    for (const target of [actions, card, main, screen.getByText('pw')]) {
       openSession.mockClear()
       fireEvent.click(target)
       expect(openSession).toHaveBeenCalledTimes(1)
@@ -235,39 +238,62 @@ describe('Pista — ações do hover', () => {
   })
 
   // jsdom não tem hover: trava o contrato de CSS. As ações ficam invisíveis e só
-  // aparecem no hover/foco, dividindo a célula do grid com o tempo (não flutuam
-  // por cima do nome nem empurram os vizinhos).
-  it('as ações aparecem só no hover/foco e dividem a célula com o tempo', () => {
+  // aparecem no hover/foco, dividindo a célula do grid com o rótulo de estado (não
+  // flutuam por cima do nome nem empurram os vizinhos).
+  it('as ações aparecem só no hover/foco e dividem a célula com o rótulo de estado', () => {
     h.sessions.push(makeSession({ name: 'pw' }))
     setup()
     const [card] = cards()
     const actions = within(card).getByTestId('strip-chip-actions')
-    const time = within(card).getByTestId('pista-card-time')
+    const state = within(card).getByTestId('pista-card-state')
     const classes = actions.className.split(/\s+/)
 
     expect(card.className.split(/\s+/)).toContain('group')
-    expect(classes).toEqual(expect.arrayContaining(['invisible', 'group-hover:visible']))
-    expect(classes).toContain('group-focus-within:visible')
+    expect(classes).toEqual(
+      expect.arrayContaining(['invisible', 'group-hover:visible', 'group-focus-within:visible']),
+    )
     expect(classes).not.toContain('absolute')
-    expect(actions.parentElement).toBe(time.parentElement)
+    expect(actions.parentElement).toBe(state.parentElement)
     expect(actions.parentElement!.className.split(/\s+/)).toContain('grid')
-    for (const el of [actions, time]) {
+    for (const el of [actions, state]) {
       expect(el.className.split(/\s+/)).toEqual(
         expect.arrayContaining(['col-start-1', 'row-start-1']),
       )
     }
-    expect(time.className.split(/\s+/)).toContain('group-hover:invisible')
+    expect(state.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['group-hover:invisible', 'group-focus-within:invisible']),
+    )
   })
 
-  // jsdom não mede: trava o contrato. "agora" → "há 12min" não pode mudar a
-  // largura do card, senão o "+N" e os cortados (medidos pelo container) envelhecem.
-  it('a célula de tempo tem largura mínima fixa e dígitos tabulares', () => {
+  // O foco é do botão que cobre o card: o anel dele contorna o card inteiro, e o
+  // card sobe para o material elevated no hover e no foco.
+  it('foco: focus-ring no card inteiro; hover e foco no material elevated', () => {
     h.sessions.push(makeSession({ name: 'pw' }))
     setup()
-    const time = within(cards()[0]).getByTestId('pista-card-time')
-    expect(time.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(['min-w-g16', 'tabular-nums', 'text-right']),
+    const [card] = cards()
+    const main = card.querySelector<HTMLElement>('[data-pista-card-main]')!
+    expect(main.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['focus-ring', 'absolute', 'inset-0', 'rounded-card']),
     )
+    expect(main).toHaveAttribute('aria-label', 'pw · Ocioso')
+    expect(card.className.split(/\s+/)).toEqual(
+      expect.arrayContaining([
+        'rounded-card',
+        'hover:material-elevated',
+        'focus-within:material-elevated',
+      ]),
+    )
+  })
+
+  // O tempo vai na 2ª linha, ao lado da última fala. A largura do card é a do flex
+  // (não a do conteúdo): "agora" → "há 12min" não mexe no "+N".
+  it('o tempo fica na 2ª linha, com dígitos tabulares', () => {
+    h.sessions.push(makeSession({ name: 'pw' }))
+    setup()
+    const [card] = cards()
+    const time = within(card).getByTestId('pista-card-time')
+    expect(time.parentElement).toBe(within(card).getByTestId('pista-card-subtitle').parentElement)
+    expect(time).toHaveClass('tabular-nums')
   })
 })
 
@@ -377,47 +403,85 @@ describe('Pista — tooltip e tempo', () => {
   })
 })
 
-// 6. Glifo e rótulo de estado (nunca só cor).
+// 6. Rótulo de estado em texto (nunca só cor): barra de 3px + rótulo, sem glifo.
 describe('Pista — estado do card', () => {
-  it('aguardando: Ápice pulsante e SUA VEZ', () => {
+  it('aguardando: "Sua vez" na cor; sem ponto, spinner nem animação contínua', () => {
     h.sessions.push(makeSession({ status: 'waiting' }))
     setup()
     const [card] = cards()
     expect(card.dataset.waiting).toBe('true')
-    expect(card.querySelector('.pw-pulse')).not.toBeNull()
-    expect(within(card).getByTestId('pista-card-state')).toHaveTextContent('SUA VEZ')
-    expect(within(card).getByTestId('pista-card-state')).toHaveClass('text-flag-attention')
+    const state = within(card).getByTestId('pista-card-state')
+    expect(state).toHaveTextContent(/^Sua vez$/)
+    expect(state).toHaveClass('text-caption', 'text-flag-attention')
+    expect(card.querySelector('.pw-pulse, .animate-spin, .animate-pulse')).toBeNull()
+    // Montou já esperando: sem pulso (abrir o app não pisca o Pista inteiro).
+    expect(within(card).queryByTestId('pista-turn-pulse')).not.toBeInTheDocument()
   })
 
-  it('trabalhando e iniciando: spinner e ANDANDO; com cor de projeto, o ponto à parte', () => {
+  it('trabalhando e iniciando: "Andando" em text-dim, sem spinner nem ponto do projeto', () => {
     h.sessions.push(
       named('w', { status: 'working', projectColor: 'var(--color-info)' }),
       named('s', { status: 'starting' }),
     )
     setup()
     for (const card of cards()) {
-      expect(card.querySelector('.animate-spin')).not.toBeNull()
-      expect(within(card).getByTestId('pista-card-state')).toHaveTextContent('ANDANDO')
+      expect(card.querySelector('.animate-spin')).toBeNull()
+      expect(within(card).queryByTestId('tab-project-dot')).not.toBeInTheDocument()
+      const state = within(card).getByTestId('pista-card-state')
+      expect(state).toHaveTextContent(/^Andando$/)
+      expect(state).toHaveClass('text-text-dim')
     }
-    expect(within(cards()[0]).getByTestId('tab-project-dot')).toBeInTheDocument()
-    expect(within(cards()[1]).queryByTestId('tab-project-dot')).not.toBeInTheDocument()
   })
 
-  it('ocioso: sem spinner e OCIOSO', () => {
+  it('ocioso: "Ocioso" em text-dim', () => {
     h.sessions.push(makeSession({ status: 'idle' }))
     setup()
-    const [card] = cards()
-    expect(card.querySelector('.animate-spin')).toBeNull()
-    expect(card.querySelector('.pw-pulse')).toBeNull()
-    expect(within(card).getByTestId('pista-card-state')).toHaveTextContent('OCIOSO')
+    const state = within(cards()[0]).getByTestId('pista-card-state')
+    expect(state).toHaveTextContent(/^Ocioso$/)
+    expect(state).toHaveClass('text-text-dim')
   })
 
-  it('subtítulo é o repo: sem modelo na sessão viva, nada inventado', () => {
-    h.sessions.push(makeSession())
+  it('virar "Sua vez" dá um pulso só, sem loop', () => {
+    h.sessions.push(makeSession({ status: 'working' }))
+    const { rerender } = setup()
+    expect(screen.queryByTestId('pista-turn-pulse')).not.toBeInTheDocument()
+
+    h.sessions = [makeSession({ status: 'waiting' })]
+    rerender(<PistaDock context="other" onOpenSwitcher={() => {}} onNewSession={() => {}} />)
+    expect(screen.getByTestId('pista-turn-pulse')).toHaveClass('pista-turn')
+    const rule = /\.pista-turn \{\s*animation: ([^;]*);/.exec(readFileSync('src/index.css', 'utf8'))
+    expect(rule?.[1]).toContain('var(--duration-slow)')
+    expect(rule?.[1]).not.toMatch(/infinite|\d+m?s\b/)
+  })
+
+  it('2ª linha sem fala: o projeto, ou o repo quando o projeto repete o nome', () => {
+    h.sessions.push(makeSession(), named('pitwall', { projectName: 'pitwall' }))
+    setup()
+    const [a, b] = cards()
+    expect(within(a).getByTestId('pista-card-subtitle')).toHaveTextContent(/^pitwall$/)
+    expect(within(b).getByTestId('pista-card-subtitle')).toHaveTextContent(/^claude-manager$/)
+  })
+
+  it('2ª linha: a última fala vem primeiro, numa linha só', () => {
+    h.sessions.push(makeSession({ lastText: '- Rodando a suíte\nde testes' }))
     setup()
     expect(within(cards()[0]).getByTestId('pista-card-subtitle')).toHaveTextContent(
-      /^claude-manager$/,
+      /^Rodando a suíte$/,
     )
+  })
+
+  it('nada além do nome: o card fica com uma linha (o tempo segue no tooltip)', () => {
+    h.sessions.push(
+      named('demo-api', {
+        projectName: 'demo-api',
+        repo: { id: 'r2', label: 'demo-api', path: '/r2' },
+      } as Partial<LiveSessionInfo>),
+    )
+    setup()
+    const [card] = cards()
+    expect(within(card).queryByTestId('pista-card-subtitle')).not.toBeInTheDocument()
+    expect(within(card).queryByTestId('pista-card-time')).not.toBeInTheDocument()
+    expect(card.title).toMatch(/^ocioso · /)
   })
 })
 
@@ -621,6 +685,7 @@ describe('Pista — filhas em segundo plano', () => {
     const chip = screen.getByTestId('strip-background-children')
     expect(chip).toHaveTextContent('↳ 1 em 2º plano')
     expect(chip.dataset.waiting).toBeUndefined()
+    openMenu()
     expect(screen.getByTestId('session-strip-focus-toggle')).toHaveTextContent('+1')
   })
 
@@ -681,151 +746,92 @@ describe('Pista — filhas em segundo plano', () => {
   })
 })
 
-// jsdom não tem layout: o Pista mede pelos retângulos [left, right] dados aqui,
-// na ordem do DOM (cards de sessão e chips agregados).
-function stubRects(rects: {
-  bar: [number, number]
-  chips: [number, number][]
-  background: [number, number][]
-}) {
+// jsdom não tem layout: o Pista mede pelos retângulos dados aqui. A faixa tem 64px
+// de altura; cada item diz a linha em que caiu (0 = na faixa; 1 = desceu). Sem
+// número (fora da lista), o item fica sem layout, como no jsdom puro.
+function stubLines(lines: { chips: number[]; background?: number[] }) {
+  const box = (top: number, bottom: number) =>
+    ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) as DOMRect
   const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement,
   ) {
-    const at = (list: [number, number][], selector: string) =>
-      list[[...document.querySelectorAll(selector)].indexOf(this)]
-    const [left, right] =
-      this.dataset.testid === 'session-strip-scroll'
-        ? rects.bar
-        : (at(rects.chips, '[data-strip-chip]') ??
-          at(rects.background, '[data-testid="strip-background-children"]') ?? [0, 0])
-    return { left, right, width: right - left } as DOMRect
+    if (this.dataset.testid === 'session-strip-scroll') return box(0, 64)
+    const at = (list: number[] | undefined, selector: string) =>
+      list?.[[...document.querySelectorAll(selector)].indexOf(this)]
+    const line =
+      at(lines.chips, '[data-strip-chip]') ??
+      at(lines.background, '[data-testid="strip-background-children"]')
+    return line === undefined ? box(0, 0) : box(line * 128, line * 128 + 64)
   })
   return () => spy.mockRestore()
 }
 
-// O Chromium ignora focus() em elemento com visibility: hidden, herdada do card
-// cortado; o jsdom foca assim mesmo. Sem emular isso, o teste do Ctrl+J com a
-// faixa rolada passaria com o defeito do app real.
-function focusLikeChromium() {
-  const focus = HTMLElement.prototype.focus
-  const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
-    this: HTMLElement,
-    options?: FocusOptions,
-  ) {
-    for (let el: HTMLElement | null = this; el; el = el.parentElement) {
-      if (el.style.visibility === 'hidden') return
-    }
-    focus.call(this, options)
-  })
-  return () => spy.mockRestore()
-}
-
-// 11 e 12. Overflow: "+N" que abre o seletor, cards cortados e o aguardando fora.
+// 11 e 12. Transbordo: só itens inteiros na faixa; o que desceu de linha vira "+N".
 describe('Pista — transbordando', () => {
   let restore = () => {}
   afterEach(() => restore())
 
-  it('"+N" conta os cortados e abre o seletor', () => {
-    restore = stubRects({
-      bar: [0, 500],
-      chips: [
-        [0, 244],
-        [252, 496],
-        [504, 748],
-      ],
-      background: [],
-    })
+  it('sem rolagem: a faixa quebra linha e recorta o que desceu', () => {
+    h.sessions.push(named('a'))
+    setup()
+    const track = screen.getByTestId('session-strip-scroll')
+    expect(track.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['flex-wrap', 'overflow-clip']),
+    )
+    expect(track.className).not.toMatch(/overflow-(x-)?(auto|scroll)/)
+    expect(track.style.maskImage ?? '').toBe('')
+  })
+
+  it('"+N" conta os cards que desceram de linha e abre o seletor', () => {
+    restore = stubLines({ chips: [0, 0, 1] })
     h.sessions.push(named('a'), named('b'), named('c'))
     const onOpenSwitcher = vi.fn()
     setup({ onOpenSwitcher })
     const more = screen.getByTestId('session-strip-more')
     expect(more).toHaveTextContent('+1')
+    expect(more).toHaveClass('size-g8', 'rounded-control')
     fireEvent.click(more)
     expect(onOpenSwitcher).toHaveBeenCalledTimes(1)
   })
 
-  it('sem nada cortado não há "+N"', () => {
-    restore = stubRects({ bar: [0, 500], chips: [[0, 244]], background: [] })
-    h.sessions.push(named('a'))
+  it('tudo na faixa: sem "+N"', () => {
+    restore = stubLines({ chips: [0, 0] })
+    h.sessions.push(named('a'), named('b'))
     setup()
     expect(screen.queryByTestId('session-strip-more')).not.toBeInTheDocument()
   })
 
-  it('mãe cortada some inteira: o chip agregado some junto', () => {
-    restore = stubRects({
-      bar: [100, 600],
-      chips: [
-        [60, 150],
-        [260, 380],
-      ],
-      background: [[154, 250]],
-    })
-    h.sessions.push(named('mae'), named('outra'))
+  // O card de baixo continua no layout (é a quebra de linha que o tira da vista):
+  // sem visibility: hidden, mas inerte, para o Tab e o clique não acharem ele.
+  it('card fora da faixa: inerte e fora do leitor de tela, sem visibility: hidden', () => {
+    restore = stubLines({ chips: [0, 1] })
+    h.sessions.push(named('a'), named('b'))
+    setup()
+    const [shown, out] = cards()
+    expect(shown.dataset.clippedHidden).toBeUndefined()
+    expect(shown).not.toHaveAttribute('inert')
+    expect(out.dataset.clippedHidden).toBe('true')
+    expect(out).toHaveAttribute('inert')
+    expect(out).toHaveAttribute('aria-hidden', 'true')
+    expect(out.style.visibility).toBe('')
+  })
+
+  it('mãe fora da faixa: o chip agregado desce junto e as filhas entram no "+N"', () => {
+    restore = stubLines({ chips: [0, 1], background: [1] })
+    h.sessions.push(named('outra'), named('mae'))
     h.background.push(named('helena-auth'))
-    graph([node('mae'), node('outra'), node('helena-auth', { hierarchyMotherId: 'mae' })])
+    graph([node('outra'), node('mae'), node('helena-auth', { hierarchyMotherId: 'mae' })])
     setup()
 
-    const [mae] = cards()
-    expect(mae.dataset.clippedHidden).toBe('true')
     const chip = screen.getByTestId('strip-background-children')
     expect(chip.dataset.clippedHidden).toBe('true')
-    expect(chip).not.toBeVisible()
-    // A mãe e a filha que sumiu com o chip agregado.
+    expect(chip.closest('[inert]')).not.toBeNull()
+    // A mãe e a filha que desceu com o chip agregado.
     expect(screen.getByTestId('session-strip-more')).toHaveTextContent('+2')
   })
 
-  // `visibility: visible` num descendente vence o `hidden` herdado do card: com o
-  // ponteiro parado em cima na hora do corte, as ações (Encerrar inclusive)
-  // reapareceriam soltas e clicáveis, de uma sessão que não está à vista.
-  it('card cortado não revela as ações do hover', () => {
-    restore = stubRects({
-      bar: [100, 600],
-      chips: [
-        [60, 150],
-        [260, 380],
-      ],
-      background: [],
-    })
-    h.sessions.push(named('mae'), named('outra'))
-    setup()
-
-    const [cut, shown] = cards().map((card) => ({
-      card,
-      classes: within(card).getByTestId('strip-chip-actions').className.split(/\s+/),
-    }))
-    expect(cut.card.dataset.clippedHidden).toBe('true')
-    expect(cut.card).not.toBeVisible()
-    expect(cut.classes).toContain('invisible')
-    expect(cut.classes).not.toContain('group-hover:visible')
-    expect(cut.classes).not.toContain('group-focus-within:visible')
-
-    expect(shown.card.dataset.clippedHidden).toBeUndefined()
-    expect(shown.classes).toContain('group-hover:visible')
-  })
-
-  it('mãe cortada some, mas o chip agregado com filha aguardando fica', () => {
-    restore = stubRects({
-      bar: [100, 600],
-      chips: [
-        [60, 150],
-        [260, 380],
-      ],
-      background: [[154, 250]],
-    })
-    h.sessions.push(named('mae'), named('outra'))
-    h.background.push(named('helena-auth', { status: 'waiting' }))
-    graph([node('mae'), node('outra'), node('helena-auth', { hierarchyMotherId: 'mae' })])
-    setup()
-
-    const chip = screen.getByTestId('strip-background-children')
-    expect(chip.dataset.clippedHidden).toBeUndefined()
-    expect(chip).toBeVisible()
-    // Só a mãe: a filha continua à vista no chip agregado.
-    expect(screen.getByTestId('session-strip-more')).toHaveTextContent('+1')
-  })
-
-  it('chip agregado cortado com a mãe inteira: as filhas entram no "+N"', () => {
-    restore = stubRects({ bar: [0, 500], chips: [[300, 420]], background: [[424, 520]] })
+  it('chip agregado fora com a mãe na faixa: só as filhas entram no "+N"', () => {
+    restore = stubLines({ chips: [0], background: [1] })
     h.sessions.push(named('mae'))
     h.background.push(named('helena-auth'), named('caio-db'))
     graph([
@@ -834,81 +840,51 @@ describe('Pista — transbordando', () => {
       node('caio-db', { hierarchyMotherId: 'mae' }),
     ])
     setup()
+    expect(cards()[0].dataset.clippedHidden).toBeUndefined()
     expect(screen.getByTestId('session-strip-more')).toHaveTextContent('+2')
   })
 
-  it('card aguardando fora da vista: o botão rola até ele', () => {
-    restore = stubRects({
-      bar: [0, 300],
-      chips: [
-        [0, 244],
-        [252, 496],
-      ],
-      background: [],
-    })
+  it('sessão aguardando fora da faixa: o "+N" avisa', () => {
+    restore = stubLines({ chips: [0, 1] })
     h.sessions.push(named('a'), named('b', { status: 'waiting' }))
     setup()
-    const target = cards()[1]
-    target.scrollIntoView = vi.fn()
-    fireEvent.click(screen.getByLabelText('Sessão aguardando fora da vista — rolar até ela'))
-    expect(target.scrollIntoView).toHaveBeenCalledWith({ inline: 'nearest', behavior: 'smooth' })
+    const more = screen.getByTestId('session-strip-more')
+    expect(more.dataset.waiting).toBe('true')
+    expect(more).toHaveClass('text-flag-attention')
+    expect(more.getAttribute('aria-label')).toContain('aguardando você')
   })
 
-  it('aguardando à vista: sem o botão de rolar', () => {
-    restore = stubRects({
-      bar: [0, 600],
-      chips: [
-        [0, 244],
-        [252, 496],
-      ],
-      background: [],
-    })
-    h.sessions.push(named('a'), named('b', { status: 'waiting' }))
+  it('filha aguardando num chip agregado fora: o "+N" avisa', () => {
+    restore = stubLines({ chips: [0], background: [1] })
+    h.sessions.push(named('mae'))
+    h.background.push(named('helena-auth', { status: 'waiting' }))
+    graph([node('mae'), node('helena-auth', { hierarchyMotherId: 'mae' })])
     setup()
-    expect(
-      screen.queryByLabelText('Sessão aguardando fora da vista — rolar até ela'),
-    ).not.toBeInTheDocument()
+    expect(screen.getByTestId('session-strip-more').dataset.waiting).toBe('true')
   })
 
-  // Faixa rolada para a direita: os dois primeiros cards ficaram cortados pela
-  // esquerda (sobra < 64px) e somem com visibility: hidden. O 3º é o 1º à vista.
-  it('rolado: Ctrl+J pousa o foco no 1º card à vista; de novo, recolhe', async () => {
-    const restoreRects = stubRects({
-      bar: [100, 600],
-      chips: [
-        [-200, 44],
-        [52, 150],
-        [158, 402],
-        [410, 654],
-      ],
-      background: [],
-    })
-    const restoreFocus = focusLikeChromium()
-    restore = () => {
-      restoreFocus()
-      restoreRects()
-    }
-    h.sessions.push(named('a'), named('b'), named('c'), named('d'))
-    const outside = document.createElement('textarea')
-    document.body.appendChild(outside)
-    outside.focus()
-    setup({ context: 'other' })
-    const [first, second, firstShown] = cards()
-    expect([first.dataset.clippedHidden, second.dataset.clippedHidden]).toEqual(['true', 'true'])
-    expect(firstShown.dataset.clippedHidden).toBeUndefined()
+  it('aguardando na faixa: o "+N" não avisa', () => {
+    restore = stubLines({ chips: [0, 1] })
+    h.sessions.push(named('a', { status: 'waiting' }), named('b'))
+    setup()
+    const more = screen.getByTestId('session-strip-more')
+    expect(more.dataset.waiting).toBeUndefined()
+    expect(more).toHaveClass('text-text-dim')
+  })
 
-    act(() => togglePista('other'))
-    const main = firstShown.querySelector<HTMLElement>('[data-pista-card-main]')!
-    await waitFor(() => expect(document.activeElement).toBe(main))
-
-    act(() => togglePista('other'))
-    expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
-    expect(document.activeElement).toBe(outside)
-    outside.remove()
+  it('o cluster da direita tem só "+N" e "+"', () => {
+    restore = stubLines({ chips: [0, 1] })
+    h.sessions.push(named('a'), named('b'))
+    setup()
+    const cluster = screen.getByTestId('pista-new-session').parentElement!
+    expect([...cluster.children].map((c) => (c as HTMLElement).dataset.testid)).toEqual([
+      'session-strip-more',
+      'pista-new-session',
+    ])
   })
 })
 
-// 13. Filtro "só mães + quem precisa de você".
+// 13. Filtro "só mães + quem precisa de você" (no menu "⋯").
 describe('Pista — filtro de foco', () => {
   function family() {
     h.sessions.push(named('mae'), named('quieta'), named('fixada'), named('pede'))
@@ -927,6 +903,7 @@ describe('Pista — filtro de foco', () => {
     setup()
     expect(cardNames()).not.toContain('quieta')
     expect(cardNames()).toEqual(expect.arrayContaining(['mae', 'fixada', 'pede']))
+    openMenu()
     const toggle = screen.getByTestId('session-strip-focus-toggle')
     expect(toggle).toHaveTextContent('+1')
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
@@ -939,33 +916,50 @@ describe('Pista — filtro de foco', () => {
     expect(cardNames()).toContain('quieta')
   })
 
-  it('clicar alterna o filtro', () => {
+  it('clicar alterna o filtro e fecha o menu', () => {
     const setEnabled = vi.fn().mockResolvedValue(undefined)
     useFocusFilterStore.setState({ enabled: true, setEnabled })
     h.sessions.push(named('a'))
     setup()
+    expect(screen.queryByTestId('session-strip-focus-toggle')).not.toBeInTheDocument()
+    openMenu()
     fireEvent.click(screen.getByTestId('session-strip-focus-toggle'))
     expect(setEnabled).toHaveBeenCalledWith(false)
+    expect(screen.queryByTestId('session-strip-focus-toggle')).not.toBeInTheDocument()
   })
 })
 
-// 14. Botão do seletor com o badge de quem aguarda.
+// 14. Seletor com a contagem de quem aguarda (no menu "⋯", que leva um ponto).
 describe('Pista — botão do seletor', () => {
-  it('mostra quantas aguardam e abre o seletor', () => {
+  it('mora no menu "⋯": mostra quantas aguardam, abre o seletor e fecha o menu', () => {
     h.waitingCount.value = 3
     h.sessions.push(named('a'))
     const onOpenSwitcher = vi.fn()
     setup({ onOpenSwitcher })
+    expect(screen.queryByTestId('pista-open-switcher')).not.toBeInTheDocument()
+    openMenu()
     const button = screen.getByTestId('pista-open-switcher')
     expect(within(button).getByTestId('pista-waiting-badge')).toHaveTextContent('3')
     expect(button.title).toBe('Abrir seletor de sessões · 3 aguardando você')
     fireEvent.click(button)
     expect(onOpenSwitcher).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('pista-open-switcher')).not.toBeInTheDocument()
   })
 
-  it('ninguém aguardando: sem badge', () => {
+  it('alguém aguardando: o "⋯" leva um ponto', () => {
+    h.waitingCount.value = 1
     h.sessions.push(named('a'))
     setup()
+    const trigger = screen.getByTestId('pista-menu')
+    expect(within(trigger).getByTestId('pista-menu-attention')).toBeInTheDocument()
+    expect(trigger.title).toBe('Opções do Pista · 1 aguardando você')
+  })
+
+  it('ninguém aguardando: sem ponto nem badge', () => {
+    h.sessions.push(named('a'))
+    setup()
+    expect(screen.queryByTestId('pista-menu-attention')).not.toBeInTheDocument()
+    openMenu()
     expect(screen.queryByTestId('pista-waiting-badge')).not.toBeInTheDocument()
   })
 })
@@ -996,26 +990,47 @@ describe('Pista — vazio e higiene', () => {
   })
 })
 
-// O dock em si: densidade por contexto, contagem, Ctrl+J, nova sessão.
+// O dock em si: posição, cabeçalho, densidade por contexto, motion, Ctrl+J, "+".
 describe('Pista — dock', () => {
+  it('flutua com margem g3 nas laterais e embaixo, no fluxo do layout', () => {
+    setup()
+    const dock = screen.getByTestId('pista-dock')
+    expect(dock).toHaveClass('mx-g3', 'mb-g3', 'rounded-panel', 'material-floating', 'shadow-elevation-3')
+    expect(dock.className).not.toMatch(/\b(absolute|fixed)\b/)
+  })
+
   it('na área de terminais nasce recolhido; fora dela, expandido', () => {
     h.sessions.push(named('a'))
     const { unmount } = setup({ context: 'projects' })
     expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
-    expect(screen.getByTestId('pista-toggle')).toHaveTextContent('expandir')
-    expect(screen.queryByTestId('pista-new-session')).not.toBeInTheDocument()
+    expect(screen.getByTestId('pista-toggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('pista-toggle').title).toBe('Expandir o Pista (Ctrl+J)')
     unmount()
 
     setup({ context: 'other' })
     expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'true')
-    expect(screen.getByTestId('pista-toggle')).not.toHaveTextContent('expandir')
+    expect(screen.getByTestId('pista-toggle').title).toBe('Recolher o Pista (Ctrl+J)')
   })
 
-  it('contagem com dois dígitos e o atalho de verdade no botão', () => {
+  it('cabeçalho: "Pista" + contador numa linha, e é ele o botão de alternar', () => {
     h.sessions.push(named('a'), named('b'), named('c'), named('d'))
     setup()
-    expect(screen.getByTestId('pista-count')).toHaveTextContent('04')
-    expect(screen.getByTestId('pista-toggle')).toHaveTextContent('Ctrl+J')
+    const header = screen.getByTestId('pista-toggle')
+    expect(header).toHaveTextContent(/^Pista04$/)
+    expect(within(header).getByText('Pista')).toHaveClass('text-label', 'font-semibold')
+    expect(within(header).getByTestId('pista-count')).toHaveClass('text-label', 'text-text-dim')
+    expect(header.title).toContain('Ctrl+J')
+  })
+
+  it('o menu "⋯" traz a dica do atalho e também alterna', () => {
+    h.sessions.push(named('a'))
+    setup({ context: 'projects' })
+    openMenu()
+    const row = screen.getByTestId('pista-menu-toggle')
+    expect(row).toHaveTextContent('Expandir o Pista')
+    expect(row).toHaveTextContent('Ctrl+J')
+    fireEvent.click(row)
+    expect(usePistaStore.getState().expanded.projects).toBe(true)
   })
 
   it('o botão alterna e persiste o estado do contexto', () => {
@@ -1027,11 +1042,70 @@ describe('Pista — dock', () => {
     expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'true')
   })
 
-  it('"+" (só expandido) pede nova sessão', () => {
+  it('"+" pede nova sessão, recolhido ou expandido', () => {
     const onNewSession = vi.fn()
-    setup({ onNewSession })
+    const { unmount } = setup({ onNewSession, context: 'projects' })
     fireEvent.click(screen.getByTestId('pista-new-session'))
-    expect(onNewSession).toHaveBeenCalledTimes(1)
+    unmount()
+    setup({ onNewSession })
+    const plus = screen.getByTestId('pista-new-session')
+    expect(plus).toHaveClass('size-g8', 'rounded-control')
+    fireEvent.click(plus)
+    expect(onNewSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('recolhido: chips de uma linha, sem tempo e com o nome sempre à mostra', () => {
+    h.sessions.push(makeSession({ name: 'pw', lastText: 'Rodando os testes' }))
+    setup({ context: 'projects' })
+    const [chip] = cards()
+    expect(chip).toHaveClass('h-g8', 'rounded-control', 'px-g3')
+    expect(within(chip).getByText('pw')).toBeInTheDocument()
+    expect(within(chip).getByTestId('pista-card-state')).toHaveTextContent('Ocioso')
+    expect(within(chip).queryByTestId('pista-card-time')).not.toBeInTheDocument()
+    expect(within(chip).queryByTestId('pista-card-subtitle')).not.toBeInTheDocument()
+  })
+
+  it('expandido: cards com largura de flex entre min e max, gap-g3 entre eles', () => {
+    h.sessions.push(named('a'))
+    setup()
+    const [card] = cards()
+    const item = screen.getByTestId('session-strip-scroll').querySelector(':scope > div')!
+    expect(item).toContainElement(card)
+    expect(item).toHaveClass('flex-1', 'min-w-pista-card-min', 'max-w-pista-card-max')
+    expect(screen.getByTestId('session-strip-scroll')).toHaveClass('gap-x-g3')
+    expect(card).toHaveClass('h-g16', 'rounded-card', 'px-g3')
+  })
+
+  it('expandir anima a altura (slow + spring smooth) e os cards entram em cascata; recolher, base + exit', () => {
+    h.sessions.push(...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => named(id)))
+    setup({ context: 'projects' })
+    const track = () => screen.getByTestId('session-strip-scroll')
+    expect(track()).toHaveClass('h-g8', 'transition-[height]', 'duration-(--duration-base)', 'ease-exit')
+    expect(cards()[0]).not.toHaveClass('pista-card-in')
+
+    fireEvent.click(screen.getByTestId('pista-toggle'))
+    expect(track()).toHaveClass('h-g16', 'duration-(--duration-slow)', 'ease-spring-smooth')
+    expect(cards().map((c) => c.style.getPropertyValue('--pista-i'))).toEqual([
+      '0',
+      '1',
+      '2',
+      '3',
+      '4',
+      '4',
+    ])
+    for (const card of cards()) expect(card).toHaveClass('pista-card-in')
+  })
+
+  // O CSS do Pista em src/index.css: só durações de token (o reduced-motion zera)
+  // e nenhuma animação em loop.
+  it('o CSS do Pista não tem ms fixo nem animação contínua', () => {
+    const css = readFileSync('src/index.css', 'utf8')
+    const at = css.indexOf('/* Pista (src/features/pista)')
+    expect(at).toBeGreaterThan(-1)
+    const block = css.slice(at)
+    expect(block).not.toMatch(/\d+m?s\b|infinite/)
+    expect(block).toMatch(/\.pista-card-in \{[^}]*var\(--duration-base\) var\(--ease-enter\)/)
+    expect(block).toMatch(/calc\(var\(--pista-i, 0\) \* var\(--duration-stagger\)\)/)
   })
 
   it('Ctrl+J expande e leva o foco ao 1º card; de novo, recolhe e devolve o foco', async () => {

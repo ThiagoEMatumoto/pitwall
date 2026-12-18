@@ -17,7 +17,7 @@ import { goToArea, waitReady } from '../driver/nav'
 
 // Os 3 caminhos até a Room (feat/room-entry-points) no app buildado, HOME fake +
 // stub do claude, cópia do perfil (CM_DRIVE_SAFE=1):
-//   1 Ctrl+` (com a dica única na 1ª abertura) · 2 "Abrir Room" no card da Home ·
+//   1 Ctrl+` (com a dica única na 1ª abertura) · 2 "Abrir Room" no painel da feature do mapa ·
 //   3 item "Room" da barra lateral (+ badge igual ao "N no box" da TitleBar).
 // Rodar: npm run rebuild:native && npm run build, então
 //   ROOM_SHOTS=<dir> npx tsx e2e/scenarios/room-entry-points.ts
@@ -158,42 +158,33 @@ async function run(): Promise<void> {
     await page.keyboard.press('Escape')
     await page.keyboard.up('Control')
 
-    // ---- 2. "Abrir Room" no card da Home (ação secundária)
+    // ---- 2. "Abrir Room" no painel da feature do mapa (ação secundária)
+    // O card da Home que tinha o botão saiu; o mesmo OpenRoomButton segue no painel.
     await leaveRoom(page)
-    // A Home lista as features em foco (ou com atividade), não necessariamente F:
-    // vale o primeiro card que tiver, conferido pelo id dele.
-    const homeBtn = page.getByTestId('home-feature-open-room').first()
-    await waitFor(page, 'botão da Home', async () => (await homeBtn.count()) > 0, 10_000)
-    if (check((await homeBtn.count()) > 0, '2: card de feature na Home tem "Abrir Room"')) {
-      const id = (await homeBtn.getAttribute('data-feature-id')) ?? ''
-      const homeTitle = await page.evaluate(
-        async (f) =>
-          (
-            (await (window as any).api.features.list()) as Array<{ id: string; title: string }>
-          ).find((x) => x.id === f)?.title ?? '',
-        id,
-      )
-      await homeBtn.scrollIntoViewIfNeeded()
-      await shot(page, '2-home-button')
-      await homeBtn.click()
-      await waitFor(page, 'Room pela Home', async () => room(page).isVisible())
+    await goToArea(page, 'projects')
+    const map = page.getByTestId('session-map')
+    // A vista do mapa persiste entre subidas e o atalho alterna: só aperta se fechado.
+    await map.waitFor({ state: 'visible', timeout: 2500 }).catch(() => {})
+    if (!(await map.isVisible())) await page.keyboard.press('Control+Shift+KeyG')
+    const laneHeader = page.locator(
+      `[data-testid="lane-feature"][data-feature-id="${F}"] [data-testid="feature-card-header"]`,
+    )
+    await waitFor(page, 'raia de F no mapa', () => laneHeader.isVisible(), 10_000)
+    await laneHeader.click()
+    const panelBtn = page.getByTestId('feature-panel-open-room')
+    await waitFor(page, 'painel da feature', () => panelBtn.isVisible(), 10_000)
+    if (check(await panelBtn.isVisible(), '2: painel da feature tem "Abrir Room"')) {
       check(
-        !!homeTitle && (await roomTitle(page)) === homeTitle,
-        `2: botão da Home abre a Room daquela feature (${homeTitle})`,
+        (await panelBtn.getAttribute('data-feature-id')) === F,
+        '2: o botão do painel é da feature aberta',
       )
-      // O item da barra abre a última Room: volta para F pelo combo antes do passo 3.
-      if (id !== F) {
-        await leaveRoom(page)
-        await page.keyboard.down('Control')
-        await page.keyboard.press('Backquote')
-        await page.waitForTimeout(600)
-        for (let i = 0; i < 20 && (await opt.getAttribute('aria-selected')) !== 'true'; i++) {
-          await page.keyboard.press('Tab')
-          await page.waitForTimeout(80)
-        }
-        await page.keyboard.up('Control')
-        await waitFor(page, 'Room de F', async () => (await roomTitle(page)) === title)
-      }
+      await shot(page, '2-panel-button')
+      await panelBtn.click()
+      await waitFor(page, 'Room pelo painel', async () => room(page).isVisible())
+      check(
+        (await roomTitle(page)) === title,
+        `2: botão do painel abre a Room daquela feature (${title})`,
+      )
     }
 
     // ---- 3. Item "Room" da barra lateral: abre a última Room, badge = TitleBar

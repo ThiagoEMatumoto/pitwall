@@ -9,11 +9,13 @@ import { TASK_FLAG_META, taskFlag } from './tower-model'
 
 const FLAGS_LIMIT = 4
 
-// Bandeiras = tarefas urgentes (mesma régua do card "Tasks urgentes"): vencidas
-// → vencem hoje → em andamento, cada uma com o rótulo escrito ao lado da bandeira.
+// Bandeiras = tarefas urgentes (selectUrgentTasks): vencidas → vencem hoje → em
+// andamento, cada uma com o rótulo escrito ao lado da bandeira. A lista inteira
+// fica em Tarefas ("Ver tudo"). self-start: na coluna ao lado da Torre o card
+// tem a altura do conteúdo, não a da Torre.
 export function FlagsCard({ pending }: { pending: OverviewPendingTask[] }) {
   const setArea = useAppStore((s) => s.setArea)
-  // "now" congelado por montagem, como no TasksCard: a urgência fica coerente na lista.
+  // "now" congelado por montagem: a urgência fica coerente na lista.
   const [now] = useState(() => Date.now())
   const urgent = useMemo(
     () => selectUrgentTasks(pending, now).slice(0, FLAGS_LIMIT),
@@ -23,20 +25,21 @@ export function FlagsCard({ pending }: { pending: OverviewPendingTask[] }) {
   return (
     <section
       data-testid="flags-card"
-      className={cx(HOME_CARD, 'flex flex-1 flex-col overflow-hidden')}
+      className={cx(HOME_CARD, 'flex flex-col self-start overflow-hidden')}
     >
-      <header className="flex items-center justify-between px-g4 pb-g2 pt-g4">
-        <SectionLabel>BANDEIRAS</SectionLabel>
+      <header className="flex items-baseline justify-between gap-g3 px-g5 pb-g4 pt-g5">
+        <SectionLabel>Bandeiras</SectionLabel>
         <button
           type="button"
+          data-testid="flags-see-all"
           onClick={() => setArea('tasks')}
-          className="focus-ring text-label text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
+          className="focus-ring text-ui text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
         >
-          Tarefas
+          Ver tudo →
         </button>
       </header>
       {urgent.length === 0 ? (
-        <p className="border-t border-[var(--color-hairline)] px-g4 py-g6 text-center text-ui text-[var(--color-text-dim)]">
+        <p className="border-t border-[var(--color-hairline)] px-g5 py-g6 text-center text-ui text-[var(--color-text-dim)]">
           Nada vencido nem em andamento.
         </p>
       ) : (
@@ -50,7 +53,7 @@ export function FlagsCard({ pending }: { pending: OverviewPendingTask[] }) {
                   data-testid="flag-row"
                   onClick={() => navigateToTask(task.id)}
                   title={task.title}
-                  className="focus-ring flex w-full items-center gap-g3 border-t border-[var(--color-hairline)] px-g4 py-g2 text-left transition-colors hover:bg-[var(--color-fill-hover)]"
+                  className="focus-ring flex w-full items-center gap-g3 border-t border-[var(--color-hairline)] px-g5 py-g3 text-left transition-colors hover:bg-[var(--color-fill-hover)]"
                 >
                   <FlagIcon className={meta.className} />
                   <span className="min-w-0 flex-1 truncate text-ui text-[var(--color-text)]">

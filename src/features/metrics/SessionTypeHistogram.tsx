@@ -33,7 +33,7 @@ export function SessionTypeHistogram({ buckets }: { buckets: MetricsTypeBucket[]
   const hasData = data.some((d) => d.sessions > 0)
   if (!hasData) {
     return (
-      <p className="text-sm" style={{ color: 'var(--color-text-dim)' }}>
+      <p className="text-label" style={{ color: 'var(--color-text-dim)' }}>
         Sem sessões classificadas na janela.
       </p>
     )

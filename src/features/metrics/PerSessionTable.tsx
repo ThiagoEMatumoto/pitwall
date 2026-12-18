@@ -22,7 +22,7 @@ export function PerSessionTable({ rows }: { rows: MetricsSessionRow[] }) {
 
   if (rows.length === 0) {
     return (
-      <p className="text-sm" style={{ color: 'var(--color-text-dim)' }}>
+      <p className="text-label" style={{ color: 'var(--color-text-dim)' }}>
         Nenhuma sessão na janela.
       </p>
     )
@@ -44,12 +44,12 @@ export function PerSessionTable({ rows }: { rows: MetricsSessionRow[] }) {
     return sortDir === 'asc' ? ' ↑' : ' ↓'
   }
 
-  const headerCls = 'px-2.5 py-1.5 font-medium cursor-pointer select-none whitespace-nowrap'
-  const cellCls = 'px-2.5 py-1'
+  const headerCls = 'px-g2 py-g1 font-medium cursor-pointer select-none whitespace-nowrap'
+  const cellCls = 'px-g2 py-g1'
 
   return (
     <div className="overflow-auto" style={{ maxHeight: '20rem' }}>
-      <table className="w-full border-collapse text-xs">
+      <table className="w-full border-collapse text-caption">
         <thead className="sticky top-0 z-10">
           <tr
             className="text-left"
@@ -58,7 +58,7 @@ export function PerSessionTable({ rows }: { rows: MetricsSessionRow[] }) {
             <th data-testid="th-type" role="button" onClick={() => toggleSort('sessionType')} className={headerCls}>
               Tipo{indicator('sessionType')}
             </th>
-            <th className="px-2.5 py-1.5 font-medium">Título</th>
+            <th className="px-g2 py-g1 font-medium">Título</th>
             <th
               data-testid="th-turns"
               role="button"
@@ -97,10 +97,10 @@ export function PerSessionTable({ rows }: { rows: MetricsSessionRow[] }) {
                   <td className={`${cellCls} max-w-0 truncate`} style={{ color: 'var(--color-text)' }}>
                     {row.title ?? row.ccSessionId.slice(0, 8)}
                   </td>
-                  <td className={`${cellCls} text-right font-mono tabular-nums`} style={{ color: 'var(--color-text)' }}>
+                  <td className={`${cellCls} text-right tabular-nums`} style={{ color: 'var(--color-text)' }}>
                     {fmtInt(row.turns)}
                   </td>
-                  <td className={`${cellCls} text-right font-mono tabular-nums`} style={{ color: 'var(--color-text)' }}>
+                  <td className={`${cellCls} text-right tabular-nums`} style={{ color: 'var(--color-text)' }}>
                     {fmtUsd(row.costUsd)}
                   </td>
                   <td className={`${cellCls} whitespace-nowrap`} style={{ color: 'var(--color-text)' }}>
@@ -109,10 +109,10 @@ export function PerSessionTable({ rows }: { rows: MetricsSessionRow[] }) {
                 </tr>
                 {expanded && (
                   <tr data-testid="session-detail" style={{ backgroundColor: 'var(--color-surface-2)' }}>
-                    <td colSpan={5} className="px-2.5 py-1.5" style={{ color: 'var(--color-text-dim)' }}>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1">
-                        <span className="font-mono tabular-nums">Agent calls: {fmtInt(row.agentCalls)}</span>
-                        <span className="font-mono tabular-nums">Última atividade: {fmtDateTime(row.lastTs)}</span>
+                    <td colSpan={5} className="px-g2 py-g1" style={{ color: 'var(--color-text-dim)' }}>
+                      <div className="flex flex-wrap gap-x-g4 gap-y-g1">
+                        <span className="tabular-nums">Agent calls: {fmtInt(row.agentCalls)}</span>
+                        <span className="tabular-nums">Última atividade: {fmtDateTime(row.lastTs)}</span>
                         <span>Projeto (id): {row.projectId ?? '—'}</span>
                         <span className="font-mono opacity-70">{row.ccSessionId}</span>
                       </div>

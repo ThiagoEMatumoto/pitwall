@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
-import { ApexDot, PitwallLogo, activeMarker, type PitwallLogoState } from '@/features/brand'
+import { ApexDot, PitwallLogo, type PitwallLogoState } from '@/features/brand'
 import { cx } from '@/features/brand/cx'
 import { openRoomFromNav } from '@/features/feature-room/open-room-entry'
 import { GpuSoftwareIndicator } from '@/features/settings/GpuSoftwareIndicator'
@@ -69,7 +69,9 @@ export function Sidebar({ onOpenSettings }: Props) {
           aria-hidden="true"
           className={cx(
             'flex h-g4 min-w-g4 items-center justify-center rounded-full px-g1 text-caption font-bold tabular-nums',
-            collapsed ? 'absolute -right-g1 -top-g1' : 'ml-auto',
+            // Dentro do botão: a -g1 ele passava 4px da lista e a rolagem horizontal
+            // aparecia como uma pílula solta acima das Configurações.
+            collapsed ? 'absolute right-g1 top-g1' : 'ml-auto',
           )}
           style={{ background: 'var(--color-flag-attention)', color: ON_FLAG }}
         >
@@ -86,7 +88,7 @@ export function Sidebar({ onOpenSettings }: Props) {
       data-collapsed={collapsed || undefined}
       className={cx(
         'flex h-full shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)] px-g2 pb-g3',
-        collapsed ? 'w-g16' : 'w-[232px]',
+        collapsed ? 'w-g16' : 'w-sidebar',
       )}
     >
       {/* Faixa do logo: alinhada com a toolbar e região de arrastar a janela. */}
@@ -115,7 +117,12 @@ export function Sidebar({ onOpenSettings }: Props) {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* overflow-x-hidden: com overflow-y-auto o x vira auto, e qualquer badge que
+          escape do botão vira uma barra de rolagem horizontal. */}
+      <div
+        data-testid="sidebar-scroll"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+      >
         {AREA_SECTIONS.map((section, i) => (
           <section
             key={section.id}
@@ -127,10 +134,12 @@ export function Sidebar({ onOpenSettings }: Props) {
                 <div role="separator" className="mx-g2 my-g2 h-px bg-[var(--color-border)]" />
               )
             ) : (
+              // Rótulo de grupo: o único caps da UI (assinatura), sem a fonte display.
               <p
+                data-testid={`sidebar-section-label-${section.id}`}
                 className={cx(
-                  'px-g2 pb-g1 font-display text-caption font-bold uppercase tracking-[0.16em] text-[var(--color-text-dim)] [font-stretch:125%]',
-                  i === 0 ? 'pt-g2' : 'pt-g4',
+                  'px-g2 pb-g1 text-caption font-semibold uppercase tracking-caps text-text-dim',
+                  i === 0 ? 'pt-g2' : 'pt-g5',
                 )}
               >
                 {section.label}
@@ -152,20 +161,18 @@ export function Sidebar({ onOpenSettings }: Props) {
                       // Sempre presente: além do tooltip recolhida, o driver de e2e acha a área pelo title.
                       title={label}
                       className={cx(
-                        'relative flex h-g8 w-full items-center gap-g2 rounded-control text-ui transition-colors duration-(--duration-fast) focus-ring',
+                        'relative flex h-g8 w-full items-center gap-g2 rounded-control text-ui font-medium transition-colors duration-(--duration-fast) focus-ring',
                         collapsed ? 'justify-center' : 'px-g2',
+                        // Ativo: só o preenchimento e o ícone em accent, sem barra.
                         active
-                          ? cx(
-                              'bg-[var(--color-fill-active)] font-semibold text-[var(--color-text)]',
-                              activeMarker,
-                            )
-                          : 'font-medium text-[var(--color-text-dim)] hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)]',
+                          ? 'bg-fill-active text-text'
+                          : 'text-text-dim hover:bg-fill-hover hover:text-text',
                       )}
                     >
                       <Icon
                         as={a.icon}
                         size={16}
-                        className={cx('shrink-0', active && 'text-[var(--color-accent)]')}
+                        className={cx('shrink-0', active && 'text-accent')}
                       />
                       {!collapsed && <span className="min-w-0 truncate">{a.label}</span>}
                       {badgeFor(a)}

@@ -87,6 +87,7 @@ import { focusActiveTerminal } from '@/features/session-canvas/focus-active-term
 import { useLeaveMapOnSessionFocus } from '@/features/session-canvas/useLeaveMapOnSessionFocus'
 import { useCrewDockStore } from '@/features/handoffs/crew-dock-store'
 import { useElementHeight, useToastPlacement } from './useToastPlacement'
+import { useCrewDockAutoCollapse } from './useCrewDockAutoCollapse'
 import { useAttentionListStore } from '@/store/attentionStore'
 import { useHandoffs } from '@/features/handoffs/useHandoffs'
 import { AttentionHud } from '@/features/session-switcher/AttentionHud'
@@ -203,11 +204,11 @@ function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
   return (
     <div className="flex items-center">
       <span
-        className="ml-2 mr-1.5 h-2 w-2 shrink-0 rounded-full"
+        className="ml-g2 mr-g1 size-g2 shrink-0 rounded-full"
         style={{ background: color ?? 'var(--color-border)' }}
       />
       {/* Antes do título: depois dele o badge ficava do lado de fora do X. */}
-      <ProviderBadge provider={pane?.session.provider} className="mr-0.5" />
+      <ProviderBadge provider={pane?.session.provider} className="mr-g0h" />
       <DockviewDefaultTab
         {...props}
         title={
@@ -222,7 +223,7 @@ function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
           role="img"
           title={pane.dormantReason === 'hibernated' ? 'Hibernada' : 'Dormindo'}
           aria-label={pane.dormantReason === 'hibernated' ? 'Hibernada' : 'Dormindo'}
-          className="mr-1 flex"
+          className="mr-g1 flex"
         >
           <Icon as={Moon} size={11} className="text-[var(--color-text-dim)]" />
         </span>
@@ -231,7 +232,7 @@ function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
         sessionId={pane?.session.id}
         ccSessionId={pane?.dormant ? pane.session.ccSessionId : null}
         density="dot"
-        className="mr-1.5"
+        className="mr-g1"
       />
     </div>
   )
@@ -298,6 +299,9 @@ export function AppShell() {
   // O Pista ocupa o rodapé em todas as áreas: a pilha sobe para cima dele.
   const [pistaSlot, setPistaSlot] = useState<HTMLDivElement | null>(null)
   const pistaHeight = useElementHeight(pistaSlot)
+  // Linha de conteúdo (área + Equipe): estreita demais, a Equipe recolhe sozinha.
+  const [contentRow, setContentRow] = useState<HTMLDivElement | null>(null)
+  useCrewDockAutoCollapse(contentRow)
   // Com o peek aberto a pilha sai de cima do input de resposta (ver toast-placement).
   const toastPlacement = useToastPlacement(crewDockWidth, pistaHeight)
   useUpdateStatusFeed()
@@ -1066,7 +1070,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar onOpenPalette={() => setPaletteOpen(true)} projectFocus={projectFocus} />
 
-        <div className="flex min-h-0 flex-1">
+        <div ref={setContentRow} data-content-row className="flex min-h-0 flex-1">
           {/* key={area}: cada troca remonta o invólucro e a entrada toca de novo. O
               boundary daqui segura a área que quebra sem levar junto a toolbar
               (controles da janela) nem os terminais. */}
@@ -1087,14 +1091,15 @@ export function AppShell() {
               some e um botão estreito encostado na Sidebar a reabre. */}
           {area === 'projects' &&
             (sidebarCollapsed ? (
-              <div className="flex w-9 shrink-0 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-surface)] py-3">
+              <div className="flex w-g10 shrink-0 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-surface)] py-g3">
                 <button
                   type="button"
                   onClick={toggleSidebar}
                   title="Expandir barra lateral"
-                  className="rounded-md p-1.5 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]"
+                  aria-label="Expandir barra lateral"
+                  className="flex size-g7 items-center justify-center rounded-control text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring"
                 >
-                  <Icon as={PanelLeftOpen} size={18} />
+                  <Icon as={PanelLeftOpen} size={16} />
                 </button>
               </div>
             ) : (
@@ -1107,7 +1112,7 @@ export function AppShell() {
           >
             {restoreBlocked && (
               <div
-                className="flex items-center justify-between gap-3 border-b px-4 py-2 text-sm"
+                className="flex items-center justify-between gap-g3 border-b px-g4 py-g2 text-ui"
                 style={{
                   borderColor: 'var(--color-border)',
                   background: 'var(--color-bg-elevated, var(--color-bg))',
@@ -1116,8 +1121,9 @@ export function AppShell() {
               >
                 <span>Houve um problema ao restaurar as sessões anteriores.</span>
                 <button
+                  type="button"
                   onClick={() => void retryRestore()}
-                  className="rounded px-2 py-1 text-xs"
+                  className="rounded-control px-g2 py-g1 text-label focus-ring"
                   style={{ background: 'var(--color-border)', color: 'var(--color-text)' }}
                 >
                   Restaurar sessões
@@ -1129,7 +1135,8 @@ export function AppShell() {
                 type="button"
                 onClick={toggleFiles}
                 title="Alternar painel de arquivos (Ctrl+B)"
-                className={`m-1 rounded-md p-1.5 transition hover:bg-[var(--color-surface-2)] ${
+                aria-label="Alternar painel de arquivos (Ctrl+B)"
+                className={`m-g1 flex size-g7 items-center justify-center rounded-control transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring ${
                   filesOpen ? 'text-[var(--color-text)]' : 'text-[var(--color-text-dim)]'
                 }`}
               >
@@ -1203,7 +1210,7 @@ export function AppShell() {
       <NewSessionFlow open={newSessionOpen} onClose={() => setNewSessionOpen(false)} />
       <div
         data-testid="toast-stack"
-        className="pointer-events-none fixed flex flex-col items-end gap-2"
+        className="pointer-events-none fixed flex flex-col items-end gap-g2"
         style={toastStyle}
         hidden={toastPlacement.hidden}
       >
@@ -1270,7 +1277,7 @@ function PistaFallback() {
 
 function EmptyKbd({ combo }: { combo: Combo }) {
   return (
-    <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] px-1.5 py-0.5 font-mono text-caption text-[var(--color-text)]">
+    <kbd className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g1 py-g0h font-mono text-caption text-[var(--color-text)]">
       {formatCombo(combo)}
     </kbd>
   )
@@ -1279,16 +1286,14 @@ function EmptyKbd({ combo }: { combo: Combo }) {
 function EmptyMain({ overrides }: { overrides: Parameters<typeof resolveCombo>[1] }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex h-full items-center justify-center">
-      <div className="max-w-sm text-center text-[var(--color-text-dim)]">
-        <div className="mb-4 text-4xl opacity-60">⌨</div>
-        <div className="mb-2 text-lg font-medium text-[var(--color-text)]">
-          Nenhuma sessão aberta
-        </div>
-        <div className="text-sm">
+      <div className="max-w-g80 text-center text-ui text-[var(--color-text-dim)]">
+        <div className="mb-g4 text-display opacity-60">⌨</div>
+        <div className="mb-g2 text-headline text-[var(--color-text)]">Nenhuma sessão aberta</div>
+        <div>
           <EmptyKbd combo={resolveCombo('session.new', overrides)} /> abre uma sessão nova; ou
           escolha um repo na barra lateral.
         </div>
-        <div className="mt-3 text-xs">
+        <div className="mt-g3 text-label">
           <EmptyKbd combo={resolveCombo('palette.toggle', overrides)} /> busca sessões, features e
           tarefas
         </div>

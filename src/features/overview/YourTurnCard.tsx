@@ -23,11 +23,9 @@ export function YourTurnCard() {
         material="base"
         radius="sheet"
         data-testid="your-turn-card"
-        className="flex flex-col gap-g2 border border-[var(--color-hairline)] p-g5"
+        className="flex flex-col gap-g4 border border-[var(--color-hairline)] p-g5"
       >
-        <span className="text-caption font-bold tracking-[0.12em] text-[var(--color-text-dim)]">
-          SUA VEZ
-        </span>
+        <span className="text-caption font-semibold text-[var(--color-text-dim)]">Sua vez</span>
         <p className="text-ui text-[var(--color-text-dim)]">Ninguém espera você agora.</p>
       </Surface>
     )
@@ -44,16 +42,16 @@ export function YourTurnCard() {
       radius="sheet"
       data-testid="your-turn-card"
       style={ATTENTION_CARD}
-      className="flex flex-col gap-g3 border p-g5"
+      className="flex flex-col gap-g4 border p-g5"
     >
-      <div className="flex items-center gap-g2 text-caption font-bold tracking-[0.12em] text-flag-attention">
-        <span aria-hidden className="size-2 rounded-full bg-flag-attention" />
+      <div className="flex items-center gap-g2 text-caption font-semibold text-flag-attention">
+        <span aria-hidden className="size-g2 shrink-0 rounded-full bg-flag-attention" />
         <span className="truncate">
-          SUA VEZ{item.projectName ? ` · ${item.projectName.toUpperCase()}` : ''}
+          Sua vez{item.projectName ? ` · ${item.projectName}` : ''}
         </span>
         <span className="flex-1" />
         {item.since !== null && (
-          <span className="font-mono font-normal tracking-normal text-[var(--color-text-dim)]">
+          <span className="shrink-0 font-normal tabular-nums text-[var(--color-text-dim)]">
             há <ElapsedText since={item.since} />
           </span>
         )}
@@ -62,7 +60,7 @@ export function YourTurnCard() {
         <h3 className="truncate text-headline text-[var(--color-text)]" title={item.title}>
           {item.title}
         </h3>
-        <span className="text-label text-[var(--color-text-dim)]">{reason}</span>
+        <span className="text-ui text-[var(--color-text-dim)]">{reason}</span>
       </div>
       {lines.length > 0 && (
         <ul
@@ -76,7 +74,7 @@ export function YourTurnCard() {
           ))}
         </ul>
       )}
-      <div className="mt-g1 flex gap-g2">
+      <div className="flex gap-g2">
         <Button variant="primary" size="sm" onClick={() => openAttentionItem(item)}>
           {attentionActionLabel(item)}
         </Button>

@@ -33,7 +33,6 @@ const { projectAttention } = await import('../../../shared/attention/project-att
 const { attentionCount } = await import('@/features/session-switcher/attention-queue')
 const { getAttentionQueue } = await import('@/features/session-switcher/useAttentionQueue')
 const { HomeHero } = await import('./HomeHero')
-const { SessionsCard } = await import('./SessionsCard')
 const { TimingTower } = await import('./TimingTower')
 const { YourTurnCard } = await import('./YourTurnCard')
 const { useAppStore } = await import('@/store/appStore')
@@ -110,7 +109,7 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
     expect(screen.getByTestId('home-in-box')).toHaveAttribute('data-highlight', 'true')
   })
 
-  it('filha com menu de permissão na tela conta; fim de turno não; o card de sessões segue sem a equipe', async () => {
+  it('filha com menu de permissão na tela conta; fim de turno não', async () => {
     child('r1', 'A')
     child('r2', 'B')
     const permission = await harness.scanFixture('permission-bash')
@@ -119,15 +118,9 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
       { id: 'A', status: 'waiting', scan: permission },
       { id: 'B', status: 'waiting', scan: idle },
     ])
-    render(
-      <>
-        <HomeHero counts={COUNTS} onRefresh={() => {}} />
-        <SessionsCard />
-      </>,
-    )
+    hero()
     expect(attentionCount(getAttentionQueue())).toBe(1)
     expect(inBox()).toBe('1 espera você.')
-    expect(screen.getByText('Nenhuma sessão viva.')).toBeInTheDocument()
   })
 
   it('fila vazia: sem destaque e "nada espera você"', () => {
@@ -190,13 +183,13 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(within(rows[0]).getByTestId('tower-row-nested')).toBeInTheDocument()
     expect(within(rows[0]).getByText(/filha/)).toBeInTheDocument()
     // Estado com rótulo escrito, não só cor.
-    expect(within(rows[1]).getByTestId('tower-row-state')).toHaveTextContent('ANDANDO')
-    expect(within(rows[2]).getByTestId('tower-row-state')).toHaveTextContent('OCIOSO')
+    expect(within(rows[1]).getByTestId('tower-row-state')).toHaveTextContent('Andando')
+    expect(within(rows[2]).getByTestId('tower-row-state')).toHaveTextContent('Ocioso')
     // Sem fala registrada, a última ação é "—".
     expect(within(rows[1]).getByTestId('tower-last-action')).toHaveTextContent('—')
   })
 
-  it('com pouca largura sai ÚLTIMA AÇÃO, depois TEMPO; POS, SESSÃO e ESTADO (escrito) ficam', async () => {
+  it('com pouca largura sai Última ação, depois Tempo; Pos, Sessão e Estado (escrito) ficam', async () => {
     child('r1', 'A')
     const permission = await harness.scanFixture('permission-bash')
     publish([
@@ -208,21 +201,40 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(screen.getByTestId('timing-tower')).toHaveClass('@container/tower')
     // Cabeçalho e células somem nos mesmos limites, senão as colunas desalinham.
     const lastAction = [
-      screen.getByText('ÚLTIMA AÇÃO'),
+      screen.getByText('Última ação'),
       ...screen.getAllByTestId('tower-last-action'),
     ]
     expect(lastAction).toHaveLength(3)
     for (const el of lastAction) expect(el).toHaveClass('hidden', '@min-[32rem]/tower:block')
-    const time = [screen.getByText('TEMPO'), ...screen.getAllByTestId('tower-row-time')]
+    const time = [screen.getByText('Tempo'), ...screen.getAllByTestId('tower-row-time')]
     expect(time).toHaveLength(3)
     for (const el of time) expect(el).toHaveClass('hidden', '@min-[24rem]/tower:block')
-    for (const label of ['POS', 'SESSÃO', 'ESTADO']) {
+    for (const label of ['Pos', 'Sessão', 'Estado']) {
       expect(screen.getByText(label)).not.toHaveClass('hidden')
     }
     const [, running] = screen.getAllByTestId('tower-row')
     const state = within(running).getByTestId('tower-row-state')
-    expect(state).toHaveTextContent('ANDANDO')
+    expect(state).toHaveTextContent('Andando')
     expect(state).not.toHaveClass('hidden')
+  })
+
+  it('maiúsculas espaçadas só no título e nas colunas; estado e tempo sem caps nem mono', async () => {
+    publish([{ id: 'M', status: 'working', scan: null }])
+    render(<TimingTower />)
+
+    const tower = screen.getByTestId('timing-tower')
+    expect(within(tower).getByRole('heading', { name: 'Torre de tempos' })).toHaveClass(
+      'uppercase',
+      'tracking-caps',
+    )
+    expect(screen.getByText('Sessão').parentElement).toHaveClass('uppercase', 'tracking-caps')
+    const [row] = screen.getAllByTestId('tower-row')
+    const state = within(row).getByTestId('tower-row-state')
+    expect(state).not.toHaveClass('uppercase')
+    expect(state.className).not.toMatch(/tracking-/)
+    const time = within(row).getByTestId('tower-row-time').firstElementChild
+    expect(time).toHaveClass('tabular-nums')
+    expect(time).not.toHaveClass('font-mono')
   })
 
   it('fim de turno não é "sua vez": waiting fora da fila cai em ocioso', async () => {
@@ -239,6 +251,9 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     publish([{ id: 'A', status: 'waiting', scan: permission }])
     const { unmount } = render(<YourTurnCard />)
     expect(screen.getByTestId('your-turn-card')).toHaveTextContent('task A')
+    // Sentence case: "Sua vez · <projeto>", sem caixa alta forçada.
+    expect(screen.getByTestId('your-turn-card')).toHaveTextContent(/Sua vez/)
+    expect(screen.getByTestId('your-turn-card')).not.toHaveTextContent(/SUA VEZ/)
     expect(screen.getByRole('button', { name: 'Abrir sessão' })).toBeInTheDocument()
     unmount()
 

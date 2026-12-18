@@ -630,9 +630,16 @@ try {
     .click()
     .catch(() => {})
   await page.waitForTimeout(1200)
-  await shot('home')
-  const hc = await page.getByTestId('home-sessions-crew').innerText().catch(() => '')
-  check(/\+2 na equipe/.test(hc), `"Sessões agora" diz quantas estão só na equipe ("${hc}")`)
+  await shot('home-equipe')
+  // A Home perdeu o "Sessões agora": quem diz quantas vivem só na equipe fora do
+  // seletor é a própria Equipe (o dock aparece em qualquer área, inclusive na Home).
+  const crewTitle = await page.getByTestId('crew-dock-title').innerText().catch(() => '')
+  const railKids = await page.getByTestId('crew-rail-child').count()
+  const crewN = crewTitle ? Number.parseInt(crewTitle.replace(/\D+/g, ''), 10) || 0 : railKids
+  check(
+    crewN === 2,
+    `a Equipe mostra as 2 filhas que estão só nela (título "${crewTitle.trim()}", trilha ${railKids})`,
+  )
   const titles = await page.getByTestId('task-row-title').count()
   console.log('[polish-r3] tasks com título em linha própria na Home:', titles)
 } catch (e) {

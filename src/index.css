@@ -402,3 +402,52 @@ html, body, #root {
     animation: none;
   }
 }
+
+/* Pista (src/features/pista). Durações e curvas só de token: o reduced-motion
+   zera as durações e tudo isto vira instantâneo. Sem animação contínua: o único
+   pulso é o da virada para "Sua vez". */
+
+/* Expandir: cada card entra subindo 4px, em cascata (--pista-i já vem limitado
+   do componente). `backwards`, não `both`: acabada a entrada, o card volta a
+   mandar no próprio transform/scale (o press). */
+@keyframes pista-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--spacing-g1));
+  }
+}
+.pista-card-in {
+  animation: pista-card-in var(--duration-base) var(--ease-enter) backwards;
+  animation-delay: calc(var(--pista-i, 0) * var(--duration-stagger));
+}
+
+/* Apertar o card afunda o card; apertar uma ação dele (fixar, mãe, encerrar,
+   feature) não. A curva (spring snappy) e a duração vêm das classes do card. */
+.pista-card:active:not(:has(button:not([data-pista-card-main]):active)) {
+  background-color: var(--color-fill-active);
+  scale: 0.98;
+}
+
+/* Um pulso só quando o card vira "Sua vez" (o span reinicia por key). */
+@keyframes pista-turn {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  30% {
+    background-color: color-mix(in srgb, var(--color-flag-attention) 18%, transparent);
+  }
+}
+.pista-turn {
+  animation: pista-turn calc(var(--duration-slow) * 3) var(--ease-standard) both;
+}
+
+/* Claro: o dock no floating com sombra 2 (a 3 pesa sobre o fundo claro) e o
+   hover em fill-active (o elevated quase some sobre o floating claro). Fora de
+   @layer: vence os utilitários. */
+:root[data-scheme='light'] [data-pista-dock] {
+  box-shadow: var(--shadow-elevation-2);
+}
+:root[data-scheme='light'] .pista-card:is(:hover, :focus-within) {
+  background-color: var(--color-fill-active);
+}

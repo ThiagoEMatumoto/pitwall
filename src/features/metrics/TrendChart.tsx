@@ -23,7 +23,7 @@ function fmtDay(day: string): string {
 export function TrendChart({ perDay }: { perDay: MetricsDayPoint[] }) {
   if (perDay.length === 0) {
     return (
-      <p className="text-sm" style={{ color: 'var(--color-text-dim)' }}>
+      <p className="text-label" style={{ color: 'var(--color-text-dim)' }}>
         Sem dados de tendência na janela.
       </p>
     )

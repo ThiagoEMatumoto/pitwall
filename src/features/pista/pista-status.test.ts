@@ -1,30 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { cardTooltip, pistaTone, statusIcon, statusLabel } from './pista-status'
+import { cardSubtitle, cardTooltip, pistaTone, statusLabel } from './pista-status'
 
 describe('pistaTone', () => {
-  it('todo estado tem rótulo em texto, não só cor', () => {
+  it('todo estado tem rótulo em texto, em sentence case; cor só em "Sua vez"', () => {
     expect(pistaTone('waiting')).toMatchObject({
-      label: 'SUA VEZ',
-      textClass: 'text-flag-attention',
+      label: 'Sua vez',
       barColor: 'var(--color-flag-attention)',
     })
+    expect(pistaTone('waiting').textClass).toContain('text-flag-attention')
     for (const status of ['working', 'starting'] as const) {
-      expect(pistaTone(status)).toMatchObject({
-        label: 'ANDANDO',
-        textClass: 'text-flag-running',
-        barColor: 'var(--color-flag-running)',
-      })
+      expect(pistaTone(status)).toMatchObject({ label: 'Andando', textClass: 'text-text-dim' })
     }
-    expect(pistaTone('idle')).toMatchObject({ label: 'OCIOSO', textClass: 'text-text-dim' })
+    expect(pistaTone('idle')).toMatchObject({ label: 'Ocioso', textClass: 'text-text-dim' })
+  })
+
+  it('sem verde de "andando": a barra fica neutra fora de "Sua vez"', () => {
+    for (const status of ['working', 'starting', 'idle', 'ended'] as const) {
+      expect(pistaTone(status).barColor).not.toContain('flag-')
+    }
   })
 })
 
-describe('statusIcon', () => {
-  it('gira só andando', () => {
-    expect(statusIcon('working').spin).toBe(true)
-    expect(statusIcon('starting').spin).toBe(true)
-    expect(statusIcon('waiting').spin).toBe(false)
-    expect(statusIcon('idle').spin).toBe(false)
+describe('cardSubtitle', () => {
+  it('a última fala vem antes do projeto e do repo', () => {
+    expect(cardSubtitle('api', ['Rodando os testes', 'Demo', 'demo-api'])).toBe('Rodando os testes')
+  })
+
+  it('pula o que repete o nome (sem diferenciar caixa nem espaços)', () => {
+    expect(cardSubtitle('demo-api', [null, ' Demo-API ', 'Demo'])).toBe('Demo')
+  })
+
+  it('nada além do nome: sem 2ª linha', () => {
+    expect(cardSubtitle('demo-api', [null, '', 'demo-api', undefined])).toBeNull()
+  })
+
+  it('quebras e espaços viram uma linha só', () => {
+    expect(cardSubtitle('x', ['Posso   aplicar\n o plano?'])).toBe('Posso aplicar o plano?')
   })
 })
 

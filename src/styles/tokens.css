@@ -116,6 +116,29 @@
   --spacing-g10: 40px;
   --spacing-g12: 48px;
   --spacing-g16: 64px;
+  /* Meio passo (2px), só para fios e respiros mínimos: gap-g0h, px-g0h. */
+  --spacing-g0h: 2px;
+  /* Larguras e alturas grandes, ainda na grade de 4: w-g20 = 80px … w-g80 = 320px. */
+  --spacing-g20: 80px;
+  --spacing-g24: 96px;
+  --spacing-g32: 128px;
+  --spacing-g40: 160px;
+  --spacing-g48: 192px;
+  --spacing-g64: 256px;
+  --spacing-g80: 320px;
+
+  /* --- Larguras nomeadas (container) ------------------------------------------------
+     Card do Pista: cresce por igual entre min e max (min-w-pista-card-min,
+     max-w-pista-card-max). */
+  --container-pista-card-min: 200px;
+  --container-pista-card-max: 280px;
+  /* Sidebar expandida (w-sidebar). */
+  --container-sidebar: 232px;
+
+  /* --- Tracking -------------------------------------------------------------------
+     caps: SÓ nos rótulos de seção da sidebar e no ranking (assinatura F1). O resto
+     da UI é sentence case, sem tracking. */
+  --tracking-caps: 0.06em;
 
   /* --- Raio ---------------------------------------------------------------------
      control: botão, input, chip · card: card, linha de lista, popover ·
@@ -178,6 +201,8 @@
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 320ms;
+  /* Atraso entre itens de uma entrada em cascata (máx. 5 itens). */
+  --duration-stagger: 20ms;
 
   /* Cores da elevação — esquema escuro. O Claro sobrescreve em
      :root[data-scheme='light'] (abaixo). Override por tema (vale também para
@@ -228,6 +253,7 @@
     --duration-fast: 0ms;
     --duration-base: 0ms;
     --duration-slow: 0ms;
+    --duration-stagger: 0ms;
   }
 }
 

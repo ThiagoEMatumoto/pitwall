@@ -99,10 +99,10 @@ describe('buildTowerRows', () => {
 describe('rótulos de estado', () => {
   it('todo estado tem texto', () => {
     expect(TOWER_STATE_LABEL).toEqual({
-      'your-turn': 'SUA VEZ',
-      error: 'ERRO',
-      running: 'ANDANDO',
-      idle: 'OCIOSO',
+      'your-turn': 'Sua vez',
+      error: 'Erro',
+      running: 'Andando',
+      idle: 'Ocioso',
     })
   })
 

@@ -1,54 +1,51 @@
 import { describe, expect, it } from 'vitest'
-import { clippedBackgroundCount, clippedCount } from './overflow'
+import { isOutside, NO_OVERFLOW, overflowOf, sameOverflow, type Item } from './overflow'
 
-describe('clippedCount', () => {
-  const bounds = { left: 0, right: 500 }
-  it('conta os chips cortados de cada lado; o parcialmente visível conta', () => {
-    const chips = [
-      { left: -120, right: -10 },
-      { left: 0, right: 120 },
-      { left: 400, right: 520 },
-      { left: 530, right: 640 },
-    ]
-    expect(clippedCount(bounds, chips)).toMatchObject({ left: 1, right: 2 })
+// Faixa de 64px; a 2ª linha começa depois do vão (64 + 64).
+const track = { top: 100, bottom: 164 }
+const line = (n: number, over: Partial<Item> = {}): Item => ({
+  top: 100 + n * 128,
+  bottom: 164 + n * 128,
+  count: 1,
+  waiting: false,
+  ...over,
+})
+
+describe('isOutside', () => {
+  it('fora = numa linha abaixo da faixa; a 1ª linha (inclusive item centralizado) fica', () => {
+    expect(isOutside(track, line(0))).toBe(false)
+    expect(isOutside(track, { top: 120, bottom: 144 })).toBe(false)
+    expect(isOutside(track, line(1))).toBe(true)
   })
+
+  it('sem layout (tudo zero, como no jsdom) nada está fora', () => {
+    expect(isOutside({ top: 0, bottom: 0 }, { top: 0, bottom: 0 })).toBe(false)
+  })
+
   it('tolerância de 1px de arredondamento', () => {
-    expect(clippedCount(bounds, [{ left: -0.5, right: 500.5 }])).toEqual({
-      left: 0,
-      right: 0,
-      hidden: [],
-    })
-  })
-  it('cortado sem espaço para ícone + 4 letras some inteiro; com espaço fica (com fade)', () => {
-    const chips = [
-      { left: 300, right: 420 },
-      { left: 380, right: 520 },
-      { left: 470, right: 590 },
-      { left: 600, right: 700 },
-    ]
-    expect(clippedCount(bounds, chips)).toEqual({ left: 0, right: 3, hidden: [2, 3] })
+    expect(isOutside(track, { top: 164.5, bottom: 200 })).toBe(false)
   })
 })
 
-describe('clippedBackgroundCount', () => {
-  it('chip agregado cortado soma as filhas dele do lado cortado; inteiro na barra não soma', () => {
-    const groups = [
-      { left: -40, right: 50, count: 2 },
-      { left: 100, right: 190, count: 5 },
-      { left: 450, right: 540, count: 1 },
-      { left: 560, right: 650, count: 3 },
-    ]
-    expect(clippedBackgroundCount({ left: 0, right: 500 }, groups)).toEqual({ left: 2, right: 4 })
+describe('overflowOf', () => {
+  it('conta os cards e as filhas dos chips agregados que desceram de linha', () => {
+    const cards = [line(0), line(0), line(1), line(1)]
+    const groups = [line(0, { count: 3 }), line(1, { count: 2 })]
+    expect(overflowOf(track, cards, groups)).toEqual({
+      cards: [2, 3],
+      groups: [1],
+      count: 4,
+      waiting: false,
+    })
   })
-  it('escondido junto com a mãe e inteiro na barra: as filhas entram no "+N" da esquerda', () => {
-    const groups = [{ left: 54, right: 150, count: 2, hiddenWithMother: true }]
-    expect(clippedBackgroundCount({ left: 0, right: 500 }, groups)).toEqual({ left: 2, right: 0 })
+
+  it('avisa quando quem ficou fora espera você (card ou filha em 2º plano)', () => {
+    expect(overflowOf(track, [line(0, { waiting: true }), line(1)], []).waiting).toBe(false)
+    expect(overflowOf(track, [line(0), line(1, { waiting: true })], []).waiting).toBe(true)
+    expect(overflowOf(track, [line(0)], [line(1, { count: 2, waiting: true })]).waiting).toBe(true)
   })
-  it('escondido junto com a mãe e também cortado: conta uma vez só, do lado cortado', () => {
-    const groups = [
-      { left: -40, right: 50, count: 2, hiddenWithMother: true },
-      { left: 450, right: 540, count: 3, hiddenWithMother: true },
-    ]
-    expect(clippedBackgroundCount({ left: 0, right: 500 }, groups)).toEqual({ left: 2, right: 3 })
+
+  it('tudo na faixa: nada fora', () => {
+    expect(sameOverflow(overflowOf(track, [line(0), line(0)], [line(0)]), NO_OVERFLOW)).toBe(true)
   })
 })

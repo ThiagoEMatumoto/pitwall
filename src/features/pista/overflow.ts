@@ -1,42 +1,55 @@
-// PURO: quantos cards do Pista estão fora (ainda que em parte) da
-// faixa visível. Vira o "+N" que abre o seletor — com 11 sessões a barra rolava
-// com scrollbar à mostra e a última aba ficava cortada embaixo do ⤢.
-// Um chip cortado do qual sobra menos que ícone + ~4 letras some inteiro
-// (`hidden`, índices): sobrava só o spinner e o ponto colados no "+N".
-export const MIN_VISIBLE_CHIP_PX = 64
+// PURO: o que ficou fora da faixa do Pista. A faixa quebra linha (flex-wrap) e
+// recorta tudo abaixo da 1ª: quem desceu de linha está fora, inteiro, e vira o
+// "+N" que abre o seletor. Nada fica cortado pela metade nem pede rolagem.
 
-export function clippedCount(
-  bounds: { left: number; right: number },
-  chips: { left: number; right: number }[],
-): { left: number; right: number; hidden: number[] } {
-  let left = 0
-  let right = 0
-  const hidden: number[] = []
-  chips.forEach((c, i) => {
-    const visible = Math.min(c.right, bounds.right) - Math.max(c.left, bounds.left)
-    const cut = c.right > bounds.right + 1 || c.left < bounds.left - 1
-    if (!cut) return
-    if (c.right > bounds.right + 1) right++
-    else left++
-    if (visible < MIN_VISIBLE_CHIP_PX) hidden.push(i)
-  })
-  return { left, right, hidden }
+export interface Box {
+  top: number
+  bottom: number
 }
 
-// O chip agregado "↳ N em 2º plano" cortado: as N filhas dele estão tão fora da
-// barra quanto um chip de sessão cortado, e entram no "+N" do mesmo lado.
-// O mesmo vale para o que some junto com a mãe (`hiddenWithMother`) estando
-// inteiro na barra: ele vem logo depois dela, então a mãe foi cortada pela
-// esquerda (pela direita, ele próprio estaria cortado).
-export function clippedBackgroundCount(
-  bounds: { left: number; right: number },
-  groups: { left: number; right: number; count: number; hiddenWithMother?: boolean }[],
-): { left: number; right: number } {
-  let left = 0
-  let right = 0
-  for (const g of groups) {
-    if (g.right > bounds.right + 1) right += g.count
-    else if (g.left < bounds.left - 1 || g.hiddenWithMother) left += g.count
+export interface Item extends Box {
+  // Sessões que o item representa: 1 no card, N no chip "↳ N em 2º plano".
+  count: number
+  waiting: boolean
+}
+
+export interface Overflow {
+  // Índices, na ordem do DOM, dos cards e dos chips agregados que ficaram fora.
+  cards: number[]
+  groups: number[]
+  // Sessões fora: os cards mais as filhas dos chips agregados fora.
+  count: number
+  // Alguma das que ficaram fora espera você.
+  waiting: boolean
+}
+
+export const NO_OVERFLOW: Overflow = { cards: [], groups: [], count: 0, waiting: false }
+
+// Começa abaixo da borda de baixo da faixa = está numa linha que a faixa não
+// mostra. O vão entre linhas é maior que a faixa, então nem no meio da animação
+// de altura uma linha de baixo chega perto da borda (folga de 1px de arredondamento).
+export function isOutside(track: Box, item: Box): boolean {
+  return item.top > track.bottom + 1
+}
+
+export function overflowOf(track: Box, cards: Item[], groups: Item[]): Overflow {
+  const outside = (list: Item[]) => list.flatMap((item, i) => (isOutside(track, item) ? [i] : []))
+  const outCards = outside(cards)
+  const outGroups = outside(groups)
+  const out = [...outCards.map((i) => cards[i]), ...outGroups.map((i) => groups[i])]
+  return {
+    cards: outCards,
+    groups: outGroups,
+    count: out.reduce((sum, item) => sum + item.count, 0),
+    waiting: out.some((item) => item.waiting),
   }
-  return { left, right }
+}
+
+export function sameOverflow(a: Overflow, b: Overflow): boolean {
+  return (
+    a.count === b.count &&
+    a.waiting === b.waiting &&
+    a.cards.join() === b.cards.join() &&
+    a.groups.join() === b.groups.join()
+  )
 }

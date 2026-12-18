@@ -48,8 +48,8 @@ function Note({ text }: { text: string }) {
 // Sem números para mostrar: o aviso no lugar deles.
 function noteFor(status: UsageStatus | null): string | null {
   if (!status) return '—'
-  if (status.state === 'no-token' || status.state === 'unauthorized') return 'entre no Claude Code'
-  if (!status.fiveHour && !status.sevenDay) return 'indisponível'
+  if (status.state === 'no-token' || status.state === 'unauthorized') return 'Entre no Claude Code'
+  if (!status.fiveHour && !status.sevenDay) return 'Indisponível'
   return null
 }
 
@@ -66,25 +66,23 @@ function usageSummary(status: UsageStatus): string {
 }
 
 // Item da toolbar que encolhe: é um container próprio (folha, sem popover dentro).
-// Abaixo de 8rem o texto sai e fica o ícone, com o mesmo texto no title/aria-label.
+// Abaixo de 112px o texto sai e fica o ícone, com o mesmo texto no title/aria-label.
 function UsageSlot({ summary, children }: { summary: string; children: ReactNode }) {
   return (
     <div
       data-testid="usage-widget"
       title={summary}
       style={noDrag}
-      className="@container/usage flex min-w-g6 shrink basis-[8.5rem] items-center justify-end"
+      className="@container/usage flex min-w-g6 shrink basis-g32 items-center justify-end"
     >
       <span
         role="img"
         aria-label={`Uso do Claude: ${summary}`}
-        className="hidden text-[var(--color-text-dim)] @max-[8rem]/usage:flex"
+        className="hidden text-[var(--color-text-dim)] @max-[112px]/usage:flex"
       >
         <Icon as={Gauge} size={14} aria-hidden />
       </span>
-      <div className="min-w-0 overflow-hidden whitespace-nowrap @max-[8rem]/usage:hidden">
-        {children}
-      </div>
+      <div className="min-w-0 truncate @max-[112px]/usage:hidden">{children}</div>
     </div>
   )
 }
@@ -120,7 +118,7 @@ export function UsageWidget() {
 
   return (
     <UsageSlot summary={usageSummary(status)}>
-      <div className="flex items-center gap-g2 font-mono text-label tabular-nums">
+      <div className="flex items-center gap-g2 text-label tabular-nums">
         {status.fiveHour && <Indicator label="5h" window={status.fiveHour} stale={status.stale} />}
         {status.fiveHour && status.sevenDay && (
           <span aria-hidden="true" className="text-[var(--color-text-dim)]">

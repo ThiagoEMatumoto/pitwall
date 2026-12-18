@@ -13,11 +13,12 @@ import type { SessionGraphNode } from '../../../shared/types/session-graph'
 
 export type TowerState = 'your-turn' | 'error' | 'running' | 'idle'
 
+// Sentence case: maiúsculas espaçadas ficam só no título e nas colunas da Torre.
 export const TOWER_STATE_LABEL: Record<TowerState, string> = {
-  'your-turn': 'SUA VEZ',
-  error: 'ERRO',
-  running: 'ANDANDO',
-  idle: 'OCIOSO',
+  'your-turn': 'Sua vez',
+  error: 'Erro',
+  running: 'Andando',
+  idle: 'Ocioso',
 }
 
 export interface TowerRow {
