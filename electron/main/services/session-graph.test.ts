@@ -11,6 +11,7 @@ let testDb: Database.Database
 vi.mock('./db', () => ({ getDb: () => testDb }))
 const transcripts = vi.hoisted(() => new Set<string>())
 vi.mock('./transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
   findTranscriptPath: (cc: string) => (transcripts.has(cc) ? `/t/${cc}.jsonl` : null),
 }))
 
@@ -20,6 +21,15 @@ vi.mock('./session-activity', () => ({ buildSessionsFileIndex: () => new Map() }
 vi.mock('./live-session-states', () => ({ liveSessionStates: () => new Map() }))
 
 import * as handoffStore from './handoff-store'
+import { transcriptIndex } from './transcript-index'
+
+// O grafo é exibição: o `resumable` dele vem do índice de transcripts (locate), não
+// do findTranscriptPath. Os dois enxergam o mesmo disco de mentira, o `transcripts`.
+beforeEach(() => {
+  vi.spyOn(transcriptIndex, 'locate').mockImplementation((cc) =>
+    transcripts.has(cc) ? `/t/${cc}.jsonl` : null,
+  )
+})
 import { readAttentionInputFrom } from './attention/attention-service'
 import { legacyAsk } from './attention/attention-test-harness'
 import { projectAttention } from '../../../shared/attention/project-attention'

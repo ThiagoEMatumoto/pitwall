@@ -13,8 +13,11 @@ vi.mock('./db', () => ({ getDb: () => ({}) }))
 import { parseChatMessages } from './chat-transcript'
 import { REFRESH_MIN_INTERVAL_MS, TranscriptIndex } from './transcript-index'
 import {
+  COLD_READ_BUDGET_MS,
   LIVE_RETRY_MS,
   NEGATIVE_TTL_MS,
+  onColdReadsDeferred,
+  withColdReadBudget,
   PURPOSE_MAX_CHARS,
   WHERE_LEFT_OFF_INSTRUCTION,
   cleanPrompt,
@@ -431,5 +434,148 @@ describe('summarizeSessionTitle — título automático da mãe', () => {
     release({ code: 0, stdout: 'Corrige login', stderr: '' })
     expect(await first).toEqual({ ok: true, title: 'Corrige login' })
     expect(run).toHaveBeenCalledTimes(1)
+  })
+})
+
+// A 1ª construção do grafo no boot achava todos os transcripts frios de uma vez:
+// 17 leituras, 2,4 MB de JSONL parseados com a thread presa (~18 ms num disco
+// real). O orçamento conta o tempo das próprias leituras frias.
+describe('orçamento de leituras frias por construção do grafo', () => {
+  const lookup = (id: string) => paths.get(id) ?? null
+
+  function transcripts(n: number, tag: string): string[] {
+    return Array.from({ length: n }, (_, i) => {
+      const id = `cc-budget-${tag}-${i}`
+      const file = join(dir, `${id}.jsonl`)
+      writeFileSync(file, REAL_SHAPES)
+      paths.set(id, file)
+      return id
+    })
+  }
+
+  // Cada consulta ao relógio avança o orçamento inteiro: uma leitura (início e fim)
+  // gasta COLD_READ_BUDGET_MS, então cada construção lê exatamente uma.
+  function slowClock() {
+    let t = 0
+    return vi.spyOn(performance, 'now').mockImplementation(() => (t += COLD_READ_BUDGET_MS))
+  }
+
+  it('estourado o orçamento, o resto fica para a construção seguinte, sem virar miss', () => {
+    const ids = transcripts(3, 'first')
+    const clock = slowClock()
+    try {
+      const build = () => withColdReadBudget(() => ids.map((id) => readFirstPrompt(id, false, lookup)))
+      const first = build()
+      expect(first.value.filter(Boolean)).toHaveLength(1)
+      expect(first.deferred).toBe(true)
+      // O adiado não virou o miss de 10 min: a construção seguinte lê o próximo.
+      expect(build().value.filter(Boolean)).toHaveLength(2)
+      const third = build()
+      expect(third.value.every(Boolean)).toBe(true)
+      expect(third.deferred).toBe(false)
+    } finally {
+      clock.mockRestore()
+      for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+
+  it('o fim do transcript também respeita o orçamento', () => {
+    const ids = transcripts(2, 'last')
+    const clock = slowClock()
+    try {
+      const first = withColdReadBudget(() => ids.map((id) => readLastPrompt(id, false, lookup)))
+      expect(first.value).toEqual(['agora roda os testes', null])
+      expect(first.deferred).toBe(true)
+      const second = withColdReadBudget(() => ids.map((id) => readLastPrompt(id, false, lookup)))
+      expect(second.value).toEqual(['agora roda os testes', 'agora roda os testes'])
+    } finally {
+      clock.mockRestore()
+      for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+
+  it('fora de uma construção do grafo não há orçamento: lê tudo', () => {
+    const ids = transcripts(3, 'free')
+    const clock = slowClock()
+    try {
+      expect(ids.map((id) => readFirstPrompt(id, false, lookup)).every(Boolean)).toBe(true)
+    } finally {
+      clock.mockRestore()
+      for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+
+  it('orçamento zero (o get do renderer) não lê nada frio e avisa quem agenda', () => {
+    const ids = transcripts(2, 'zero')
+    const deferred = vi.fn()
+    const off = onColdReadsDeferred(deferred)
+    try {
+      const r = withColdReadBudget(() => ids.map((id) => readFirstPrompt(id, false, lookup)), 0)
+      expect(r.value).toEqual([null, null])
+      expect(r.deferred).toBe(true)
+      expect(deferred).toHaveBeenCalledTimes(1)
+      // Não virou miss: a construção seguinte, com orçamento, lê.
+      expect(withColdReadBudget(() => readFirstPrompt(ids[0], false, lookup)).value).toMatch(/^Migrar/)
+    } finally {
+      off()
+      for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+
+  it('a construção que adiou leituras avisa quem agenda a próxima', () => {
+    const ids = transcripts(2, 'notify')
+    const deferred = vi.fn()
+    const off = onColdReadsDeferred(deferred)
+    const clock = slowClock()
+    try {
+      withColdReadBudget(() => ids.map((id) => readFirstPrompt(id, false, lookup)))
+      expect(deferred).toHaveBeenCalledTimes(1)
+      withColdReadBudget(() => ids.map((id) => readFirstPrompt(id, false, lookup)))
+      expect(deferred).toHaveBeenCalledTimes(1)
+    } finally {
+      off()
+      clock.mockRestore()
+      for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+})
+
+describe('TranscriptIndex — listeners e locate', () => {
+  it('um listener do onGrow que lança não derruba os outros nem a varredura', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cm-index-throw-'))
+    const index = new TranscriptIndex(root)
+    const seen: string[][] = []
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    index.onGrow(() => {
+      throw new Error('boom')
+    })
+    index.onGrow((ids) => seen.push(ids))
+    mkdirSync(join(root, '-repo'))
+    writeFileSync(join(root, '-repo', 'cc-throw.jsonl'), REAL_SHAPES)
+    try {
+      await expect(index.refresh()).resolves.toEqual(['cc-throw'])
+      expect(seen).toEqual([['cc-throw']])
+      expect(error).toHaveBeenCalled()
+    } finally {
+      error.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('locate confere o disco e esquece o transcript apagado', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cm-index-locate-'))
+    const index = new TranscriptIndex(root)
+    const file = join(root, '-repo', 'cc-gone.jsonl')
+    mkdirSync(join(root, '-repo'))
+    writeFileSync(file, REAL_SHAPES)
+    try {
+      await index.refresh()
+      expect(index.locate('cc-gone')).toBe(file)
+      rmSync(file)
+      expect(index.locate('cc-gone')).toBeNull()
+      expect(index.lookup('cc-gone')).toBeNull()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

@@ -381,8 +381,9 @@ export function HandoffCard({ handoff, ttlHours, tier = 'wide', onPeek }: Props)
 
   // Retomar: só pra handoffs interrompidos (filha morreu sem erro real) cujo
   // transcript ainda existe no disco — senão não há de onde retomar via
-  // `claude --resume`. O gate vem PRONTO no handoff (handoff-store.toEntity), no
-  // lugar do handoffs:is-resumable que este card disparava por conta própria: é o
+  // `claude --resume`. O gate vem PRONTO no handoff (handoff-store.listForDisplay,
+  // eventual em até 30 s; o resume confere o disco na hora), no lugar do
+  // handoffs:is-resumable que este card disparava por conta própria: é o
   // MESMO critério que decide quem continua no dock, e ler os dois de fontes
   // diferentes deixava o card e a lista discordando por um tick.
   const isInterrupted = handoff.status === 'interrupted'

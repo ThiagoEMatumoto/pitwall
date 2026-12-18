@@ -11,7 +11,10 @@ import { migrations } from '../services/migrations/index'
 
 let testDb: Database.Database
 vi.mock('../services/db', () => ({ getDb: () => testDb }))
-vi.mock('../services/transcript-path', () => ({ findTranscriptPath: () => null }))
+vi.mock('../services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 
 // Nunca tocar o ~/.claude.json real: o spawn de filha claude pré-aceita o trust.
 vi.mock('../services/handoff/claude-trust', () => ({ preTrustClaudeDirs: vi.fn(() => true) }))

@@ -17,6 +17,7 @@ vi.mock('./db', () => ({
 // teste quer controlar.
 let transcriptPath: string | null = null
 vi.mock('./transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
   findTranscriptPath: () => transcriptPath,
 }))
 

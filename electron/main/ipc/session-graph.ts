@@ -8,7 +8,13 @@ import { liveSessionStates } from '../services/live-session-states'
 import { projectAndCount, readAttentionInputFrom } from '../services/attention/attention-service'
 import * as handoffStore from '../services/handoff-store'
 import { buildSessionGraph, readSessionGraphInput } from '../services/session-graph'
-import { readFirstPrompt, readLastPrompt, summarizeSessionTitle } from '../services/session-purpose'
+import {
+  onColdReadsDeferred,
+  readFirstPrompt,
+  readLastPrompt,
+  summarizeSessionTitle,
+  withColdReadBudget,
+} from '../services/session-purpose'
 import { createAutoTitler } from '../services/session-auto-title'
 import { setSessionAutoTitle } from '../services/canvas-store'
 import { transcriptIndex } from '../services/transcript-index'
@@ -78,6 +84,8 @@ export function watchSessionGraph(push: () => void, delayMs = GRAPH_PUSH_DELAY_M
   const offs = GRAPH_CHANNEL_PREFIXES.map((prefix) => onBroadcast(prefix, schedule))
   // Transcript novo no índice = 1º prompt que agora dá pra ler.
   offs.push(transcriptIndex.onGrow(schedule))
+  // A construção estourou o orçamento de leituras frias: o resto vem na próxima.
+  offs.push(onColdReadsDeferred(schedule))
   // O batch global só sai quando muda, e o status de uma PTY sem session file
   // (trust, subindo) não entra nele: o menu da TUI chega direto, como na atenção.
   tuiMenuWatch.on('change', schedule)
@@ -118,7 +126,12 @@ function considerAutoTitles(graph: SessionGraph): void {
 const handoffEventsSchema = z.object({ handoffId: z.string().min(1) })
 
 export function registerSessionGraphIpc(): void {
-  ipcMain.handle('session-graph:get', (): SessionGraph => loadSessionGraph())
+  // O get do renderer não lê transcript frio (orçamento 0): devolve os prompts já
+  // em cache, e o adiamento agenda o push, que lê o resto com orçamento.
+  ipcMain.handle(
+    'session-graph:get',
+    (): SessionGraph => withColdReadBudget(() => loadSessionGraph(), 0).value,
+  )
   // Bolinha no fio do mapa: evento efêmero, direto pra janela (sem grafo novo).
   onSessionLinkPulse((pulse) => broadcast('session-link:pulse', pulse))
   ipcMain.handle('handoff-events:list', (_e, input: unknown): HandoffEvent[] => {
@@ -137,8 +150,13 @@ export function registerSessionGraphIpc(): void {
     // índice de session files só para os dois.
     const index = buildSessionsFileIndex()
     resolveFeaturesSafely(index)
-    const graph = loadSessionGraph(index)
-    considerAutoTitles(graph)
+    // Leituras frias de prompt com orçamento, auto-título incluído: o que não coube
+    // volta na construção seguinte, que o watchSessionGraph agenda.
+    const graph = withColdReadBudget(() => {
+      const built = loadSessionGraph(index)
+      considerAutoTitles(built)
+      return built
+    }).value
     const serialized = JSON.stringify(graph)
     if (serialized === last) return
     last = serialized

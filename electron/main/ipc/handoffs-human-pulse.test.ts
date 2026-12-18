@@ -21,7 +21,10 @@ vi.mock('electron', () => ({
 
 let testDb: Database.Database
 vi.mock('../services/db', () => ({ getDb: () => testDb }))
-vi.mock('../services/transcript-path', () => ({ findTranscriptPath: () => null }))
+vi.mock('../services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 vi.mock('../services/notify', () => ({ broadcast: () => {} }))
 vi.mock('../services/pty-manager', () => ({
   ptyManager: { isRunning: () => true, kill: () => {} },
