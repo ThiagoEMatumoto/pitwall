@@ -401,7 +401,11 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
       rowsEl && first instanceof HTMLElement
         ? { row: first, top: first.offsetTop - rowsEl.offsetTop }
         : null
-    startTransition(() => setGrownFrom((g) => (g === null ? g : g - CHAT_GROW_ROWS)))
+    // Alvo absoluto, a partir do que está montado: um updater relativo correria sobre o
+    // estado-base, que não guarda o clamp feito no render enquanto há transição pendente,
+    // e a janela pararia de crescer.
+    const next = growFrom - CHAT_GROW_ROWS
+    startTransition(() => setGrownFrom(next))
   }, [growFrom])
   // A fatia entra acima do que está na tela: colado no fim, segue colado; lendo, a rolagem
   // anda o que entrou por cima. O scroll anchoring do Chromium fica desligado enquanto a

@@ -536,9 +536,12 @@ describe('janela de linhas (contadores da sonda)', () => {
     transcript.messages = parseChatMessages(turns(100).join('\n'))
     let el: HTMLElement | undefined
     const seen: Array<{ rows: number; stuck: boolean; anchoring: string }> = []
+    let prev = 0
     openRecording('g2', (rows) => {
-      // A medida entra depois dos efeitos do 1º commit: a partir do 2º, cada commit conta.
-      if (el) seen.push({ rows, stuck: el.scrollTop === el.scrollHeight, anchoring: el.style.overflowAnchor })
+      // A medida entra depois dos efeitos do 1º commit; daí em diante, cada fatia conta.
+      if (el && rows > prev)
+        seen.push({ rows, stuck: el.scrollTop === el.scrollHeight, anchoring: el.style.overflowAnchor })
+      prev = rows
       el ??= measured()
     })
 
