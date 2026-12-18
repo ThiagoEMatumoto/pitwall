@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   AlertCircle,
   Circle,
@@ -8,7 +8,6 @@ import {
   MoreHorizontal,
   Pencil,
   Power,
-  SquareTerminal,
   Users,
 } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
@@ -19,6 +18,8 @@ import { ConnectedChips } from './ConnectedChips'
 import { HeaderMotherPin, useHeaderMotherPin } from './HeaderMotherPin'
 import { headerLayout } from './header-layout'
 import { usePanelTier } from './use-panel-tier'
+import { ModeSegmented } from './ModeSegmented'
+import { modelDisplayName } from './header-telemetry'
 import { MeasureBlocks } from '@/features/brand/MeasureBlocks'
 import { contextUsage, formatContextUsage } from './model-context-limits'
 import { useNow } from '@/features/feature-room/room-ui'
@@ -82,14 +83,43 @@ interface Props {
   repoId?: string | null
 }
 
-// Header de cada sessão em UMA linha calma:
-//   [dot status] [ícone] Projeto · título …… [NN%] [toggle ⇄] [Minus] [Power]
-// Regra de ouro: nenhuma informação se perde — o que saiu da vista (label de
-// status, tempo relativo, path do repo, detalhe de contexto) vive em
-// tooltip/aria-label. Degrada por tier de largura REAL do painel (não da
-// janela), da direita pra esquerda:
-// - wide/mid: tudo (splits de 3-4 panes caem no mid e o % ainda cabe).
-// - narrow: somem % + toggle + título/rename; ficam dot + ícone + Minus + Power.
+const ICON_BUTTON =
+  'flex size-g6 shrink-0 items-center justify-center rounded-control transition-colors duration-(--duration-fast) ease-standard hover:bg-fill-hover active:bg-fill-active focus-ring'
+
+// Um valor da faixa: rótulo sobre o valor no hero; na linha, o rótulo fica só
+// para leitor de tela (o tooltip do item diz o resto).
+function TelemetryItem({
+  label,
+  title,
+  stacked,
+  children,
+}: {
+  label: string
+  title?: string
+  stacked: boolean
+  children: ReactNode
+}) {
+  return (
+    <div title={title} className={stacked ? 'flex flex-col gap-g0h' : 'flex items-center'}>
+      <dt className={stacked ? 'text-caption text-text-dim' : 'sr-only'}>{label}</dt>
+      <dd className={stacked ? 'flex h-g5 items-center text-ui text-text' : 'flex items-center'}>
+        {children}
+      </dd>
+    </div>
+  )
+}
+
+// Header de cada sessão como faixa de telemetria, só com dados que já existem:
+//   hero (painel ≥960px)  status · projeto / repo · frente · relacionadas
+//                         Título                     Contexto  Modelo  Atividade  [Chat|Terminal]  ações
+//   linha (split)         ● ◆ Projeto · título ✎ ……  ▮▮▯ 41%  Opus 5.5  há 12s  [⇄]  ações
+// Regra de ouro: nenhuma informação se perde — o que sai da vista (label de
+// status, tempo relativo, modelo, path do repo, detalhe de contexto) vive em
+// tooltip/aria-label. Degrada pela largura REAL do painel (não da janela):
+// - ≥960: hero (meta sobre o título grande, rótulo sobre valor);
+// - <960: uma linha; <720: modelo e tempo só no tooltip, secundárias no "…";
+// - <480: o Chat/Terminal também vai para o "…";
+// - narrow: somem telemetria + toggle + título/rename; ficam dot + ícone + Minus + Power.
 export function SessionHeader({
   projectName,
   projectIcon,
@@ -123,6 +153,7 @@ export function SessionHeader({
 }: Props) {
   const { ref, tier, width } = usePanelTier<HTMLDivElement>()
   const layout = headerLayout(width)
+  const hero = layout.hero && tier !== 'narrow'
   const [moreOpen, setMoreOpen] = useState(false)
   const motherPin = useHeaderMotherPin(sessionId ?? '')
 
@@ -144,15 +175,20 @@ export function SessionHeader({
   // Tooltip carrega tudo que era texto visível: label de status, tempo relativo
   // e o título da atividade corrente reportado pelo claude.
   const dotTooltip = [dot.label, relTime, activity?.title].filter(Boolean).join(' · ')
+  const modelName = activity?.model ? modelDisplayName(activity.model) : null
   // Reusa o cálculo puro de contexto (mesma fonte do ContextUsageIndicator):
   // tokens.context / limite do modelo → pct. A cor sai do limiar do MeasureBlocks.
   const ctxUsage = contextUsage({ tokens: activity?.tokens, model: activity?.model ?? null })
+  const ctxTooltip =
+    ctxUsage &&
+    ['Janela de contexto', modelName, formatContextUsage(ctxUsage)].filter(Boolean).join(' · ')
   // Mesmo limiar do /compact (>=85%): daqui pra cima a janela está no fim e as
   // duas saídas passam a ser decisão do minuto, não da semana. É AQUI que o
   // usuário olha (o header é a única superfície de contexto que chega à tela),
   // então é aqui que o bastão sai do discreto e ganha realce ao lado do ctx.
   const ctxCritical = (ctxUsage?.pct ?? 0) >= 85
   const live = !exited && tier !== 'narrow'
+  const showTelemetry = live && (ctxUsage || modelName || relTime)
   // Bastão crítico fica na linha: é o "o que fazer" ao lado do ctx quase cheio.
   const batonInline = live && onPassBaton && (!layout.secondaryInMenu || ctxCritical)
   const overflow: MenuItem[] = []
@@ -178,267 +214,322 @@ export function SessionHeader({
       onClick: onToggleMode,
     })
 
+  const statusDot = !exited && (
+    <span
+      role="status"
+      title={dotTooltip}
+      aria-label={dotTooltip}
+      className={`flex shrink-0 items-center gap-g1 ${dot.className}`}
+    >
+      <span
+        className={`block size-g2 rounded-full bg-current ${dot.pulse ? 'animate-pulse' : ''}`}
+      />
+      {hero && <span className="text-caption font-medium">{dot.label}</span>}
+    </span>
+  )
+
+  const projectMark = projectName && (
+    <span className="shrink-0" style={{ color: projectColor ?? 'var(--color-accent)' }}>
+      {renderProjectIcon(projectIcon)}
+    </span>
+  )
+
+  const featureLink = tier !== 'narrow' && (feature || sessionId) && (
+    <SessionFeatureLink
+      feature={feature}
+      sessionId={sessionId}
+      repoId={repoId}
+      iconOnly={layout.featureLinkIconOnly}
+    />
+  )
+
+  const chips = tier !== 'narrow' && sessionId && (
+    <ConnectedChips sessionId={sessionId} shrink={layout.chipsShrink} />
+  )
+
+  const titleTooltip = [displayTitle, titleHint, repoPath && `${repoPath} — clique para copiar`]
+    .filter(Boolean)
+    .join('\n')
+  const copyRepoPath = () => {
+    if (repoPath) void navigator.clipboard.writeText(repoPath)
+  }
+  const repoPrefix = repoLabel && repoLabel !== displayTitle ? repoLabel : null
+
+  // Path saiu da vista: vive no tooltip do nome e o clique segue copiando.
+  // Lápis só no hover do header — rename continua acessível sem poluir.
+  const title =
+    tier === 'narrow' ? null : editing ? (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commitRename}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commitRename()
+          if (e.key === 'Escape') setEditing(false)
+        }}
+        placeholder={repoLabel}
+        className="w-g40 rounded-control border border-border bg-surface-2 px-g1 py-g0h text-ui font-medium outline-none focus:border-accent"
+      />
+    ) : (
+      <>
+        <button
+          type="button"
+          onClick={copyRepoPath}
+          title={titleTooltip}
+          className={`min-w-0 truncate text-left hover:text-accent ${
+            hero ? 'text-headline text-text' : 'text-ui font-medium'
+          }`}
+        >
+          {!hero && projectName && (
+            <>
+              <span className="text-text-dim">{projectName}</span>
+              <span className="text-border"> · </span>
+            </>
+          )}
+          {!hero && repoPrefix && (
+            <>
+              <span className="text-text-dim">{repoPrefix}</span>
+              <span className="text-border"> / </span>
+            </>
+          )}
+          {displayTitle}
+        </button>
+        <button
+          type="button"
+          disabled={!canRename}
+          onClick={() => {
+            setDraft(nameValue)
+            setEditing(true)
+          }}
+          title={
+            canRename
+              ? (titleHint ?? 'Renomear sessão')
+              : 'Aguarde a sessão ficar ociosa pra renomear'
+          }
+          aria-label="Renomear sessão"
+          className="shrink-0 text-text-dim opacity-0 transition-opacity duration-(--duration-fast) focus-visible:opacity-100 group-hover:opacity-100 enabled:hover:text-accent disabled:cursor-not-allowed"
+        >
+          <Icon as={Pencil} size={12} />
+        </button>
+      </>
+    )
+
+  const telemetry = showTelemetry && (
+    <dl
+      data-testid="header-telemetry"
+      className={`flex shrink-0 numeric-tabular ${
+        hero ? 'items-start gap-g5' : 'items-center gap-g3 text-caption text-text-dim'
+      }`}
+    >
+      {ctxUsage && (
+        <TelemetryItem label="Contexto" title={ctxTooltip ?? undefined} stacked={hero}>
+          <MeasureBlocks ariaLabel="Contexto" percent={ctxUsage.pct} value={`${ctxUsage.pct}%`} />
+        </TelemetryItem>
+      )}
+      {modelName && (hero || layout.telemetryInline) && (
+        <TelemetryItem label="Modelo" title={activity?.model ?? undefined} stacked={hero}>
+          {modelName}
+        </TelemetryItem>
+      )}
+      {relTime && (hero || layout.telemetryInline) && (
+        <TelemetryItem label="Atividade" title={dotTooltip} stacked={hero}>
+          {relTime}
+        </TelemetryItem>
+      )}
+    </dl>
+  )
+
+  // Bastão: some no narrow junto com o toggle (mesma regra de degradação) e com
+  // a sessão encerrada — sem PTY viva não há transcript a destilar. Crítico, fica
+  // colado no ctx: acima de 85% os dois formam um par ("acabando" + "o que fazer
+  // a respeito"); folgado, é só mais uma ação. O tooltip é o lugar onde a
+  // distinção pro /compact é lida, então ele muda com o estado.
+  const baton = batonInline && (
+    <button
+      type="button"
+      onClick={onPassBaton}
+      data-testid="header-pass-baton"
+      data-critical={ctxCritical ? 'true' : 'false'}
+      title={
+        ctxCritical
+          ? 'Contexto quase cheio — passar o bastão sobe uma sessão NOVA, de contexto limpo, com um briefing desta. Diferente de /compact, que condensa o histórico desta mesma conversa. Esta sessão continua viva.'
+          : 'Passar o bastão — sobe uma sessão nova, de contexto limpo, com um briefing desta. Esta continua viva (diferente de /compact, que condensa esta mesma conversa).'
+      }
+      aria-label={ctxCritical ? 'Passar o bastão — contexto quase cheio' : 'Passar o bastão'}
+      className={
+        ctxCritical
+          ? 'flex h-g6 shrink-0 items-center gap-g1 rounded-control border border-warning bg-warning/15 px-g2 text-caption font-medium text-warning transition-colors duration-(--duration-fast) hover:bg-warning/25 focus-ring'
+          : `${ICON_BUTTON} hover:text-accent`
+      }
+    >
+      <Icon as={Flag} size={13} />
+      {ctxCritical && <span>bastão</span>}
+    </button>
+  )
+
+  const modeControl = live && !layout.toggleInMenu && (
+    <>
+      {onToggleMode && <ModeSegmented mode={mode} onToggleMode={onToggleMode} iconOnly={!hero} />}
+      {!onToggleMode && toggleDisabledReason && (
+        <span
+          data-testid="chat-toggle-disabled"
+          title={`Chat — ${toggleDisabledReason}`}
+          aria-label={`Chat indisponível: ${toggleDisabledReason}`}
+          className={`${ICON_BUTTON} cursor-not-allowed opacity-40 hover:bg-transparent`}
+        >
+          <Icon as={MessageSquare} size={13} />
+        </span>
+      )}
+    </>
+  )
+
+  const actions = (
+    <div className="flex shrink-0 items-center gap-g0h text-text-dim">
+      {!ctxCritical && baton}
+      {tier !== 'narrow' && sessionId && !(live && layout.secondaryInMenu) && (
+        <HeaderMotherPin sessionId={sessionId} />
+      )}
+      {/* Adotar: a sessão vira filha de outra e passa a viver no painel da
+          equipe. Reinicia o processo (o apelido e o accept-inbound só se fixam
+          no exec) — o diálogo avisa antes de confirmar. */}
+      {live && !layout.secondaryInMenu && onAdopt && (
+        <button
+          type="button"
+          onClick={onAdopt}
+          disabled={!!adoptDisabledReason}
+          title={
+            adoptDisabledReason ??
+            adoptLabel ??
+            'Tornar sessão filha — adota esta sessão sob uma mãe e a manda pro painel da equipe (reinicia a sessão; o histórico volta)'
+          }
+          aria-label={adoptLabel ? adoptLabel.split(' — ')[0] : 'Tornar sessão filha'}
+          className={`${ICON_BUTTON} enabled:hover:text-accent disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          <Icon as={Users} size={13} />
+        </button>
+      )}
+      {overflow.length > 0 && (
+        <Menu open={moreOpen} onClose={() => setMoreOpen(false)} items={overflow} portal>
+          <button
+            type="button"
+            data-testid="header-overflow"
+            onClick={() => setMoreOpen((v) => !v)}
+            title="Mais ações da sessão"
+            aria-label="Mais ações da sessão"
+            aria-expanded={moreOpen}
+            className={`${ICON_BUTTON} hover:text-text`}
+          >
+            <Icon as={MoreHorizontal} size={13} />
+          </button>
+        </Menu>
+      )}
+      {/* Ícones consistentes com as tabs (lucide): Minus = minimizar, Power =
+          encerrar (hover danger). */}
+      <button
+        type="button"
+        onClick={onMinimize}
+        title="Minimizar — fecha só a aba; a sessão segue rodando. Sessão comum continua na barra; filha vai para o chip “em 2º plano” da mãe"
+        aria-label="Minimizar"
+        className={`${ICON_BUTTON} hover:text-text`}
+      >
+        <Icon as={Minus} size={13} />
+      </button>
+      <button
+        type="button"
+        onClick={onEndSession}
+        disabled={exited}
+        title={
+          linkedChild
+            ? 'Encerrar a filha — mata o processo; ela segue vinculada à mãe e pode ser retomada'
+            : 'Encerrar o processo claude e fechar a sessão (some do strip)'
+        }
+        aria-label="Encerrar"
+        className={`${ICON_BUTTON} hover:text-danger disabled:opacity-40`}
+      >
+        <Icon as={Power} size={13} />
+      </button>
+    </div>
+  )
+
+  const problems = (
+    <>
+      {exited &&
+        tier !== 'narrow' &&
+        (claudeNotFound ? (
+          <span className="flex shrink-0 items-center gap-g1 text-caption text-danger">
+            <Icon as={AlertCircle} size={13} />
+            claude não encontrado
+          </span>
+        ) : (
+          <span className="flex shrink-0 items-center gap-g1 text-caption text-danger">
+            <Icon as={Circle} size={9} className="fill-current" />
+            encerrada ({exitCode ?? '?'})
+          </span>
+        ))}
+      {error && !claudeNotFound && (
+        <span
+          className="flex min-w-0 items-center gap-g1 text-caption text-danger"
+          title={tier === 'narrow' ? error : undefined}
+        >
+          <Icon as={AlertCircle} size={13} />
+          {tier !== 'narrow' && <span className="truncate">{error}</span>}
+        </span>
+      )}
+    </>
+  )
+
+  const right = (
+    <div className="flex shrink-0 items-center gap-g3">
+      {problems}
+      {telemetry}
+      {ctxCritical && baton}
+      {modeControl}
+      {actions}
+    </div>
+  )
+
   return (
     <div
       ref={ref}
-      className="group flex h-[33px] shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] border-b-white/[0.06] bg-gradient-to-b from-[var(--color-surface-2)]/70 to-[var(--color-surface)]/50 px-3.5 text-xs"
+      data-testid="session-header"
+      data-layout={hero ? 'hero' : 'strip'}
+      className={`group flex shrink-0 items-center justify-between border-b border-border bg-surface ${
+        hero ? 'gap-g4 px-g4 py-g2' : 'h-g8 gap-g3 px-g3'
+      }`}
       style={{ boxShadow: `inset 2px 0 0 ${projectColor ?? 'var(--color-accent)'}` }}
     >
-      <div
-        data-testid="header-identity"
-        className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden"
-      >
-        {!exited && (
-          <span
-            role="status"
-            title={dotTooltip}
-            aria-label={dotTooltip}
-            className={`shrink-0 ${dot.className}`}
-          >
-            <span
-              className={`block h-2 w-2 rounded-full bg-current shadow-[0_0_4px_currentColor] ${
-                dot.pulse ? 'animate-pulse' : ''
-              }`}
-            />
-          </span>
-        )}
-        {projectName && (
-          <span className="shrink-0" style={{ color: projectColor ?? 'var(--color-accent)' }}>
-            {renderProjectIcon(projectIcon)}
-          </span>
-        )}
-        {tier !== 'narrow' && (feature || sessionId) && (
-          <SessionFeatureLink
-            feature={feature}
-            sessionId={sessionId}
-            repoId={repoId}
-            iconOnly={layout.featureLinkIconOnly}
-          />
-        )}
-        {tier !== 'narrow' &&
-          (editing ? (
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commitRename}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') commitRename()
-                if (e.key === 'Escape') setEditing(false)
-              }}
-              placeholder={repoLabel}
-              className="w-40 rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] px-1 py-0.5 font-medium outline-none focus:border-[var(--color-accent)]"
-            />
-          ) : (
-            <>
-              {/* Path saiu da vista: vive no tooltip do nome e o clique segue copiando. */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (repoPath) void navigator.clipboard.writeText(repoPath)
-                }}
-                title={[displayTitle, titleHint, repoPath && `${repoPath} — clique para copiar`]
-                  .filter(Boolean)
-                  .join('\n')}
-                className="min-w-0 truncate text-left font-medium hover:text-[var(--color-accent)]"
-              >
-                {projectName && (
-                  <>
-                    <span className="text-[var(--color-text-dim)]">{projectName}</span>
-                    <span className="text-[var(--color-border)]"> · </span>
-                  </>
-                )}
-                {repoLabel && repoLabel !== displayTitle && (
-                  <>
-                    <span className="text-[var(--color-text-dim)]">{repoLabel}</span>
-                    <span className="text-[var(--color-border)]"> / </span>
-                  </>
-                )}
-                {displayTitle}
-              </button>
-              {/* Lápis só no hover do header — rename continua acessível sem poluir. */}
-              <button
-                type="button"
-                disabled={!canRename}
-                onClick={() => {
-                  setDraft(nameValue)
-                  setEditing(true)
-                }}
-                title={
-                  canRename
-                    ? (titleHint ?? 'Renomear sessão')
-                    : 'Aguarde a sessão ficar ociosa pra renomear'
-                }
-                aria-label="Renomear sessão"
-                className="shrink-0 text-[var(--color-text-dim)] opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 enabled:hover:text-[var(--color-accent)] disabled:cursor-not-allowed"
-              >
-                <Icon as={Pencil} size={12} />
-              </button>
-            </>
-          ))}
-        {tier !== 'narrow' && sessionId && (
-          <ConnectedChips sessionId={sessionId} shrink={layout.chipsShrink} />
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5 text-[var(--color-text-dim)]">
-        {exited &&
-          tier !== 'narrow' &&
-          (claudeNotFound ? (
-            <span className="flex items-center gap-1 text-[var(--color-danger)]">
-              <Icon as={AlertCircle} size={13} />
-              claude não encontrado
-            </span>
-          ) : (
-            <span className="flex items-center gap-1 text-[var(--color-danger)]">
-              <Icon as={Circle} size={9} className="fill-current" />
-              encerrada ({exitCode ?? '?'})
-            </span>
-          ))}
-        {error && !claudeNotFound && (
-          <span
-            className="flex items-center gap-1 text-[var(--color-danger)]"
-            title={tier === 'narrow' ? error : undefined}
-          >
-            <Icon as={AlertCircle} size={13} />
-            {tier !== 'narrow' && error}
-          </span>
-        )}
-        {/* Uso de contexto compacto (só NN%); detalhe completo no tooltip. Cabe
-            até no mid (~36px; splits de 3-4 panes caem aqui) — some só no
-            narrow, junto com o toggle. */}
-        {!exited && tier !== 'narrow' && ctxUsage && (
-          <div
-            title={`Janela de contexto · ${formatContextUsage(ctxUsage)}`}
-            className="flex shrink-0 items-center"
-          >
-            <MeasureBlocks label="ctx" percent={ctxUsage.pct} value={`${ctxUsage.pct}%`} />
+      {hero ? (
+        <div
+          data-testid="header-identity"
+          className="flex min-w-0 flex-1 flex-col gap-g0h overflow-hidden"
+        >
+          <div className="flex min-w-0 items-center gap-g2 text-caption text-text-dim">
+            {statusDot}
+            {projectMark}
+            {(projectName || repoPrefix) && (
+              <span className="shrink-0 truncate">
+                {[projectName, repoPrefix].filter(Boolean).join(' / ')}
+              </span>
+            )}
+            {featureLink}
+            {chips}
           </div>
-        )}
-        {/* Bastão: some no narrow junto com o toggle (mesma regra de degradação)
-            e com a sessão encerrada — sem PTY viva não há transcript a destilar.
-            Fica colado no ctx de propósito: acima de 85% os dois formam um par
-            ("acabando" + "o que fazer a respeito"). O tooltip é o lugar onde a
-            distinção pro /compact é lida, então ele muda com o estado. */}
-        {batonInline && (
-          <button
-            type="button"
-            onClick={onPassBaton}
-            data-testid="header-pass-baton"
-            data-critical={ctxCritical ? 'true' : 'false'}
-            title={
-              ctxCritical
-                ? 'Contexto quase cheio — passar o bastão sobe uma sessão NOVA, de contexto limpo, com um briefing desta. Diferente de /compact, que condensa o histórico desta mesma conversa. Esta sessão continua viva.'
-                : 'Passar o bastão — sobe uma sessão nova, de contexto limpo, com um briefing desta. Esta continua viva (diferente de /compact, que condensa esta mesma conversa).'
-            }
-            aria-label={ctxCritical ? 'Passar o bastão — contexto quase cheio' : 'Passar o bastão'}
-            className={
-              ctxCritical
-                ? 'flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-caption font-medium'
-                : 'rounded p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-accent)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]'
-            }
-            style={
-              ctxCritical
-                ? {
-                    borderColor: 'var(--color-warning)',
-                    color: 'var(--color-warning)',
-                    background: 'color-mix(in srgb, var(--color-warning) 14%, transparent)',
-                  }
-                : undefined
-            }
-          >
-            <Icon as={Flag} size={13} />
-            {ctxCritical && <span>bastão</span>}
-          </button>
-        )}
-        {tier !== 'narrow' && sessionId && !(live && layout.secondaryInMenu) && (
-          <HeaderMotherPin sessionId={sessionId} />
-        )}
-        {/* Adotar: a sessão vira filha de outra e passa a viver no painel da
-            equipe. Reinicia o processo (o apelido e o accept-inbound só se fixam
-            no exec) — o diálogo avisa antes de confirmar. */}
-        {live && !layout.secondaryInMenu && onAdopt && (
-          <button
-            type="button"
-            onClick={onAdopt}
-            disabled={!!adoptDisabledReason}
-            title={
-              adoptDisabledReason ??
-              adoptLabel ??
-              'Tornar sessão filha — adota esta sessão sob uma mãe e a manda pro painel da equipe (reinicia a sessão; o histórico volta)'
-            }
-            aria-label={adoptLabel ? adoptLabel.split(' — ')[0] : 'Tornar sessão filha'}
-            className="rounded p-1 hover:bg-[var(--color-surface-2)] enabled:hover:text-[var(--color-accent)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Icon as={Users} size={13} />
-          </button>
-        )}
-        {/* Toggle Terminal⇄Chat em 1 ícone: mostra o modo DESTINO. */}
-        {onToggleMode && tier !== 'narrow' && !layout.toggleInMenu && (
-          <button
-            type="button"
-            onClick={onToggleMode}
-            title={
-              mode === 'terminal'
-                ? 'Mudar para Chat — transcript renderizado (PTY segue vivo por baixo)'
-                : 'Mudar para Terminal — terminal cru (PTY)'
-            }
-            aria-label={mode === 'terminal' ? 'Mudar para Chat' : 'Mudar para Terminal'}
-            className="rounded p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-accent)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]"
-          >
-            <Icon as={mode === 'terminal' ? MessageSquare : SquareTerminal} size={13} />
-          </button>
-        )}
-        {!onToggleMode && toggleDisabledReason && tier !== 'narrow' && (
-          <span
-            data-testid="chat-toggle-disabled"
-            title={`Chat — ${toggleDisabledReason}`}
-            aria-label={`Chat indisponível: ${toggleDisabledReason}`}
-            className="cursor-not-allowed rounded p-1 opacity-40"
-          >
-            <Icon as={MessageSquare} size={13} />
-          </span>
-        )}
-        {overflow.length > 0 && (
-          <Menu open={moreOpen} onClose={() => setMoreOpen(false)} items={overflow} portal>
-            <button
-              type="button"
-              data-testid="header-overflow"
-              onClick={() => setMoreOpen((v) => !v)}
-              title="Mais ações da sessão"
-              aria-label="Mais ações da sessão"
-              aria-expanded={moreOpen}
-              className="rounded p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]"
-            >
-              <Icon as={MoreHorizontal} size={13} />
-            </button>
-          </Menu>
-        )}
-        {/* Ícones consistentes com as tabs (lucide): Minus = minimizar, Power =
-            encerrar (hover danger). */}
-        <button
-          type="button"
-          onClick={onMinimize}
-          title="Minimizar — fecha só a aba; a sessão segue rodando. Sessão comum continua na barra; filha vai para o chip “em 2º plano” da mãe"
-          aria-label="Minimizar"
-          className="rounded p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]"
+          <div className="flex min-w-0 items-center gap-g1">{title}</div>
+        </div>
+      ) : (
+        <div
+          data-testid="header-identity"
+          className="flex min-w-0 flex-1 items-center gap-g2 overflow-hidden"
         >
-          <Icon as={Minus} size={13} />
-        </button>
-        <button
-          type="button"
-          onClick={onEndSession}
-          disabled={exited}
-          title={
-            linkedChild
-              ? 'Encerrar a filha — mata o processo; ela segue vinculada à mãe e pode ser retomada'
-              : 'Encerrar o processo claude e fechar a sessão (some do strip)'
-          }
-          aria-label="Encerrar"
-          className="rounded p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-danger)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-danger)] disabled:opacity-40"
-        >
-          <Icon as={Power} size={13} />
-        </button>
-      </div>
+          {statusDot}
+          {projectMark}
+          {featureLink}
+          {title}
+          {chips}
+        </div>
+      )}
+      {right}
     </div>
   )
 }

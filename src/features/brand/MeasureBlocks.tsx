@@ -7,6 +7,8 @@ interface Props {
   label?: string
   /** Texto à direita (ex.: "42%"). Se ausente, nenhum valor é exibido. */
   value?: string
+  /** Nome acessível quando o rótulo visível fica de fora (o caller já o mostra). */
+  ariaLabel?: string
   className?: string
 }
 
@@ -14,7 +16,7 @@ const TOTAL = 10
 
 // "Blocos de Medida": 10 blocos ▮/▯ (JetBrains Mono) representando percent 0..100.
 // Cor por limiar: accent <70, atenção 70–89, bandeira 90+. Números tabulares.
-export function MeasureBlocks({ percent, label, value, className }: Props) {
+export function MeasureBlocks({ percent, label, value, className, ariaLabel }: Props) {
   const clamped = Math.max(0, Math.min(100, percent))
   const filled = Math.round((clamped / 100) * TOTAL)
   const color =
@@ -33,7 +35,7 @@ export function MeasureBlocks({ percent, label, value, className }: Props) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(clamped)}
-      aria-label={label ?? 'medida'}
+      aria-label={ariaLabel ?? label ?? 'medida'}
     >
       {label && (
         <span className="uppercase tracking-wide text-[var(--color-text-dim)]">{label}</span>
