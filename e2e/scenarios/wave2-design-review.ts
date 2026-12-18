@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { CDPSession, Locator } from 'playwright'
+import type { CDPSession, ElectronApplication, Locator } from 'playwright'
 import { cleanCopy, closeOverlays, mcpAs } from '../driver/crew-seed'
 import { createFakeHome } from '../driver/fake-home'
 import { queryDb } from '../driver/inspect'
@@ -94,10 +94,23 @@ const roomStub = writeRoomClaudeStub(
 async function closeApp(app: { close: () => Promise<void> }) {
   await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 15_000))])
 }
+// Uma vez por launch (não é vigia): o GNOME não deixa janela nova roubar o foco de
+// quem está digitando em outra, e a janela coberta para de receber quadros.
+async function raiseOnce(app: ElectronApplication) {
+  await app
+    .evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows()[0]
+      w?.setAlwaysOnTop(true)
+      w?.moveTop()
+      w?.focus()
+    })
+    .catch(() => {})
+}
 
 // ---------------- 1. bootstrap: app.db num perfil vazio ----------------
 {
   const boot = await launchApp({ userDataDir: UD, env: { ...fake.env } })
+  await raiseOnce(boot.app)
   // Primeiro uso: a pasta-raiz sugerida fica dentro do HOME fake (tmpdir).
   const root = await boot.page
     .locator('input')
@@ -159,6 +172,7 @@ delete process.env.CM_DISABLE_GPU
 
 // ---------------- 2. sessão de captura ----------------
 const { app, page } = await launchApp({ userDataDir: UD, env: { ...fake.env } })
+await raiseOnce(app)
 const electronProc = app.process()
 process.on('exit', () => {
   try {

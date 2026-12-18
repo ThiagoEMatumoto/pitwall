@@ -18,6 +18,8 @@
 //
 // Rodar (com out/ buildado e nativos na ABI do Electron), sem pipe na saída:
 //   npx tsx e2e/scenarios/wave2-shell.ts > <log> 2>&1
+// W2_SKIP_15=1 pula o passo 15 (fica N-A); W2_ONLY_15=1 faz só boot + passo 15, com a
+// sonda de foco em volta do Encerrar, e grava em wave2-shell/only-15/.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -53,7 +55,16 @@ import {
 import { CHILD_HIBERNATE_AFTER_MIN_PREF, HIBERNATE_AFTER_MIN_PREF } from '../../shared/hibernate'
 
 const RUN_ID = Date.now()
-const SHOTS = join(REPO_ROOT, '.cm-drive', 'screenshots', 'wave2-shell')
+const SKIP_15 = process.env.W2_SKIP_15 === '1'
+const ONLY_15 = process.env.W2_ONLY_15 === '1'
+// Subpasta no ONLY_15: as duas rodadas não pisam no result.json nem nas capturas uma da outra.
+const SHOTS = join(
+  REPO_ROOT,
+  '.cm-drive',
+  'screenshots',
+  'wave2-shell',
+  ...(ONLY_15 ? ['only-15'] : []),
+)
 const SANDBOX = join(tmpdir(), `w2-shell-${RUN_ID}`)
 mkdirSync(SHOTS, { recursive: true })
 mkdirSync(SANDBOX, { recursive: true })
@@ -90,6 +101,8 @@ type Status = 'PASS' | 'FAIL' | 'N-A'
 const items: Record<string, { status: Status; evidence: unknown }> = {}
 const pista: Record<string, { status: Status; evidence: unknown }> = {}
 const notes: string[] = []
+// Fora do enc: se a captura depois do clique travar (NoFrames), o fn('15…') nunca roda.
+let focusProbe: Record<string, unknown> | null = null
 const measures: Array<{
   theme: string
   w: string
@@ -186,6 +199,16 @@ const { app, page, mainOutput } = await launchApp({
   env: { ...fake.env, CM_PERF: '1' },
 })
 const electronProc = app.process()
+// Uma vez, no launch (não é vigia): o GNOME não deixa janela nova roubar o foco de
+// quem está digitando em outra, e a janela coberta para de receber quadros.
+await app
+  .evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0]
+    w?.setAlwaysOnTop(true)
+    w?.moveTop()
+    w?.focus()
+  })
+  .catch(() => {})
 process.on('exit', () => {
   try {
     electronProc.kill('SIGKILL')
@@ -583,7 +606,8 @@ async function finish(code: number) {
       ...Object.entries(items).map(([k, v]) => ({ k: `item ${k}`, s: v.status })),
       ...Object.entries(pista).map(([k, v]) => ({ k: `pista ${k}`, s: v.status })),
     ]
-    const notRun = ONLY_THEMES ? [] : PISTA_FNS.filter((k) => !(k in pista))
+    const expectedFns = ONLY_THEMES ? [] : ONLY_15 ? ['15-vazio-encerradas'] : PISTA_FNS
+    const notRun = expectedFns.filter((k) => !(k in pista))
     const summary = {
       pass: rows.filter((r) => r.s === 'PASS').length,
       fail: rows.filter((r) => r.s === 'FAIL').length,
@@ -604,6 +628,7 @@ async function finish(code: number) {
           consoleErrors,
           measures,
           shotsTaken,
+          ...(focusProbe ? { focusProbe } : {}),
           logFile: logs.logFile,
         },
         null,
@@ -623,22 +648,223 @@ async function finish(code: number) {
   return finishing
 }
 
-try {
-  // ================= 1. boot =================
-  await setWin(1600, 1000)
-  await waitBoot()
-  const f0 = await requireFrames('boot')
-  const gpu = await page.evaluate(() => (window as any).api.gpu.status()).catch(() => null)
-  const out0 = mainOutput()
-  const driveSafe = out0.split('\n').filter((l) => l.includes('[drive-safe]'))
-  const abi = /NODE_MODULE_VERSION|compiled against a different Node\.js/.test(out0)
-  item('1-boot', !abi && driveSafe.length > 0 ? 'PASS' : 'FAIL', {
-    abiError: abi,
-    driveSafe: driveSafe.map((l) => l.trim()),
-    frames: f0,
-    gpuOff: gpu?.hwAccelDisabled ?? null,
-  })
+// ---------------- sonda de foco do Encerrar (só W2_ONLY_15) ----------------
+// Numa rodada, logo depois do clique no Encerrar, a janela ficou focused:false e parou de
+// pintar. No main: quem nasceu, ganhou foco ou notificou perto do blur. No renderer: o foco
+// e os quadros nos 2 s seguintes. Toda leitura tem prazo no Node: rAF parado não trava.
+const PROBE_TIMEOUT_MS = 5000
+// Evento do app a até 1 s do blur conta como "junto" dele.
+const JUNTO_MS = 1000
+type MainEvent = { t: number; ev: string; id?: number; [k: string]: unknown }
+type FocusSample = { quando: string; v: boolean; t: number; vis: string }
+type RendererProbe = {
+  clickAt: number | null
+  hasFocus: FocusSample[]
+  quadros: number[]
+  done: boolean
+}
 
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | { erro: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<{ erro: string }>((r) => {
+    timer = setTimeout(() => r({ erro: `timeout ${ms}ms` }), ms)
+  })
+  try {
+    return await Promise.race([p.catch((e: Error) => ({ erro: e.message.split('\n')[0] })), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function armFocusProbe() {
+  // O tsx (keepNames) embrulha as funções nomeadas em __name(), que o main não tem.
+  await app.evaluate(() => {
+    ;(globalThis as { __name?: unknown }).__name ??= (f: unknown) => f
+  })
+  const main = await withTimeout(
+    app.evaluate(({ app: electronApp, BrowserWindow, Notification }) => {
+      const log: Array<Record<string, unknown>> = []
+      ;(globalThis as { __w2Focus?: unknown }).__w2Focus = log
+      // Um throw num listener do main abriria o diálogo de erro do Electron, que rouba o
+      // foco e contaminaria a medida: o extra é lido aqui dentro, com try.
+      const push = (ev: string, extra: () => Record<string, unknown> = () => ({})) => {
+        try {
+          log.push({ t: Date.now(), ev, ...extra() })
+        } catch (e) {
+          log.push({ t: Date.now(), ev, erro: String(e) })
+        }
+      }
+      const desc = (w: InstanceType<typeof BrowserWindow>) => ({
+        id: w.id,
+        title: w.getTitle(),
+        url: w.webContents.getURL(),
+        focusable: w.isFocusable(),
+        visible: w.isVisible(),
+      })
+      const win = BrowserWindow.getAllWindows()[0]
+      win.on('blur', () => push('main:blur'))
+      win.on('focus', () => push('main:focus'))
+      electronApp.on('browser-window-created', (_e, w) => {
+        push('browser-window-created', () => desc(w))
+        // Na criação a URL ainda vem vazia: uma 2ª leitura, uma vez só.
+        setTimeout(() => {
+          if (!w.isDestroyed()) push('browser-window-created+300ms', () => desc(w))
+        }, 300)
+      })
+      electronApp.on('browser-window-focus', (_e, w) =>
+        push('browser-window-focus', () => ({ id: w.id, title: w.getTitle() })),
+      )
+      electronApp.on('browser-window-blur', (_e, w) =>
+        push('browser-window-blur', () => ({ id: w.id, title: w.getTitle() })),
+      )
+      electronApp.on('web-contents-created', (_e, wc) =>
+        push('web-contents-created', () => ({ id: wc.id, type: wc.getType() })),
+      )
+      const proto = Notification?.prototype as
+        { show?: (this: { title?: string }) => void } | undefined
+      const show = proto?.show
+      if (proto && show)
+        proto.show = function (this: { title?: string }) {
+          push('notification', () => ({ title: this.title ?? null }))
+          return show.call(this)
+        }
+      return {
+        mainId: win.id,
+        notificationEmbrulhada: !!show,
+        janelas: BrowserWindow.getAllWindows().map((w) => ({
+          id: w.id,
+          title: w.getTitle(),
+          visible: w.isVisible(),
+          focused: w.isFocused(),
+        })),
+      }
+    }),
+    PROBE_TIMEOUT_MS,
+  )
+  await shim()
+  const renderer = await withTimeout(
+    page.evaluate(() => {
+      const p: RendererProbe = { clickAt: null, hasFocus: [], quadros: [0, 0, 0, 0], done: false }
+      ;(globalThis as { __w2Probe?: RendererProbe }).__w2Probe = p
+      const sample = (quando: string) =>
+        p.hasFocus.push({
+          quando,
+          v: document.hasFocus(),
+          t: Date.now(),
+          vis: document.visibilityState,
+        })
+      sample('antes')
+      // Captura no document: roda antes do onClick do React, no próprio clique.
+      document.addEventListener(
+        'click',
+        () => {
+          p.clickAt = Date.now()
+          sample('clique')
+          for (const ms of [100, 500, 2000]) setTimeout(() => sample(`+${ms}ms`), ms)
+          const t0 = performance.now()
+          // Quadros por janela de 500 ms; se o rAF parar, as janelas seguintes ficam em 0.
+          const tick = () => {
+            const i = Math.floor((performance.now() - t0) / 500)
+            if (i < p.quadros.length) {
+              p.quadros[i]++
+              requestAnimationFrame(tick)
+            }
+          }
+          requestAnimationFrame(tick)
+          setTimeout(() => {
+            p.done = true
+          }, 2100)
+        },
+        { capture: true, once: true },
+      )
+      return true
+    }),
+    PROBE_TIMEOUT_MS,
+  )
+  return { main, renderer }
+}
+
+async function readFocusProbe(
+  armed: Awaited<ReturnType<typeof armFocusProbe>>,
+  clickedAt: number,
+): Promise<Record<string, unknown>> {
+  const erros: string[] = []
+  if ('erro' in armed.main) erros.push(`instalar no main: ${armed.main.erro}`)
+  if (typeof armed.renderer === 'object') erros.push(`instalar no renderer: ${armed.renderer.erro}`)
+  // Espera o fim das janelas de quadros (2 s depois do clique) lendo do Node, com prazo.
+  const deadline = clickedAt + 2100 + PROBE_TIMEOUT_MS
+  let r: RendererProbe | null = null
+  for (;;) {
+    const got = await withTimeout(
+      page.evaluate(() => (globalThis as { __w2Probe?: RendererProbe }).__w2Probe ?? null),
+      PROBE_TIMEOUT_MS,
+    )
+    if (got && 'erro' in got) erros.push(`ler o renderer: ${got.erro}`)
+    else r = got
+    if (r?.done || Date.now() > deadline) break
+    await new Promise((res) => setTimeout(res, 200))
+  }
+  if (!r?.done) erros.push('renderer: as janelas de 2 s não fecharam no prazo')
+  const after = await withTimeout(
+    app.evaluate(({ BrowserWindow }) => ({
+      eventos: ((globalThis as { __w2Focus?: unknown }).__w2Focus ?? []) as MainEvent[],
+      janelas: BrowserWindow.getAllWindows().map((w) => ({
+        id: w.id,
+        title: w.getTitle(),
+        visible: w.isVisible(),
+        focused: w.isFocused(),
+      })),
+    })),
+    PROBE_TIMEOUT_MS,
+  )
+  if ('erro' in after) erros.push(`ler o main: ${after.erro}`)
+  const mainId = 'erro' in armed.main ? null : armed.main.mainId
+  // Relógio: o do clique visto no renderer; sem ele, o do Node logo depois do click().
+  const clickAt = r?.clickAt ?? clickedAt
+  const eventos = ('erro' in after ? [] : after.eventos).map((e) => ({ ...e, ms: e.t - clickAt }))
+  const blur = eventos.find((e) => e.ev === 'main:blur')
+  const junto = blur
+    ? eventos.filter(
+        (e) =>
+          Math.abs(e.t - blur.t) <= JUNTO_MS &&
+          (e.ev === 'browser-window-created' ||
+            e.ev === 'notification' ||
+            e.ev === 'web-contents-created' ||
+            (e.ev === 'browser-window-focus' && e.id !== mainId)),
+      )
+    : []
+  // Sem os listeners do main, "sem blur" seria mentira: sem-sonda.
+  const causa =
+    mainId === null || 'erro' in after
+      ? 'sem-sonda'
+      : !blur
+        ? 'sem-blur'
+        : junto.length
+          ? 'app'
+          : 'externa'
+  return {
+    causa,
+    blurMs: blur ? blur.ms : null,
+    juntoJanelaMs: JUNTO_MS,
+    junto,
+    mainId,
+    cliqueVistoNoRenderer: r?.clickAt != null,
+    notificationEmbrulhada: 'erro' in armed.main ? null : armed.main.notificationEmbrulhada,
+    janelasAntes: 'erro' in armed.main ? null : armed.main.janelas,
+    janelasDepois: 'erro' in after ? null : after.janelas,
+    eventos,
+    hasFocus: (r?.hasFocus ?? []).map((s) => ({
+      quando: s.quando,
+      v: s.v,
+      ms: s.t - clickAt,
+      vis: s.vis,
+    })),
+    quadrosPor500ms: r?.quadros ?? null,
+    erros,
+  }
+}
+
+async function step15() {
   // ================= 15. vazio; encerradas saem =================
   // Antes de qualquer outra sessão: com o Pista vazio, a stub w2-encerra é o único
   // card e a única sessão viva — é o que a guarda confere antes do Encerrar.
@@ -695,9 +921,14 @@ try {
       await only.hover({ timeout: ACT })
       await sleep(300)
       await shot('01-encerra-hover', dock)
-      await only
-        .getByRole('button', { name: 'Encerrar o processo desta sessão' })
-        .click({ timeout: ACT })
+      const armed = ONLY_15 ? await armFocusProbe() : null
+      // Só com o hover, as ações às vezes não estavam à vista no clique (2 de 3 rodadas,
+      // causa não isolada). O foco no card também as revela (focus-within), sem depender
+      // do mouse; o hover em si é provado no item 02.
+      await only.locator('[data-pista-card-main]').focus({ timeout: ACT })
+      const encerrar = only.getByRole('button', { name: 'Encerrar o processo desta sessão' })
+      await encerrar.focus({ timeout: ACT })
+      await encerrar.click({ timeout: ACT })
       const t0 = Date.now()
       const cardGone = await waitFor(
         'card da encerrada some',
@@ -710,6 +941,12 @@ try {
         .first()
         .isVisible()
         .catch(() => false)
+      // Antes da captura: se ela travar sem quadros (NoFrames), a sonda já está gravada.
+      if (armed) {
+        focusProbe = await readFocusProbe(armed, t0)
+        enc.focusProbe = focusProbe
+        notes.push(`focusProbe ${JSON.stringify(focusProbe)}`)
+      }
       await shot('02-encerra-toast')
       // O kill só sai depois da janela do Desfazer (5 s + graça): aí o main a solta.
       const leftMain = await waitFor(
@@ -735,6 +972,33 @@ try {
   enc.podaDePins =
     'não exercitável aqui: só poda com snapshot não-vazio (coberta no PistaDock.test.tsx)'
   fn('15-vazio-encerradas', encStatus, enc)
+}
+
+try {
+  // ================= 1. boot =================
+  await setWin(1600, 1000)
+  await waitBoot()
+  const f0 = await requireFrames('boot')
+  const gpu = await page.evaluate(() => (window as any).api.gpu.status()).catch(() => null)
+  const out0 = mainOutput()
+  const driveSafe = out0.split('\n').filter((l) => l.includes('[drive-safe]'))
+  const abi = /NODE_MODULE_VERSION|compiled against a different Node\.js/.test(out0)
+  item('1-boot', !abi && driveSafe.length > 0 ? 'PASS' : 'FAIL', {
+    abiError: abi,
+    driveSafe: driveSafe.map((l) => l.trim()),
+    frames: f0,
+    gpuOff: gpu?.hwAccelDisabled ?? null,
+  })
+
+  // ================= 15. vazio; encerradas saem =================
+  // W2_SKIP_15=1: roda por último, sozinho, na rodada W2_ONLY_15=1 (com a sonda de foco).
+  if (SKIP_15) fn('15-vazio-encerradas', 'N-A', { motivo: 'roda por último em W2_ONLY_15' })
+  else await step15()
+  // W2_ONLY_15=1: só boot + passo 15; finish() encerra o processo.
+  if (ONLY_15) {
+    phase = 'fim'
+    await finish(0)
+  }
 
   // ================= 2. sessões =================
   // Só cards inteiros na 1ª linha (2 a 5 a 1600 px): as extras (w2-extra-a/b) só
@@ -2006,7 +2270,9 @@ try {
     await sleep(500)
     const mainLines = parsePerfLines(mainOutput()).filter((l) => l.phase === 'home-live')
     const lag = mainLines.map((l) => l.lagMs)
-    item('7-perf', sum ? 'PASS' : 'FAIL', {
+    // Regra da trilha: na Home, nenhum long task acima de 50 ms.
+    const homeLongOk = !!sum && (sum.longTasks?.maxMs ?? 0) <= 50
+    item('7-perf', homeLongOk ? 'PASS' : 'FAIL', {
       durationMs: sum?.durationMs,
       longTasks: sum?.longTasks,
       mainWindows: mainLines.length,
