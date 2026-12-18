@@ -16,6 +16,7 @@ import {
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronLeft, Play, X } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { useLayerPortal } from '@/components/ui/primitives'
 import { ControlPill } from '@/features/brand'
 import { useDesignStore } from '@/store/designStore'
 import type { DesignArtboard, DesignEasing, DesignTransition } from '@shared/types/design'
@@ -103,6 +104,8 @@ function useStageScroll(
 
 function PreviewOverlay({ startId }: { startId: string }) {
   const rootRef = useRef<HTMLDivElement>(null)
+  // Aberto de dentro de um Popover/Sheet, o overlay portalizado conta como dentro deles.
+  useLayerPortal(rootRef)
   const stageRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<PreviewPlayerHandle>(null)
   const [nav, dispatch] = useReducer(previewNavReducer, startId, createNavState)

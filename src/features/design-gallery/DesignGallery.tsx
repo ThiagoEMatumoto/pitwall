@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { applyThemePref, getCurrentThemeTokens, loadAndApplyTheme } from '@/app/useTheme'
-import { Button, IconButton } from '@/components/ui/primitives'
+import { Button, IconButton, useLayerPortal } from '@/components/ui/primitives'
 import { PRESETS, type ThemeTokens } from '@/lib/themes'
 import { ColorSection } from './ColorSection'
 import { LegacySection } from './LegacySection'
@@ -25,6 +25,8 @@ function presetIdOf(tokens: ThemeTokens): string | undefined {
 // Default export para o React.lazy da palette: fica fora do chunk principal.
 export default function DesignGallery({ onClose }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
+  // Aberto de dentro de um Popover/Sheet, o overlay portalizado conta como dentro deles.
+  useLayerPortal(rootRef)
   const [presetId, setPresetId] = useState(() => presetIdOf(getCurrentThemeTokens()))
   const previewed = useRef(false)
   // Lido no render, como no Sheet: um autoFocus dos filhos rodaria antes do effect.
