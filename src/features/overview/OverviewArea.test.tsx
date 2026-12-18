@@ -69,15 +69,6 @@ describe('Home enxuta', () => {
     expect(useAppStore.getState().area).toBe(area)
   })
 
-  // O Pista expandido em repouso publica --pista-overlap na coluna do shell
-  // (PistaDock.test.tsx); a Home soma isso ao respiro de baixo do container que rola.
-  it('o container que rola soma ao padding de baixo o quanto o Pista cobre', () => {
-    const { container } = render(<OverviewArea />)
-    const scroll = container.querySelector('main > .overflow-y-auto')
-    expect(scroll).toHaveClass('pt-g10', 'pb-[calc(var(--spacing-g10)_+_var(--pista-overlap,0px))]')
-    expect(scroll).not.toHaveClass('py-g10')
-  })
-
   it('"Ver tudo →" das Bandeiras leva a Tarefas', () => {
     render(<OverviewArea />)
     fireEvent.click(screen.getByTestId('flags-see-all'))

@@ -232,6 +232,26 @@ describe('Pista — clique no card', () => {
     }
   })
 
+  // Em Projetos o expandido é passageiro: escolher recolhe, venha o clique de onde
+  // vier no card. O nome fica por cima da camada do botão principal (absolute), então
+  // o alvo do clique não é o botão: a regra mora no onOpen, não no alvo.
+  it('em Projetos, clicar no nome do card abre a sessão e recolhe o Pista', () => {
+    h.sessions.push(makeSession({ name: 'pw' }))
+    usePistaStore.setState({ expanded: { projects: true, other: true } })
+    setup({ context: 'projects' })
+    fireEvent.click(screen.getByText('pw'))
+    expect(openSession).toHaveBeenCalledTimes(1)
+    expect(usePistaStore.getState().expanded.projects).toBe(false)
+  })
+
+  it('fora de Projetos, escolher a sessão não recolhe o Pista', () => {
+    h.sessions.push(makeSession({ name: 'pw' }))
+    setup({ context: 'other' })
+    fireEvent.click(screen.getByText('pw'))
+    expect(openSession).toHaveBeenCalledTimes(1)
+    expect(usePistaStore.getState().expanded.other).toBe(true)
+  })
+
   it('botão de ação não abre a sessão', () => {
     h.sessions.push(makeSession({ name: 'pw' }))
     setup()
@@ -1378,8 +1398,8 @@ describe('Pista — dock', () => {
 })
 
 // Expandido em repouso, o painel cobre o fim do conteúdo das áreas: o Pista publica
-// a sobreposição (painel menos a reserva) como --pista-overlap na coluna do shell,
-// e as áreas roláveis a somam ao padding de baixo (OverviewArea.test.tsx).
+// a sobreposição (painel menos a reserva) como --pista-overlap na coluna do shell, e
+// a linha do conteúdo do AppShell (data-content-row) a usa como padding de baixo.
 describe('Pista — sobreposição no conteúdo', () => {
   // jsdom não tem layout: o painel mede 120 e a reserva 54, sobreposição de 66.
   const heights = { panel: 120, reserve: 54 }
@@ -1464,6 +1484,57 @@ describe('Pista — sobreposição no conteúdo', () => {
       expect(overlap()).toBe('46px')
     } finally {
       globalThis.ResizeObserver = Base as unknown as typeof ResizeObserver
+    }
+  })
+})
+
+// Uma origem só para onde recolher devolve o foco (pista-store): todo recolher a
+// esquece e o rastreador de focusin a atualiza, venha o recolher de Esc, atalho ou botão.
+describe('Pista — origem do foco', () => {
+  const field = () => document.body.appendChild(document.createElement('textarea'))
+  const dock = () => screen.getByTestId('pista-dock')
+
+  it('Ctrl+J no composer A, Esc, foco no B, expandir pelo botão e Ctrl+J: o foco volta ao B', async () => {
+    h.sessions.push(makeSession({ name: 'pw' }))
+    setup({ context: 'projects' })
+    const a = field()
+    const b = field()
+    try {
+      a.focus()
+      act(() => togglePista('projects'))
+      await waitFor(() => expect(dock().contains(document.activeElement)).toBe(true))
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      expect(usePistaStore.getState().expanded.projects).toBe(false)
+      expect(document.activeElement).toBe(a)
+
+      b.focus()
+      const toggle = screen.getByTestId('pista-toggle')
+      toggle.focus()
+      fireEvent.click(toggle)
+      expect(usePistaStore.getState().expanded.projects).toBe(true)
+      act(() => togglePista('projects'))
+      expect(usePistaStore.getState().expanded.projects).toBe(false)
+      expect(document.activeElement).toBe(b)
+    } finally {
+      a.remove()
+      b.remove()
+    }
+  })
+
+  it('remontar com um pedido de foco já atendido não rouba o foco', async () => {
+    h.sessions.push(makeSession({ name: 'pw' }))
+    usePistaStore.setState({ focusNonce: 3 })
+    const outside = field()
+    try {
+      outside.focus()
+      setup()
+      await act(() => nextFrame())
+      expect(document.activeElement).toBe(outside)
+
+      act(() => togglePista('other'))
+      await waitFor(() => expect(dock().contains(document.activeElement)).toBe(true))
+    } finally {
+      outside.remove()
     }
   })
 })

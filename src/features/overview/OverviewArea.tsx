@@ -29,11 +29,9 @@ export function OverviewArea() {
 
   // Os breakpoints da Home são do container (/home), não da janela: Sidebar e
   // Equipe comem largura, e a 900px com a Equipe aberta sobram uns 480px.
-  // O padding de baixo soma o quanto o Pista expandido cobre (--pista-overlap,
-  // publicado pelo PistaDock): o fim da página fica alcançável sob o painel.
   return (
     <main className="@container/home flex flex-1 flex-col overflow-hidden">
-      <div className="flex-1 overflow-y-auto px-g5 pt-g10 pb-[calc(var(--spacing-g10)_+_var(--pista-overlap,0px))] @xl/home:px-g10">
+      <div className="flex-1 overflow-y-auto px-g5 py-g10 @xl/home:px-g10">
         {error && (
           <div className="mx-auto mb-g4 max-w-6xl rounded-card border border-[var(--color-danger)] px-g3 py-g2 text-ui text-[var(--color-danger)]">
             {error}

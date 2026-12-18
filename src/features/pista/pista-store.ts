@@ -16,6 +16,16 @@ const DEFAULT_EXPANDED: Record<PistaContext, boolean> = { projects: false, other
 // de fora da árvore dele (atalho no AppShell) e precisa saber se o foco está lá.
 const DOCK_SELECTOR = '[data-pista-dock]'
 
+// Para onde recolher devolve o foco: o último foco fora do dock e dos overlays dele.
+// Fonte única: o rastreador de focusin do PistaDock (usePistaTransient) e o atalho,
+// ao expandir, escrevem aqui; todo recolher (setExpanded false: Esc, atalho, botão,
+// card escolhido) a esquece. Do xterm o atalho não vem: lá a tecla é do PTY.
+let focusOrigin: HTMLElement | null = null
+
+export function notePistaFocusOrigin(el: HTMLElement | null): void {
+  focusOrigin = el
+}
+
 interface PistaState {
   expanded: Record<PistaContext, boolean>
   loaded: boolean
@@ -53,6 +63,7 @@ export const usePistaStore = create<PistaState>((set, get) => ({
   },
 
   setExpanded: async (context, value) => {
+    if (!value) focusOrigin = null
     const { expanded, touched } = get()
     set({
       expanded: { ...expanded, [context]: value },
@@ -62,12 +73,21 @@ export const usePistaStore = create<PistaState>((set, get) => ({
   },
 }))
 
-// Quem tinha o foco antes de expandir pelo atalho (tipicamente o Composer; do
-// xterm o atalho não vem, a tecla é do PTY): recolher devolve o foco para lá.
-let focusOrigin: HTMLElement | null = null
-
 function dockElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>(DOCK_SELECTOR)
+}
+
+// Recolhe e devolve o foco a quem o tinha antes do dock. Sem origem, ou com ela
+// escondida (outra área), o foco só sai do dock: nunca fica num card recolhido.
+export function collapsePistaReturningFocus(
+  context: PistaContext,
+  dock: HTMLElement | null = dockElement(),
+): void {
+  const origin = focusOrigin
+  void usePistaStore.getState().setExpanded(context, false)
+  if (origin?.isConnected) origin.focus()
+  const active = document.activeElement
+  if (active instanceof HTMLElement && dock?.contains(active)) active.blur()
 }
 
 // Atalho do Pista (persistido por contexto). Recolhido → expande e leva o foco
@@ -77,26 +97,22 @@ function dockElement(): HTMLElement | null {
 export function togglePista(context: PistaContext): void {
   const state = usePistaStore.getState()
   const active = document.activeElement
-  const focusedInDock =
-    active instanceof HTMLElement && dockElement()?.contains(active) ? active : null
+  const focusedInDock = active instanceof HTMLElement && dockElement()?.contains(active) === true
   if (state.expanded[context] && focusedInDock) {
-    void state.setExpanded(context, false)
-    if (focusOrigin?.isConnected) focusOrigin.focus()
-    else focusedInDock.blur()
-    focusOrigin = null
+    collapsePistaReturningFocus(context)
     return
   }
-  focusOrigin =
-    active instanceof HTMLElement && active !== document.body && !focusedInDock ? active : null
+  // Vindo de fora, a origem é exatamente de onde o atalho partiu (nada focado: nenhuma).
+  if (!focusedInDock)
+    notePistaFocusOrigin(active instanceof HTMLElement && active !== document.body ? active : null)
   usePistaStore.setState({ focusNonce: state.focusNonce + 1 })
   if (!state.expanded[context]) void state.setExpanded(context, true)
 }
 
 // Botão do dock: pelo mouse só alterna, sem levar o foco ao 1º card. Recolher
-// esquece a origem: um Ctrl+J depois não deve puxar o foco para um lugar antigo.
+// esquece a origem (setExpanded): um Ctrl+J depois não puxa o foco para um lugar antigo.
 export function clickTogglePista(context: PistaContext): void {
   const state = usePistaStore.getState()
   const next = !state.expanded[context]
-  if (!next) focusOrigin = null
   void state.setExpanded(context, next)
 }

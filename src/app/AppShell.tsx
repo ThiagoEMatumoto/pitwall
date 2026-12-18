@@ -1070,7 +1070,14 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar onOpenPalette={() => setPaletteOpen(true)} projectFocus={projectFocus} />
 
-        <div ref={setContentRow} data-content-row className="flex min-h-0 flex-1">
+        {/* pb: o quanto o Pista expandido em repouso cobre (--pista-overlap, que o
+            PistaDock publica nesta coluna). Num lugar só: toda área, e o que nela
+            ancora em bottom-0, termina acima do painel. Em Projetos é zero. */}
+        <div
+          ref={setContentRow}
+          data-content-row
+          className="flex min-h-0 flex-1 pb-[var(--pista-overlap,0px)]"
+        >
           {/* key={area}: cada troca remonta o invólucro e a entrada toca de novo. O
               boundary daqui segura a área que quebra sem levar junto a toolbar
               (controles da janela) nem os terminais. */}

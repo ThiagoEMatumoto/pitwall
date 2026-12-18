@@ -134,6 +134,15 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
   // um card recolhem.
   usePistaTransient(expanded && context === 'projects', context, rootRef)
 
+  // Escolher uma sessão (card ou filha em 2º plano). Em Projetos o expandido é
+  // passageiro e recolhe aqui, na própria escolha: fonte única, qualquer que seja o
+  // ponto do card clicado ou a tecla usada.
+  const openSession = (id: string) => {
+    openLiveSession(id)
+    const pista = usePistaStore.getState()
+    if (context === 'projects' && pista.expanded.projects) void pista.setExpanded('projects', false)
+  }
+
   useEffect(() => {
     void loadPista()
   }, [loadPista])
@@ -141,8 +150,12 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
   // Ctrl+J pediu foco: vai para o 1º card na faixa. rAF porque os cards podem ter
   // acabado de trocar de densidade nesta mesma renderização. Sem card (Pista
   // vazio), vai ao cabeçalho, para que o próximo Ctrl+J, já dentro do dock, recolha.
+  // Só pedidos novos: remontar (boundary, troca de shell) com o nonce de antes não
+  // pode roubar o foco.
+  const seenNonce = useRef(focusNonce)
   useEffect(() => {
-    if (focusNonce === 0) return
+    if (focusNonce === seenNonce.current) return
+    seenNonce.current = focusNonce
     const frame = requestAnimationFrame(() =>
       (
         rootRef.current?.querySelector<HTMLElement>(VISIBLE_CARD_MAIN_SELECTOR) ?? toggleRef.current
@@ -221,7 +234,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
             motherTitle={entry.depth > 0 ? null : (model.motherTitles.get(item.id) ?? null)}
             hidden={overflow.cards.includes(index)}
             enterIndex={Math.min(index, MAX_ENTER_INDEX)}
-            onOpen={() => openLiveSession(item.id)}
+            onOpen={() => openSession(item.id)}
             onEnd={() => endSessionAsked(item.id)}
             onTogglePin={() => void togglePin(item.id)}
             onToggleMother={toggleMother}
@@ -232,7 +245,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
             sessions={backgroundChildren}
             hint="Filhas desta sessão rodando sem aba"
             hidden={groupHidden(groupMothers.indexOf(item.id) + (orphansFirst ? 1 : 0))}
-            onOpen={(child) => openLiveSession(child.id)}
+            onOpen={(child) => openSession(child.id)}
           />
         )}
       </Fragment>
@@ -244,7 +257,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
       sessions={model.orphans}
       hint="Filhas rodando sem aba, com a mãe fora do Pista"
       hidden={groupHidden(orphanIndex)}
-      onOpen={(child) => openLiveSession(child.id)}
+      onOpen={(child) => openSession(child.id)}
     />
   )
 

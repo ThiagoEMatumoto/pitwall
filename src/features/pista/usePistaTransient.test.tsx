@@ -1,12 +1,12 @@
 import { act, fireEvent, render } from '@testing-library/react'
 import { useRef } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/ipc', () => ({
   prefsApi: { get: () => Promise.resolve(null), set: () => Promise.resolve() },
 }))
 
-const { usePistaStore } = await import('./pista-store')
+const { notePistaFocusOrigin, usePistaStore } = await import('./pista-store')
 const { usePistaTransient } = await import('./usePistaTransient')
 
 function Harness({ context }: { context: 'projects' | 'other' }) {
@@ -41,8 +41,8 @@ beforeEach(() => {
     touched: [],
     focusNonce: 0,
   })
+  notePistaFocusOrigin(null)
 })
-afterEach(() => vi.useRealTimers())
 
 describe('Pista transitório em Projetos', () => {
   it('Esc no dock recolhe e devolve o foco para onde estava', () => {
@@ -84,23 +84,20 @@ describe('Pista transitório em Projetos', () => {
     expect(expanded('projects')).toBe(false)
   })
 
-  it('escolher um card recolhe depois do clique', () => {
-    vi.useFakeTimers()
+  // Escolher um card recolhe no onOpen do card (PistaDock.test.tsx), não aqui.
+  it('Esc sem origem conhecida só tira o foco do dock', () => {
     render(<Harness context="projects" />)
-    fireEvent.click(el('card'))
-    expect(expanded('projects')).toBe(true)
-    act(() => vi.runAllTimers())
+    el('card').focus()
+    fireEvent.keyDown(el('card'), { key: 'Escape' })
     expect(expanded('projects')).toBe(false)
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('fora de Projetos o Pista expandido fica (é o repouso da Home)', () => {
-    vi.useFakeTimers()
     render(<Harness context="other" />)
     el('card').focus()
     fireEvent.keyDown(el('card'), { key: 'Escape' })
     fireEvent.pointerDown(byText('fora'))
-    fireEvent.click(el('card'))
-    act(() => vi.runAllTimers())
     expect(expanded('other')).toBe(true)
   })
 })

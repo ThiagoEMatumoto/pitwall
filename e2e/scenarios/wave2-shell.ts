@@ -602,23 +602,54 @@ const watchdog = setTimeout(() => {
   void finish(2)
 }, 20 * 60_000)
 let finishing: Promise<void> | null = null
-// Contêiner rolável mais próximo de um elemento (o padding do Pista vai nele).
+// O padding do Pista vive na linha do conteúdo do AppShell ([data-content-row]),
+// num lugar só: o contêiner rolável da área não soma de novo (pb = pt).
 async function scrollPadding(selector: string) {
   return page.evaluate((selector) => {
     let el = document.querySelector(selector) as HTMLElement | null
     while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    const row = document.querySelector('[data-content-row]') as HTMLElement | null
     const dockEl = document.querySelector('[data-testid="pista-dock"]') as HTMLElement | null
     const sizer = dockEl?.previousElementSibling as HTMLElement | null
     return {
-      achou: !!el,
+      achou: !!el && !!row,
       paddingBottom: el ? parseFloat(getComputedStyle(el).paddingBottom) : null,
       paddingTop: el ? parseFloat(getComputedStyle(el).paddingTop) : null,
-      overlapVar: getComputedStyle(el ?? document.documentElement)
+      linhaPb: row ? parseFloat(getComputedStyle(row).paddingBottom) : null,
+      overlapVar: getComputedStyle(row ?? document.documentElement)
         .getPropertyValue('--pista-overlap')
         .trim(),
       sobreposicao: dockEl && sizer ? dockEl.offsetHeight - sizer.offsetHeight : null,
     }
   }, selector)
+}
+type Pad = Awaited<ReturnType<typeof scrollPadding>>
+const padOk = (p: Pad) =>
+  p.achou &&
+  (p.sobreposicao ?? 0) > 0 &&
+  Math.abs((p.linhaPb ?? 0) - (p.sobreposicao ?? 0)) <= 1 &&
+  Math.abs((p.paddingBottom ?? 0) - (p.paddingTop ?? 0)) <= 1
+
+// Borda de baixo de um elemento contra o topo do painel do Pista (em repouso).
+async function acimaDoPista(selector: string, last = false) {
+  return page.evaluate(
+    ({ selector, last }) => {
+      const all = document.querySelectorAll<HTMLElement>(selector)
+      const el = last ? all[all.length - 1] : all[0]
+      const dockEl = document.querySelector('[data-testid="pista-dock"]') as HTMLElement | null
+      if (!el || !dockEl) return { achou: false, n: all.length }
+      const fundo = el.getBoundingClientRect().bottom
+      const topoPista = dockEl.getBoundingClientRect().top
+      return {
+        achou: true,
+        n: all.length,
+        fundo: Math.round(fundo),
+        topoPista: Math.round(topoPista),
+        ok: fundo <= topoPista + 1,
+      }
+    },
+    { selector, last },
+  )
 }
 
 async function recap() {
@@ -649,15 +680,7 @@ async function recap() {
   await shot('r1-home-claro')
   item(
     'r1-home-claro',
-    (!linha01 || linha01.fundo === 'none') &&
-      padHome.achou &&
-      (padHome.sobreposicao ?? 0) > 0 &&
-      // pb = respiro base (o mesmo do pt) + a sobreposição do Pista expandido.
-      Math.abs(
-        (padHome.paddingBottom ?? 0) - (padHome.paddingTop ?? 0) - (padHome.sobreposicao ?? 0),
-      ) <= 1
-      ? 'PASS'
-      : 'FAIL',
+    (!linha01 || linha01.fundo === 'none') && padOk(padHome) ? 'PASS' : 'FAIL',
     { linha01, padHome },
   )
 
@@ -672,7 +695,7 @@ async function recap() {
   await sleep(800)
   const padMet = await scrollPadding('section[aria-label="Modelos"]')
   await shot('r2-metricas-full')
-  item('r2-metricas-full', padMet.achou ? 'PASS' : 'FAIL', { padMet })
+  item('r2-metricas-full', padOk(padMet) ? 'PASS' : 'FAIL', { padMet })
 
   // 3. Menu do Pista parado (fim da animação de entrada): opaco o bastante para ler.
   phase = 'recap-menu'
@@ -743,9 +766,12 @@ async function recap() {
   await sleep(700)
   const fora = await dock.getAttribute('data-expanded')
   await ensurePistaExpanded(true)
-  // Escolher pelo teclado (foco + Enter dispara o clique do botão do card).
-  await dock.locator('[data-strip-chip]:not([data-clipped-hidden]) [data-pista-card-main]').first().focus({ timeout: ACT })
-  await page.keyboard.press('Enter')
+  // Escolher clicando no NOME do card: ele fica por cima da camada do botão
+  // principal, então o alvo do clique não é o botão.
+  await dock
+    .locator('[data-strip-chip]:not([data-clipped-hidden]) .truncate')
+    .first()
+    .click({ timeout: ACT })
   await sleep(700)
   const card = await dock.getAttribute('data-expanded')
   item(
@@ -761,6 +787,62 @@ async function recap() {
     { origem, abriu, esc, fora, card },
   )
   await setWin(1600, 1000)
+
+  // 5. Design Studio com o Pista expandido: o composer do Claude (absolute bottom-0
+  //    na área) termina inteiro acima do painel.
+  phase = 'recap-design'
+  await goArea('design')
+  await ensurePistaExpanded(true)
+  await sleep(500)
+  await page.getByRole('button', { name: 'Pedir ao Claude' }).first().click({ timeout: ACT })
+  const askClaude = page.getByRole('dialog', { name: 'Ask Claude' })
+  await askClaude.waitFor({ state: 'visible', timeout: ACT })
+  await sleep(700)
+  // O nome acessível pode vir de aria-labelledby: mede pelo locator.
+  const caixa = await askClaude.boundingBox()
+  const painel = await dock.boundingBox()
+  const design = {
+    achou: !!caixa && !!painel,
+    fundo: caixa ? Math.round(caixa.y + caixa.height) : null,
+    topoPista: painel ? Math.round(painel.y) : null,
+    ok: !!caixa && !!painel && caixa.y + caixa.height <= painel.y + 1,
+  }
+  const padDesign = await scrollPadding('[data-content-row]')
+  await shot('r5-design-pista')
+  await page.keyboard.press('Escape')
+  item(
+    'r5-design-composer',
+    design.achou && design.ok === true && Math.abs((padDesign.linhaPb ?? 0) - (padDesign.sobreposicao ?? 0)) <= 1
+      ? 'PASS'
+      : 'FAIL',
+    { design, linhaPb: padDesign.linhaPb, sobreposicao: padDesign.sobreposicao },
+  )
+
+  // 6. Tarefas (lista longa) rolada até o fim: o último item fica acima do Pista.
+  phase = 'recap-tarefas'
+  await goArea('tasks')
+  await ensurePistaExpanded(true)
+  await page
+    .getByRole('listitem')
+    .first()
+    .waitFor({ state: 'visible', timeout: 20_000 })
+    .catch(() => notes.push('recap: lista de tarefas vazia em 20 s'))
+  const rolou = await page.evaluate(() => {
+    const items = document.querySelectorAll<HTMLElement>('[data-testid="area-view"] li')
+    let el: HTMLElement | null = items[items.length - 1] ?? null
+    while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    if (!el) return null
+    el.scrollTop = el.scrollHeight
+    return { itens: items.length, rolavel: el.scrollHeight > el.clientHeight }
+  })
+  await sleep(600)
+  const ultima = await acimaDoPista('[data-testid="area-view"] li', true)
+  await shot('r6-tarefas-fim')
+  item(
+    'r6-tarefas-fim',
+    !!rolou && ultima.achou && ultima.ok === true ? 'PASS' : 'FAIL',
+    { rolou, ultima },
+  )
 }
 
 async function finish(code: number) {
