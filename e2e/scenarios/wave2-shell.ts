@@ -719,9 +719,12 @@ async function recap() {
   await goArea('projects')
   await ensurePistaExpanded(false)
   await sleep(500)
-  const composer = page.locator('textarea').first()
-  await composer.focus().catch(() => {})
-  const origem = await page.evaluate(() => document.activeElement?.tagName ?? null)
+  // O composer (não o textarea auxiliar do xterm: de lá o Ctrl+J é do PTY).
+  const composer = page.locator('[aria-label^="Escreva um prompt"]').first()
+  await composer.focus({ timeout: ACT }).catch(() => {})
+  const origem = await page.evaluate(
+    () => document.activeElement?.getAttribute('aria-label')?.slice(0, 17) ?? null,
+  )
   await page.keyboard.press('Control+j')
   await sleep(900)
   await shot('r4-pista-900-projetos')
@@ -730,20 +733,26 @@ async function recap() {
   await sleep(700)
   const esc = {
     estado: await dock.getAttribute('data-expanded'),
-    foco: await page.evaluate(() => document.activeElement?.tagName ?? null),
+    foco: await page.evaluate(
+      () => document.activeElement?.getAttribute('aria-label')?.slice(0, 17) ?? null,
+    ),
   }
   await ensurePistaExpanded(true)
-  await page.mouse.click(450, 300)
+  // Clique fora num vazio da sidebar (sem efeito colateral de abrir projeto).
+  await page.mouse.click(150, 950)
   await sleep(700)
   const fora = await dock.getAttribute('data-expanded')
   await ensurePistaExpanded(true)
-  await dock.locator('[data-pista-card-main]').first().click({ timeout: ACT })
+  // Escolher pelo teclado (foco + Enter dispara o clique do botão do card).
+  await dock.locator('[data-strip-chip]:not([data-clipped-hidden]) [data-pista-card-main]').first().focus({ timeout: ACT })
+  await page.keyboard.press('Enter')
   await sleep(700)
   const card = await dock.getAttribute('data-expanded')
   item(
     'r4-pista-900-transitorio',
     abriu === 'true' &&
       esc.estado === 'false' &&
+      origem !== null &&
       esc.foco === origem &&
       fora === 'false' &&
       card === 'false'

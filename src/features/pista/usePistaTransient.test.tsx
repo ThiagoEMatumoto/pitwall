@@ -54,6 +54,21 @@ describe('Pista transitório em Projetos', () => {
     expect(document.activeElement).toBe(el('composer'))
   })
 
+  // Caminho real do Ctrl+J: o foco sai do composer direto para o 1º card enquanto o
+  // dock abre; o hook só liga depois, e mesmo assim sabe para onde devolver.
+  it('Ctrl+J a partir do composer: Esc devolve o foco ao composer', () => {
+    usePistaStore.setState({ expanded: { projects: false, other: true } })
+    render(<Harness context="projects" />)
+    el('composer').focus()
+    act(() => {
+      usePistaStore.setState({ expanded: { projects: true, other: true } })
+      el('card').focus()
+    })
+    fireEvent.keyDown(el('card'), { key: 'Escape' })
+    expect(expanded('projects')).toBe(false)
+    expect(document.activeElement).toBe(el('composer'))
+  })
+
   it('Esc fora do dock (no terminal/composer) não recolhe', () => {
     render(<Harness context="projects" />)
     el('composer').focus()
