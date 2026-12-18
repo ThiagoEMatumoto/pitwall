@@ -12,7 +12,10 @@ import { migrations } from '../services/migrations/index'
 let testDb: Database.Database
 let userData: string
 vi.mock('../services/db', () => ({ getDb: () => testDb }))
-vi.mock('../services/transcript-path', () => ({ findTranscriptPath: () => null }))
+vi.mock('../services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 
 vi.mock('electron', () => ({
   app: { getPath: () => userData },

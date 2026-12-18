@@ -13,8 +13,14 @@ import { perfCount } from './perf-probe'
 
 export const PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
 
-// Só acertos entram aqui. Um miss não é lembrado: os gates de resume/adopt
-// precisam enxergar o transcript que acabou de nascer na chamada seguinte.
+// Este é o caminho EXATO, o dos gates de ação (resume, adopt, promote, relink,
+// boot-resume, bastão). Só acertos entram aqui. Um miss não é lembrado: esses
+// gates precisam enxergar o transcript que acabou de nascer na chamada seguinte.
+// O que a UI só MOSTRA (lista de handoffs, fila de atenção, grafo) não passa por
+// aqui: consulta o transcriptIndex, que é EVENTUAL (o arquivo novo aparece na
+// varredura seguinte, em até 30 s), porque cada miss aqui é uma varredura síncrona
+// de ~/.claude/projects na thread principal e essas listas rodam a cada recarga.
+// Ver TranscriptCheck em handoff-store.ts.
 const knownPaths = new Map<string, string>()
 
 export function findTranscriptPath(ccSessionId: string): string | null {

@@ -62,14 +62,36 @@ const PARENT_TABLE: Record<TaskParentType, string> = {
   feature: 'features',
 }
 
+type ParentTitles = Map<TaskParentType, Map<string, string>>
+
+// Títulos de todos os parents dos vínculos em lote: uma query por tipo de
+// parent, em vez de uma por vínculo.
+function loadParentTitles(links: TaskLink[]): ParentTitles {
+  const idsByType = new Map<TaskParentType, Set<string>>()
+  for (const link of links) {
+    const ids = idsByType.get(link.parentType) ?? new Set<string>()
+    ids.add(link.parentId)
+    idsByType.set(link.parentType, ids)
+  }
+  const db = getDb()
+  const titles: ParentTitles = new Map()
+  for (const [type, ids] of idsByType) {
+    const rows = db
+      .prepare(
+        `SELECT id, title FROM ${PARENT_TABLE[type]} WHERE id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify([...ids])) as Array<{ id: string; title: string }>
+    titles.set(type, new Map(rows.map((r) => [r.id, r.title])))
+  }
+  return titles
+}
+
 // Resolve o título do parent de um vínculo. Vínculo órfão (parent deletado
 // fora do fluxo normal) → null, e some da lista de parents.
-function resolveParent(link: TaskLink): OverviewTaskParentRef | null {
-  const row = getDb()
-    .prepare(`SELECT title FROM ${PARENT_TABLE[link.parentType]} WHERE id = ?`)
-    .get(link.parentId) as { title: string } | undefined
-  if (!row) return null
-  return { type: link.parentType, id: link.parentId, title: row.title }
+function resolveParent(link: TaskLink, titles: ParentTitles): OverviewTaskParentRef | null {
+  const title = titles.get(link.parentType)?.get(link.parentId)
+  if (title === undefined) return null
+  return { type: link.parentType, id: link.parentId, title }
 }
 
 // ---- Features em andamento (card da Home) ----
@@ -165,10 +187,11 @@ export function getOverview(): OverviewData {
 
   const now = Date.now()
   const pendingTasks = sortPendingTasks(taskStore.list().filter((t) => isPendingStatus(t.status)))
+  const parentTitles = loadParentTitles(pendingTasks.flatMap((t) => t.links))
   const pending: OverviewPendingTask[] = pendingTasks.map((t) => ({
     ...t,
     parents: t.links
-      .map(resolveParent)
+      .map((link) => resolveParent(link, parentTitles))
       .filter((p): p is OverviewTaskParentRef => p !== null),
   }))
 

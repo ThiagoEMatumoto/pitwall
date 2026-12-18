@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PROJECTS_ROOT } from './transcript-path'
@@ -31,6 +32,18 @@ export class TranscriptIndex {
     const hit = this.paths.get(ccSessionId)
     if (hit) return hit
     this.refreshSoon()
+    return null
+  }
+
+  // lookup com a prova de que o arquivo ainda existe: a varredura nunca remove nada,
+  // então um transcript apagado depois de indexado continuaria aqui. Custa um
+  // existsSync por acerto; o caminho que sumiu é esquecido, e uma varredura futura
+  // pode reencontrá-lo. Com scanIfMissing false o miss não agenda varredura: é para
+  // quem sabe que o arquivo não vai nascer e só aceita o que outra varredura achou.
+  locate(ccSessionId: string, scanIfMissing = true): string | null {
+    const hit = scanIfMissing ? this.lookup(ccSessionId) : (this.paths.get(ccSessionId) ?? null)
+    if (hit === null || existsSync(hit)) return hit
+    this.paths.delete(ccSessionId)
     return null
   }
 
@@ -103,7 +116,16 @@ export class TranscriptIndex {
         found.push(id)
       }
     }
-    if (found.length > 0) for (const l of this.listeners) l(found)
+    // Um listener que lança não pode pular os outros nem rejeitar a varredura (o
+    // want deixaria de se reagendar).
+    if (found.length > 0)
+      for (const l of this.listeners) {
+        try {
+          l(found)
+        } catch (err) {
+          console.error('[transcript-index] listener do onGrow falhou:', err)
+        }
+      }
     return found
   }
 }

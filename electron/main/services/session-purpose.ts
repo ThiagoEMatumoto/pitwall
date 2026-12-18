@@ -145,6 +145,62 @@ transcriptIndex.onGrow((ids) => {
   for (const id of ids) missed.delete(id)
 })
 
+// Orçamento das leituras frias de transcript (1º e último prompt) numa construção
+// do grafo. Cada uma lê e parseia até 256 KB (começo) ou 128 KB (fim) de JSONL,
+// ~1–2 ms; na 1ª construção do boot todas são frias ao mesmo tempo (num disco
+// real, 17 leituras e 2,4 MB parseados: ~18 ms com a thread presa). Dentro de
+// withColdReadBudget as leituras param depois de COLD_READ_BUDGET_MS gastos nelas,
+// sempre com ao menos uma, para a fila andar. Orçamento 0 não lê nada frio: é o
+// do get do renderer, que devolve o que há em cache e deixa o resto para o push.
+// As que ficaram de fora não viram miss: respondem o que já havia (ou null), e
+// quem assina onColdReadsDeferred agenda a construção seguinte. Fora do grafo,
+// sem orçamento ativo, lê sempre.
+export const COLD_READ_BUDGET_MS = 3
+let coldBudget: { limitMs: number; spentMs: number; reads: number; deferred: boolean } | null =
+  null
+const deferredListeners = new Set<() => void>()
+
+export function withColdReadBudget<T>(
+  fn: () => T,
+  limitMs = COLD_READ_BUDGET_MS,
+): { value: T; deferred: boolean } {
+  const budget = { limitMs, spentMs: 0, reads: 0, deferred: false }
+  coldBudget = budget
+  let value: T
+  try {
+    value = fn()
+  } finally {
+    coldBudget = null
+  }
+  if (budget.deferred) for (const listener of deferredListeners) listener()
+  return { value, deferred: budget.deferred }
+}
+
+export function onColdReadsDeferred(listener: () => void): () => void {
+  deferredListeners.add(listener)
+  return () => deferredListeners.delete(listener)
+}
+
+function coldReadDeferred(): boolean {
+  if (!coldBudget) return false
+  const { limitMs, spentMs, reads } = coldBudget
+  if (limitMs > 0 && (reads === 0 || spentMs < limitMs)) return false
+  coldBudget.deferred = true
+  return true
+}
+
+function timedColdRead<T>(read: () => T): T {
+  const start = performance.now()
+  try {
+    return read()
+  } finally {
+    if (coldBudget) {
+      coldBudget.spentMs += performance.now() - start
+      coldBudget.reads++
+    }
+  }
+}
+
 function readHead(path: string): string {
   const fd = openSync(path, 'r')
   try {
@@ -171,10 +227,11 @@ export function readFirstPrompt(
 
   const path = lookup(ccSessionId)
   if (!path && live) want(ccSessionId)
+  if (path && coldReadDeferred()) return null
   let prompt: string | null = null
   if (path) {
     try {
-      prompt = firstUserPrompt(parseChatMessages(readHead(path)))
+      prompt = timedColdRead(() => firstUserPrompt(parseChatMessages(readHead(path))))
     } catch (err) {
       console.warn(`[session-purpose] falha ao ler o transcript de ${ccSessionId}:`, err)
     }
@@ -223,10 +280,11 @@ export function readLastPrompt(
   const hit = lastSeen.get(ccSessionId)
   if (hit && (hit.final || now - hit.at < LIVE_RETRY_MS)) return hit.text
   const path = lookup(ccSessionId)
+  if (path && coldReadDeferred()) return hit?.text ?? null
   let text: string | null = null
   if (path) {
     try {
-      text = lastUserPrompt(parseChatMessages(readTail(path)))
+      text = timedColdRead(() => lastUserPrompt(parseChatMessages(readTail(path))))
     } catch (err) {
       console.warn(`[session-purpose] falha ao ler o fim do transcript de ${ccSessionId}:`, err)
     }

@@ -17,6 +17,7 @@ vi.mock('@/features/sessions/Terminal', () => ({ Terminal: () => null }))
 // (assert nativo "(env) != nullptr" no ~Statement, o "Worker exited" da baseline).
 vi.mock('./AllMothers', () => ({ AllMothers: () => null }))
 vi.mock('../../../electron/main/services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
   findTranscriptPath: () => null,
 }))
 vi.mock('../../../electron/main/services/session-activity', () => ({
