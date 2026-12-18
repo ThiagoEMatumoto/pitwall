@@ -358,6 +358,8 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
   const [grownFrom, setGrownFrom] = useState<number | null>(null)
   let growFrom =
     windowFrom === null && windowStart !== null ? rows.length - CHAT_FIRST_PAINT_ROWS : grownFrom
+  // A conversa pode encolher enquanto a janela cresce (rewind): o fim segue montado.
+  if (growFrom !== null) growFrom = Math.min(growFrom, rows.length - CHAT_FIRST_PAINT_ROWS)
   if (growFrom !== null && (windowStart === null || growFrom <= windowStart)) growFrom = null
   if (windowStart !== windowFrom) setWindowFrom(windowStart)
   if (growFrom !== grownFrom) setGrownFrom(growFrom)

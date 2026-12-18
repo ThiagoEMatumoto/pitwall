@@ -535,12 +535,20 @@ describe('janela de linhas (contadores da sonda)', () => {
   it('colado no fim, segue colado enquanto a janela cresce', () => {
     transcript.messages = parseChatMessages(turns(100).join('\n'))
     let el: HTMLElement | undefined
-    openRecording('g2', () => {
+    const seen: Array<{ rows: number; stuck: boolean; anchoring: string }> = []
+    openRecording('g2', (rows) => {
+      // A medida entra depois dos efeitos do 1º commit: a partir do 2º, cada commit conta.
+      if (el) seen.push({ rows, stuck: el.scrollTop === el.scrollHeight, anchoring: el.style.overflowAnchor })
       el ??= measured()
     })
 
     expect(rowsEl().children).toHaveLength(CHAT_WINDOW_ROWS)
     expect(el!.scrollTop).toBe(CHAT_WINDOW_ROWS * 40)
+    expect(seen.length).toBeGreaterThan(1)
+    expect(seen.every((c) => c.stuck)).toBe(true)
+    // Anchoring nativo desligado só enquanto cresce.
+    expect(seen.filter((c) => c.rows < CHAT_WINDOW_ROWS).every((c) => c.anchoring === 'none')).toBe(true)
+    expect(seen.at(-1)?.anchoring).toBe('')
   })
 
   it('lendo enquanto a janela cresce, o que está na tela não se move', () => {
@@ -560,6 +568,7 @@ describe('janela de linhas (contadores da sonda)', () => {
     expect(rowsEl().children).toHaveLength(CHAT_WINDOW_ROWS)
     const after = CHAT_WINDOW_ROWS - CHAT_FIRST_PAINT_ROWS - CHAT_GROW_ROWS
     expect(el!.scrollTop).toBe(700 + after * 40)
+    expect(el!.style.overflowAnchor).toBe('')
     expect(screen.getByRole('button', { name: /Ir para o fim/ })).toBeInTheDocument()
   })
 
@@ -580,7 +589,26 @@ describe('janela de linhas (contadores da sonda)', () => {
     expect(el!.scrollTop).toBe(100 + after * 40)
   })
 
-  it('conversa menor que a primeira pintura monta tudo num commit só', () => {
+  it('a conversa encolhe no meio do crescimento (rewind): o fim segue montado', () => {
+    transcript.messages = parseChatMessages(turns(100).join('\n'))
+    const seen: number[] = []
+    let shrunk = false
+    openRecording('g6', (rows) => {
+      seen.push(rows)
+      if (shrunk || rows <= CHAT_FIRST_PAINT_ROWS) return
+      shrunk = true
+      transcript.messages = parseChatMessages(turns(10).join('\n'))
+      transcript.listeners.forEach((refresh) => refresh())
+    })
+
+    const afterShrink = seen.slice(seen.findIndex((n) => n > CHAT_FIRST_PAINT_ROWS) + 1)
+    expect(afterShrink.length).toBeGreaterThan(0)
+    expect(afterShrink.every((n) => n > 0)).toBe(true)
+    expect(rowsEl().children).toHaveLength(40)
+    expect(screen.getByText(/^pronto 9\./)).toBeInTheDocument()
+  })
+
+  it('conversa menor que a primeira pintura não cresce: todo commit tem todas as linhas', () => {
     transcript.messages = parseChatMessages(turns(5).join('\n'))
     const { commits } = openRecording('g4')
     expect(commits.every((n) => n === 20)).toBe(true)
