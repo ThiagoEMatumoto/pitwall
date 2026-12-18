@@ -6,7 +6,7 @@ describe('statusDotView', () => {
   it('working → accent label with pulse', () => {
     expect(statusDotView('working')).toEqual({
       label: 'Trabalhando',
-      className: 'text-[var(--color-accent)]',
+      className: 'text-accent',
       pulse: true,
     })
   })
@@ -14,7 +14,7 @@ describe('statusDotView', () => {
   it('waiting → warning label', () => {
     expect(statusDotView('waiting')).toEqual({
       label: 'Aguardando você',
-      className: 'text-[var(--color-warning)]',
+      className: 'text-warning',
     })
   })
 
@@ -23,14 +23,14 @@ describe('statusDotView', () => {
     expect(statusDotView('starting')).toMatchObject({ label: 'Iniciando', pulse: true })
     expect(statusDotView('ended').label).toBe('Encerrada')
     for (const s of ['idle', 'starting', 'ended'] as const) {
-      expect(statusDotView(s).className).toBe('text-[var(--color-text-dim)]')
+      expect(statusDotView(s).className).toBe('text-text-dim')
     }
   })
 
   it('undefined → generic Running (success)', () => {
     expect(statusDotView(undefined)).toEqual({
       label: 'Running',
-      className: 'text-[var(--color-success)]',
+      className: 'text-success',
     })
   })
 })

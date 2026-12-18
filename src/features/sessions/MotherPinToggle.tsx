@@ -28,10 +28,10 @@ export function MotherPinToggle({
         e.stopPropagation()
         onToggle()
       }}
-      className={`flex shrink-0 items-center justify-center rounded p-1 leading-none transition-[color,opacity,background-color] duration-150 ease-out motion-reduce:transition-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)] ${
+      className={`flex shrink-0 items-center justify-center rounded-control p-g1 transition-[color,opacity,background-color] duration-(--duration-fast) ease-enter motion-reduce:transition-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent ${
         pinned
-          ? 'text-[var(--color-accent)] hover:bg-[var(--color-surface-2)]'
-          : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
+          ? 'text-accent hover:bg-surface-2'
+          : 'text-text-dim hover:bg-surface-2 hover:text-text'
       } ${className}`}
     >
       <Icon as={Crown} size={size} className={pinned ? 'fill-current' : undefined} />

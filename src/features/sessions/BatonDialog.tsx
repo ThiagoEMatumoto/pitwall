@@ -236,7 +236,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             {needsBriefing && (
               <span
                 data-testid="baton-briefing-required"
-                className="mr-auto self-center text-xs text-[var(--color-warning)]"
+                className="mr-auto self-center text-caption text-warning"
               >
                 Escreva o briefing para subir a sucessora.
               </span>
@@ -257,36 +257,36 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
         )
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-g4">
         {/* A distinção que o usuário precisa fazer NESTA tela: /compact encolhe
             esta conversa; o bastão começa outra, limpa, herdando só o essencial. */}
-        <p className="text-xs leading-relaxed text-[var(--color-text-dim)]">
-          Uma sessão <strong className="text-[var(--color-text)]">nova</strong>, de contexto limpo,
+        <p className="text-caption leading-relaxed text-text-dim">
+          Uma sessão <strong className="text-text">nova</strong>, de contexto limpo,
           assume o trabalho levando o briefing abaixo.{' '}
-          <strong className="text-[var(--color-text)]">Não é /compact</strong>: aquele condensa o
+          <strong className="text-text">Não é /compact</strong>: aquele condensa o
           histórico desta mesma conversa. Esta sessão{' '}
-          <strong className="text-[var(--color-text)]">continua viva</strong> — encerre quando
+          <strong className="text-text">continua viva</strong> — encerre quando
           quiser.
         </p>
 
-        <div className="flex flex-col gap-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-dim)]">
+        <div className="flex flex-col gap-g1 rounded-control border border-border px-g3 py-g2 text-caption text-text-dim">
           <span>
             A sucessora sobe no mesmo repo
             {repoLabel ? (
               <>
                 {' '}
-                (<span className="text-[var(--color-text)]">{repoLabel}</span>)
+                (<span className="text-text">{repoLabel}</span>)
               </>
             ) : null}{' '}
             e herda a feature vinculada a esta sessão.
           </span>
           {children.length > 0 && (
-            <span data-testid="baton-mother-mode" className="flex items-start gap-1.5">
-              <Icon as={Crown} size={12} className="mt-px shrink-0 text-[var(--color-accent)]" />
+            <span data-testid="baton-mother-mode" className="flex items-start gap-g1">
+              <Icon as={Crown} size={12} className="mt-px shrink-0 text-accent" />
               <span>
-                Esta sessão é a <span className="text-[var(--color-text)]">mãe</span> de{' '}
+                Esta sessão é a <span className="text-text">mãe</span> de{' '}
                 {children.length} {children.length === 1 ? 'filha' : 'filhas'} (
-                <span className="text-[var(--color-text)]">{childNames.join(', ')}</span>). A
+                <span className="text-text">{childNames.join(', ')}</span>). A
                 sucessora assume a liderança com um endereço novo: os handoffs passam para ela, cada
                 filha viva recebe uma nota no terminal (uma filha parada num menu pode não
                 recebê-la) e esta sessão fica como "bastão passado".
@@ -296,11 +296,11 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
           {inherited && (
             <span data-testid="baton-inherits-child">
               Esta sessão é filha de handoff: a sucessora{' '}
-              <span className="text-[var(--color-text)]">continua como filha</span>
+              <span className="text-text">continua como filha</span>
               {motherName ? (
                 <>
                   {' '}
-                  da mesma mãe (<span className="text-[var(--color-text)]">{motherName}</span>)
+                  da mesma mãe (<span className="text-text">{motherName}</span>)
                 </>
               ) : (
                 ' da mesma mãe'
@@ -313,9 +313,9 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
         {phase === 'distilling' && (
           <div
             data-testid="baton-loading"
-            className="flex flex-col gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-6 text-center text-xs text-[var(--color-text-dim)]"
+            className="flex flex-col gap-g1 rounded-control border border-border bg-surface-2 px-g3 py-g5 text-center text-caption text-text-dim"
           >
-            <span className="text-[var(--color-text)]">Destilando o transcript… ({elapsed}s)</span>
+            <span className="text-text">Destilando o transcript… ({elapsed}s)</span>
             <span>
               O Claude está relendo a conversa inteira: costuma levar dezenas de segundos e desiste
               em 90s.
@@ -333,7 +333,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             data-testid="baton-error"
             // Aviso, não erro: o fallback é esperado e recuperável (escrever à mão).
             // Vermelho fica para a falha que bloqueia; o botão vai na mesma linha.
-            className="flex items-center gap-2 rounded-md border px-3 py-2 text-xs"
+            className="flex items-center gap-g2 rounded-control border px-g3 py-g2 text-caption"
             style={{
               borderColor: 'color-mix(in srgb, var(--color-warning) 45%, transparent)',
               color: 'var(--color-warning)',
@@ -354,7 +354,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
         {phase === 'passed' && passed && (
           <div
             data-testid="baton-alias-changed"
-            className="flex items-start gap-1.5 rounded-md border px-3 py-3 text-xs"
+            className="flex items-start gap-g1 rounded-control border px-g3 py-g3 text-caption"
             style={{
               borderColor: 'color-mix(in srgb, var(--color-warning) 45%, transparent)',
               color: 'var(--color-warning)',
@@ -375,7 +375,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             {error && phase !== 'error' && (
               <div
                 data-testid="baton-pass-error"
-                className="rounded-md border px-3 py-2 text-xs"
+                className="rounded-control border px-g3 py-g2 text-caption"
                 style={{
                   borderColor: 'color-mix(in srgb, var(--color-danger) 45%, transparent)',
                   color: 'var(--color-danger)',
@@ -385,7 +385,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
               </div>
             )}
             <div className="w-full">
-              <label className="mb-1 block text-xs text-[var(--color-text-dim)]">
+              <label className="mb-g1 block text-caption text-text-dim">
                 {phase === 'ready' || phase === 'passing'
                   ? 'Briefing da sucessora — leia e corrija; é isto que ela vai saber'
                   : 'Briefing da sucessora — escreva o estado atual, as decisões e o próximo passo'}
@@ -400,10 +400,10 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
                 spellCheck={false}
                 // Cresce com o texto entre 200px e 40vh: fixo em 18 linhas (~460px), empurrava
                 // os campos opcionais para baixo do rodapé, cortados pela metade.
-                className="max-h-[40vh] min-h-[200px] w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs leading-relaxed outline-none [field-sizing:content] focus:border-[var(--color-accent)]"
+                className="max-h-[40vh] min-h-[200px] w-full resize-y rounded-control border border-border bg-bg px-g3 py-g2 font-mono text-caption leading-relaxed outline-none [field-sizing:content] focus:border-accent"
               />
             </div>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-end gap-g3">
               <div className="min-w-[16rem] flex-1">
                 <Input
                   label="Primeiro passo da sucessora (opcional)"

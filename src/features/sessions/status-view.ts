@@ -14,17 +14,17 @@ export interface StatusDotView {
 export function statusDotView(status: SessionActivity['status'] | undefined): StatusDotView {
   switch (status) {
     case 'working':
-      return { label: 'Trabalhando', className: 'text-[var(--color-accent)]', pulse: true }
+      return { label: 'Trabalhando', className: 'text-accent', pulse: true }
     case 'waiting':
-      return { label: 'Aguardando você', className: 'text-[var(--color-warning)]' }
+      return { label: 'Aguardando você', className: 'text-warning' }
     case 'idle':
-      return { label: 'Ocioso', className: 'text-[var(--color-text-dim)]' }
+      return { label: 'Ocioso', className: 'text-text-dim' }
     case 'starting':
-      return { label: 'Iniciando', className: 'text-[var(--color-text-dim)]', pulse: true }
+      return { label: 'Iniciando', className: 'text-text-dim', pulse: true }
     case 'ended':
-      return { label: 'Encerrada', className: 'text-[var(--color-text-dim)]' }
+      return { label: 'Encerrada', className: 'text-text-dim' }
     default:
-      return { label: 'Running', className: 'text-[var(--color-success)]' }
+      return { label: 'Running', className: 'text-success' }
   }
 }
 

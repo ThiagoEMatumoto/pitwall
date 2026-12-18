@@ -22,7 +22,7 @@ const URGENCY: Record<SessionGraphNode['status'], number> = {
 }
 
 function dotClass(node: SessionGraphNode): string {
-  if (node.attentionReason === 'handoff-input') return 'text-[var(--color-danger)]'
+  if (node.attentionReason === 'handoff-input') return 'text-danger'
   return statusDotView(node.status).className
 }
 
@@ -64,10 +64,10 @@ function Chip({ testId, dotOf, title, onClick, disabled = false, prefix, childre
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onClick}
       title={disabled ? `${title}\n${CLOSED_HINT}` : title}
-      className="flex aria-disabled:cursor-default aria-disabled:opacity-60 max-w-[180px] shrink items-center gap-1 rounded-full border border-[var(--color-border)] px-1.5 py-px text-caption text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]"
+      className="flex aria-disabled:cursor-default aria-disabled:opacity-60 max-w-[180px] shrink items-center gap-g1 rounded-full border border-border px-g1 py-px text-caption text-text-dim hover:border-accent hover:text-text focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
     >
       <span aria-hidden className={`shrink-0 ${dotClass(dotOf)}`}>
-        <span className="block h-1.5 w-1.5 rounded-full bg-current" />
+        <span className="block size-g1 rounded-full bg-current" />
       </span>
       <span className="flex min-w-0">
         {prefix && <span className="shrink-0 whitespace-pre">{`${prefix} `}</span>}
@@ -259,7 +259,7 @@ export function ConnectedChips({
       aria-label="Sessões relacionadas"
       // Piso de largura: sem ele o título (que também trunca) espreme a faixa até
       // sobrar só o prefixo do 1º chip, sem nome nenhum.
-      className={`flex ${shrink ? 'min-w-0' : 'min-w-[min(100%,11.5rem)]'} shrink items-center gap-1 overflow-hidden`}
+      className={`flex ${shrink ? 'min-w-0' : 'min-w-[min(100%,11.5rem)]'} shrink items-center gap-g1 overflow-hidden`}
     >
       {chips}
     </div>

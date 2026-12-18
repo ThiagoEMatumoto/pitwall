@@ -52,7 +52,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
   }
 
   return (
-    <div className="relative flex min-w-0 shrink items-center gap-1">
+    <div className="relative flex min-w-0 shrink items-center gap-g1">
       {feature && (
         <button
           type="button"
@@ -60,7 +60,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
           onClick={() => navigateToFeature(feature.id)}
           title={`Voltar para a feature: ${feature.title}`}
           aria-label={`Voltar para a feature ${feature.title}`}
-          className="flex min-w-0 shrink items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-caption text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+          className="flex min-w-0 shrink items-center gap-g1 rounded-full border border-border bg-bg px-g2 py-g0h text-caption text-text-dim transition hover:border-accent hover:text-text"
         >
           <Icon as={Target} size={10} />
           <span className={`${iconOnly ? 'max-w-20' : 'max-w-32'} truncate`}>{feature.title}</span>
@@ -83,7 +83,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
             onClick={toggle}
             title="Trocar a frente desta sessão"
             aria-label="Trocar a frente desta sessão"
-            className={`shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition-opacity focus-visible:opacity-100 group-hover:opacity-100 hover:text-[var(--color-accent)] ${
+            className={`shrink-0 rounded-control p-g0h text-text-dim transition-opacity focus-visible:opacity-100 group-hover:opacity-100 hover:text-accent ${
               open ? 'opacity-100' : 'opacity-0'
             }`}
           >
@@ -96,7 +96,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
             onClick={toggle}
             title="Vincular esta sessão a uma frente de trabalho"
             aria-label="Vincular a uma frente"
-            className={`flex shrink-0 items-center gap-1 rounded-full border border-dashed border-[var(--color-border)] px-2 py-0.5 text-caption text-[var(--color-text-dim)] transition focus-visible:opacity-100 group-hover:opacity-100 hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${
+            className={`flex shrink-0 items-center gap-g1 rounded-full border border-dashed border-border px-g2 py-g0h text-caption text-text-dim transition focus-visible:opacity-100 group-hover:opacity-100 hover:border-accent hover:text-text ${
               open ? 'opacity-100' : 'opacity-0'
             }`}
           >

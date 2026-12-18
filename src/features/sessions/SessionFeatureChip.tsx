@@ -80,7 +80,7 @@ export function SessionFeatureChip({
   if (!featureId || !title) return null
 
   const label = `Voltar para a feature: ${title}`
-  const shared = 'shrink-0 cursor-pointer outline-none transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]'
+  const shared = 'shrink-0 cursor-pointer outline-none transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent'
 
   return (
     <span
@@ -99,12 +99,12 @@ export function SessionFeatureChip({
       }}
       className={
         density === 'dot'
-          ? `${shared} inline-flex items-center rounded-full text-[var(--color-accent)] opacity-70 hover:opacity-100 ${className ?? ''}`
-          : `${shared} inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-caption text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${className ?? ''}`
+          ? `${shared} inline-flex items-center rounded-full text-accent opacity-70 hover:opacity-100 ${className ?? ''}`
+          : `${shared} inline-flex min-w-0 max-w-full items-center gap-g1 rounded-full border border-border bg-bg px-g1 py-g0h text-caption text-text-dim hover:border-accent hover:text-text ${className ?? ''}`
       }
     >
       <Icon as={Target} size={density === 'dot' ? 11 : 10} className="shrink-0" />
-      {density === 'chip' && <span className="max-w-28 truncate">{title}</span>}
+      {density === 'chip' && <span className="max-w-g24 truncate">{title}</span>}
     </span>
   )
 }

@@ -335,13 +335,13 @@ export function SpawnSessionDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-g4">
         {providerChoice && (
           <div>
-            <label className="mb-1 block text-xs text-[var(--color-text-dim)]">Agente</label>
+            <label className="mb-g1 block text-caption text-text-dim">Agente</label>
             <div
               data-testid="spawn-provider"
-              className="inline-flex overflow-hidden rounded-md border border-[var(--color-border)]"
+              className="inline-flex overflow-hidden rounded-control border border-border"
             >
               {PROVIDER_OPTIONS.map((opt) => (
                 <button
@@ -350,10 +350,10 @@ export function SpawnSessionDialog({
                   data-provider={opt.value}
                   aria-pressed={provider === opt.value}
                   onClick={() => pickProvider(opt.value)}
-                  className={`px-3 py-1.5 text-xs transition ${
+                  className={`px-g3 py-g1 text-caption transition ${
                     provider === opt.value
-                      ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                      : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]'
+                      ? 'bg-surface-2 text-accent'
+                      : 'text-text-dim hover:bg-surface hover:text-text'
                   }`}
                 >
                   {opt.label}
@@ -361,7 +361,7 @@ export function SpawnSessionDialog({
               ))}
             </div>
             {isCodex && (
-              <div className="mt-1.5 text-caption text-[var(--color-text-dim)]">
+              <div className="mt-g1 text-caption text-text-dim">
                 Experimental: abre no terminal, sem Chat View e sem retomar depois. O status vem da
                 tela (trabalhando enquanto imprime, ocioso quando para).
               </div>
@@ -371,20 +371,20 @@ export function SpawnSessionDialog({
 
         {!isCodex && (
           <div>
-            <label className="mb-1 block text-xs text-[var(--color-text-dim)]">
+            <label className="mb-g1 block text-caption text-text-dim">
               Modo de trabalho
             </label>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-g1">
               {WORK_MODE_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => applyPreset(preset.id)}
                   title={preset.description}
-                  className={`rounded-full border px-3 py-1 text-xs transition ${
+                  className={`rounded-full border px-g3 py-g1 text-caption transition ${
                     selectedPreset === preset.id
-                      ? 'border-[var(--color-accent)] bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                      : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
+                      ? 'border-accent bg-surface-2 text-accent'
+                      : 'border-border text-text-dim hover:text-text'
                   }`}
                 >
                   {preset.label}
@@ -406,21 +406,21 @@ export function SpawnSessionDialog({
         />
 
         {onConfirmChild && !isCodex && (
-          <div className="flex flex-col gap-3 rounded-md border border-[var(--color-border)] p-3">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text-dim)]">
+          <div className="flex flex-col gap-g3 rounded-control border border-border p-g3">
+            <label className="flex cursor-pointer items-center gap-g2 text-caption text-text-dim">
               <input
                 type="checkbox"
                 data-testid="as-child-toggle"
                 checked={asChild}
                 onChange={(e) => setAsChild(e.target.checked)}
-                className="size-3.5 accent-[var(--color-accent)]"
+                className="size-g3 accent-accent"
               />
               Abrir como sessão filha
             </label>
             {asChild && (
               <>
                 <div className="w-full">
-                  <label className="mb-1 block text-xs text-[var(--color-text-dim)]">
+                  <label className="mb-g1 block text-caption text-text-dim">
                     Tarefa da filha
                   </label>
                   <textarea
@@ -429,11 +429,11 @@ export function SpawnSessionDialog({
                     onChange={(e) => setChildTask(e.target.value)}
                     placeholder="O que ela vai fazer — vira o escopo do apelido"
                     rows={2}
-                    className="w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+                    className="w-full resize-y rounded-control border border-border bg-bg px-g3 py-g2 text-label outline-none focus:border-accent"
                   />
                 </div>
                 <MotherSessionPicker value={motherSessionId} onChange={setMotherSessionId} />
-                <div className="text-caption text-[var(--color-text-dim)]">
+                <div className="text-caption text-text-dim">
                   A filha não abre aba: nasce no painel lateral, com apelido gerado a partir da
                   tarefa. O nome acima é ignorado.
                 </div>
@@ -443,19 +443,19 @@ export function SpawnSessionDialog({
         )}
 
         {!isCodex && (
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-g4">
             <div>
-              <label className="mb-1 block text-xs text-[var(--color-text-dim)]">Modelo</label>
-              <div className="inline-flex overflow-hidden rounded-md border border-[var(--color-border)]">
+              <label className="mb-g1 block text-caption text-text-dim">Modelo</label>
+              <div className="inline-flex overflow-hidden rounded-control border border-border">
                 {MODEL_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setModel(opt.value)}
-                    className={`px-3 py-1.5 text-xs transition ${
+                    className={`px-g3 py-g1 text-caption transition ${
                       model === opt.value
-                        ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                        : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]'
+                        ? 'bg-surface-2 text-accent'
+                        : 'text-text-dim hover:bg-surface hover:text-text'
                     }`}
                   >
                     {opt.label}
@@ -465,17 +465,17 @@ export function SpawnSessionDialog({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[var(--color-text-dim)]">Esforço</label>
-              <div className="inline-flex overflow-hidden rounded-md border border-[var(--color-border)]">
+              <label className="mb-g1 block text-caption text-text-dim">Esforço</label>
+              <div className="inline-flex overflow-hidden rounded-control border border-border">
                 {EFFORT_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setEffort(opt.value)}
-                    className={`px-3 py-1.5 text-xs transition ${
+                    className={`px-g3 py-g1 text-caption transition ${
                       effort === opt.value
-                        ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                        : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]'
+                        ? 'bg-surface-2 text-accent'
+                        : 'text-text-dim hover:bg-surface hover:text-text'
                     }`}
                   >
                     {opt.label}
@@ -485,17 +485,17 @@ export function SpawnSessionDialog({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[var(--color-text-dim)]">Advisor</label>
-              <div className="inline-flex overflow-hidden rounded-md border border-[var(--color-border)]">
+              <label className="mb-g1 block text-caption text-text-dim">Advisor</label>
+              <div className="inline-flex overflow-hidden rounded-control border border-border">
                 {ADVISOR_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setAdvisorModel(opt.value)}
-                    className={`px-3 py-1.5 text-xs transition ${
+                    className={`px-g3 py-g1 text-caption transition ${
                       advisorModel === opt.value
-                        ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                        : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]'
+                        ? 'bg-surface-2 text-accent'
+                        : 'text-text-dim hover:bg-surface hover:text-text'
                     }`}
                   >
                     {opt.label}
@@ -503,24 +503,24 @@ export function SpawnSessionDialog({
                 ))}
               </div>
               {advisorModel && (
-                <div className="mt-1 text-caption text-[var(--color-text-dim)]">
+                <div className="mt-g1 text-caption text-text-dim">
                   Experimental — só Anthropic API direta.
                 </div>
               )}
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[var(--color-text-dim)]">Abrir em</label>
-              <div className="inline-flex overflow-hidden rounded-md border border-[var(--color-border)]">
+              <label className="mb-g1 block text-caption text-text-dim">Abrir em</label>
+              <div className="inline-flex overflow-hidden rounded-control border border-border">
                 {PANE_MODE_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setPaneMode(opt.value)}
-                    className={`px-3 py-1.5 text-xs transition ${
+                    className={`px-g3 py-g1 text-caption transition ${
                       paneMode === opt.value
-                        ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                        : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]'
+                        ? 'bg-surface-2 text-accent'
+                        : 'text-text-dim hover:bg-surface hover:text-text'
                     }`}
                   >
                     {opt.label}
@@ -532,17 +532,17 @@ export function SpawnSessionDialog({
         )}
 
         <div>
-          <label className="mb-1 block text-xs text-[var(--color-text-dim)]">Permissão</label>
-          <div className="inline-flex max-w-full flex-wrap overflow-hidden rounded-md border border-[var(--color-border)]">
+          <label className="mb-g1 block text-caption text-text-dim">Permissão</label>
+          <div className="inline-flex max-w-full flex-wrap overflow-hidden rounded-control border border-border">
             {(isCodex ? CODEX_PERMISSION_OPTIONS : PERMISSION_OPTIONS).map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => pickPermission(opt.value)}
-                className={`shrink-0 px-3 py-1.5 text-xs transition ${
+                className={`shrink-0 px-g3 py-g1 text-caption transition ${
                   permission === opt.value
-                    ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
-                    : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]'
+                    ? 'bg-surface-2 text-accent'
+                    : 'text-text-dim hover:bg-surface hover:text-text'
                 }`}
               >
                 {opt.label}
@@ -550,7 +550,7 @@ export function SpawnSessionDialog({
             ))}
           </div>
           {!isCodex && permission === 'bypassPermissions' && (
-            <div className="mt-1.5 text-caption text-[var(--color-danger)]">
+            <div className="mt-g1 text-caption text-danger">
               Bypass pula TODAS as permissões — o Claude executa qualquer ação sem perguntar. Clique
               em "Confirmar bypass" para prosseguir.
             </div>
@@ -558,13 +558,13 @@ export function SpawnSessionDialog({
         </div>
 
         {!isCodex && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--color-text-dim)]">
+          <div className="flex flex-wrap items-center justify-between gap-g2">
+            <label className="flex cursor-pointer items-center gap-g2 text-caption text-text-dim">
               <input
                 type="checkbox"
                 checked={saveAsRepoDefault}
                 onChange={(e) => setSaveAsRepoDefault(e.target.checked)}
-                className="size-3.5 accent-[var(--color-accent)]"
+                className="size-g3 accent-accent"
               />
               Salvar como padrão deste repo (modelo/esforço/permissão/advisor/painel)
             </label>
@@ -572,7 +572,7 @@ export function SpawnSessionDialog({
               <button
                 type="button"
                 onClick={clearRepoDefaults}
-                className="text-caption text-[var(--color-text-dim)] underline decoration-dotted hover:text-[var(--color-text)]"
+                className="text-caption text-text-dim underline decoration-dotted hover:text-text"
                 title="Remove o override deste repo e volta aos defaults globais"
               >
                 Padrões deste repo aplicados — limpar
@@ -582,7 +582,7 @@ export function SpawnSessionDialog({
         )}
 
         <div className="w-full">
-          <label className="mb-1 block text-xs text-[var(--color-text-dim)]">
+          <label className="mb-g1 block text-caption text-text-dim">
             Feature (opcional)
           </label>
           <div className="relative w-full">
@@ -591,14 +591,14 @@ export function SpawnSessionDialog({
               data-testid="spawn-feature-select"
               data-feature-id={selectedFeature}
               onClick={() => setFeaturePickerOpen((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-left text-sm outline-none focus:border-[var(--color-accent)]"
+              className="flex w-full items-center justify-between gap-g2 rounded-control border border-border bg-bg px-g3 py-g2 text-left text-label outline-none focus:border-accent"
             >
-              <span className={selectedFeatureItem ? '' : 'text-[var(--color-text-dim)]'}>
+              <span className={selectedFeatureItem ? '' : 'text-text-dim'}>
                 {selectedFeatureItem
                   ? `${selectedFeatureItem.title} (${STATUS_META[selectedFeatureItem.status].label})`
                   : '— sem vínculo —'}
               </span>
-              <Icon as={ChevronDown} size={14} className="shrink-0 text-[var(--color-text-dim)]" />
+              <Icon as={ChevronDown} size={14} className="shrink-0 text-text-dim" />
             </button>
             {featurePickerOpen && (
               <FeaturePicker
@@ -618,7 +618,7 @@ export function SpawnSessionDialog({
         </div>
 
         <div className="w-full">
-          <label className="mb-1 block text-xs text-[var(--color-text-dim)]">
+          <label className="mb-g1 block text-caption text-text-dim">
             Objetivo da sessão
           </label>
           <textarea
@@ -626,14 +626,14 @@ export function SpawnSessionDialog({
             onChange={(e) => setObjective(e.target.value)}
             placeholder="Descreva o que vai fazer — sugerimos uma feature relacionada"
             rows={2}
-            className="w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+            className="w-full resize-y rounded-control border border-border bg-bg px-g3 py-g2 text-label outline-none focus:border-accent"
           />
           {suggestions.length > 0 && (
-            <div className="mt-2">
-              <div className="mb-1 text-caption text-[var(--color-text-dim)]">
+            <div className="mt-g2">
+              <div className="mb-g1 text-caption text-text-dim">
                 Features relacionadas:
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-g1">
                 {suggestions.map(({ feature }) => {
                   const on = selectedFeature === feature.id
                   const meta = STATUS_META[feature.status]
@@ -642,15 +642,15 @@ export function SpawnSessionDialog({
                       key={feature.id}
                       type="button"
                       onClick={() => setSelectedFeature(on ? '' : feature.id)}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition ${
+                      className={`inline-flex items-center gap-g1 rounded-full border px-g2 py-g0h text-caption transition ${
                         on
-                          ? 'border-[var(--color-accent)] bg-[var(--color-surface-2)] text-[var(--color-text)]'
-                          : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
+                          ? 'border-accent bg-surface-2 text-text'
+                          : 'border-border text-text-dim hover:text-text'
                       }`}
                       title={meta.label}
                     >
                       <span
-                        className="h-1.5 w-1.5 rounded-full"
+                        className="size-g1 rounded-full"
                         style={{ background: meta.color }}
                       />
                       {feature.title}

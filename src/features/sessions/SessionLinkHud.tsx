@@ -73,7 +73,7 @@ export function SessionLinkHud() {
       aria-hidden={visible ? undefined : true}
       data-visible={visible}
       data-node={node?.sessionId ?? ''}
-      className="pointer-events-none fixed left-1/2 z-[1100] flex max-w-[min(560px,80vw)] -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs shadow-lg transition-opacity duration-150 motion-reduce:transition-none"
+      className="pointer-events-none fixed left-1/2 z-[1100] flex max-w-[min(560px,80vw)] -translate-x-1/2 items-center gap-g2 rounded-full border px-g3 py-g1 text-caption shadow-elevation-2 transition-opacity duration-(--duration-fast) motion-reduce:transition-none"
       style={{
         top,
         opacity: visible ? 1 : 0,
@@ -86,12 +86,12 @@ export function SessionLinkHud() {
         (node ? (
           <>
             <span aria-hidden className={`shrink-0 ${dot.className}`}>
-              <span className="block h-1.5 w-1.5 rounded-full bg-current" />
+              <span className="block size-g1 rounded-full bg-current" />
             </span>
             <span className="truncate">{text}</span>
           </>
         ) : (
-          <span className="text-[var(--color-text-dim)]">{text}</span>
+          <span className="text-text-dim">{text}</span>
         ))}
     </div>
   )

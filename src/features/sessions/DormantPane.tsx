@@ -7,7 +7,7 @@ export const DORMANT_BADGE = 'dormindo — clique para acordar'
 export const HIBERNATED_BADGE = 'hibernada — clique para acordar'
 
 const FOCUS_RING =
-  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]'
+  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 // Aba restaurada sem processo (lazy restore). Não monta Terminal nem faz IPC: o
 // id da sessão é sintético. Montar NÃO acorda (o dockview monta todas as abas);
@@ -31,28 +31,28 @@ export function DormantPane({
   return (
     <div
       data-testid="dormant-pane"
-      className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--color-bg)] p-6 text-center"
+      className="flex h-full w-full flex-col items-center justify-center gap-g3 bg-bg p-g5 text-center"
     >
       <Icon
         as={pane.restoreError ? AlertTriangle : Moon}
         aria-hidden
-        className="text-[var(--color-text-dim)]"
+        className="text-text-dim"
       />
       <div className="min-w-0">
-        <div className="truncate text-sm text-[var(--color-text)]">{title}</div>
+        <div className="truncate text-label text-text">{title}</div>
         {subtitle !== title && (
-          <div className="truncate text-xs text-[var(--color-text-dim)]">{subtitle}</div>
+          <div className="truncate text-caption text-text-dim">{subtitle}</div>
         )}
       </div>
       {pane.restoreError ? (
-        <div role="alert" className="max-w-md text-xs text-[var(--color-text-dim)]">
+        <div role="alert" className="max-w-md text-caption text-text-dim">
           Não deu para retomar: {pane.restoreError}
         </div>
       ) : (
         <button
           type="button"
           onClick={onWake}
-          className={`rounded-full border border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${FOCUS_RING}`}
+          className={`rounded-full border border-border px-g2 py-g0h text-caption text-text-dim hover:border-accent hover:text-text ${FOCUS_RING}`}
         >
           {pane.dormantReason === 'hibernated' ? HIBERNATED_BADGE : DORMANT_BADGE}
         </button>
@@ -61,7 +61,7 @@ export function DormantPane({
         type="button"
         onClick={onWake}
         aria-label={`Retomar ${title}`}
-        className={`rounded-md bg-[var(--color-accent)] px-3 py-1.5 text-sm text-[var(--color-bg)] hover:opacity-90 ${FOCUS_RING}`}
+        className={`rounded-control bg-accent px-g3 py-g1 text-label text-bg hover:opacity-90 ${FOCUS_RING}`}
       >
         Retomar
       </button>
