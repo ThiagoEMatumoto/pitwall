@@ -13,7 +13,7 @@ vi.mock('@/lib/nav', () => ({
 const hydrate = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/ipc', () => ({
   featuresApi: { get: vi.fn(), listWithStats: vi.fn().mockResolvedValue([]) },
-  sessionsApi: { listByFeature: vi.fn().mockResolvedValue([]) },
+  sessionsApi: { listFeatureIndex: vi.fn().mockResolvedValue([]) },
 }))
 
 const { SessionFeatureChip } = await import('./SessionFeatureChip')

@@ -9,7 +9,7 @@ import type { SessionActivity } from '../../../shared/types/ipc'
 // clique; nada disso é o alvo aqui, mas o import de @/lib/ipc toca window.api.
 vi.mock('@/lib/ipc', () => ({
   featuresApi: { listWithStats: vi.fn().mockResolvedValue([]), get: vi.fn() },
-  sessionsApi: { setFeature: vi.fn().mockResolvedValue(undefined), listByFeature: vi.fn() },
+  sessionsApi: { setFeature: vi.fn().mockResolvedValue(undefined), listFeatureIndex: vi.fn().mockResolvedValue([]) },
   loopApi: { onUpdated: vi.fn(() => () => {}) },
   sessionGraphApi: {
     get: vi.fn().mockResolvedValue({ nodes: [], lanes: [], edges: [] }),

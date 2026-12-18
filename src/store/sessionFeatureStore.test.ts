@@ -10,11 +10,11 @@ vi.mock('@/lib/ipc', () => ({
     listWithStats: vi.fn().mockResolvedValue([{ id: 'f-lazy', title: 'Lazy', sessionCount: 2 }]),
   },
   sessionsApi: {
-    // Como o main: linhas de sessions da feature, a mais recente primeiro.
-    listByFeature: vi.fn().mockResolvedValue([
-      { id: 's-new', ccSessionId: 'cc-1' },
-      { id: 's-old', ccSessionId: 'cc-1' },
-      { id: 's-nocc', ccSessionId: null },
+    // Como o main: sessões com feature, a mais recente primeiro.
+    listFeatureIndex: vi.fn().mockResolvedValue([
+      { id: 's-new', featureId: 'f-lazy', ccSessionId: 'cc-1' },
+      { id: 's-old', featureId: 'f-lazy', ccSessionId: 'cc-1' },
+      { id: 's-nocc', featureId: 'f-lazy', ccSessionId: null },
     ]),
     onFeatureChanged: (h: typeof seam.handler) => {
       seam.handler = h

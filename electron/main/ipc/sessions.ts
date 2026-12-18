@@ -112,6 +112,7 @@ import type {
   ResumeSessionResult,
   SessionSummary,
   FeatureSessionSummary,
+  SessionFeatureLink,
   LiveSessionInfo,
   ChatTranscript,
   Handoff,
@@ -1650,6 +1651,19 @@ export function registerSessionIpc(): void {
       }))
     },
   )
+
+  // O índice reverso sessão → feature do renderer numa chamada só. Antes ele saía de
+  // um list-by-feature por feature, e cada um lia o título de toda sessão sem nome
+  // no transcript, que o índice nem usa.
+  ipcMain.handle('sessions:list-feature-index', (): SessionFeatureLink[] => {
+    const rows = getDb()
+      .prepare(
+        `SELECT id, feature_id, cc_session_id FROM sessions
+          WHERE feature_id IS NOT NULL ORDER BY started_at DESC`,
+      )
+      .all() as Array<{ id: string; feature_id: string; cc_session_id: string | null }>
+    return rows.map((r) => ({ id: r.id, featureId: r.feature_id, ccSessionId: r.cc_session_id }))
+  })
 
   ipcMain.handle('sessions:list-live-global', async (): Promise<LiveSessionInfo[]> => {
     const db = getDb()

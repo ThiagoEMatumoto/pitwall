@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron'
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { basename, dirname, join } from 'node:path'
 import { getDb } from './db'
@@ -138,22 +139,22 @@ function broadcast(channel: string, payload: unknown): void {
 }
 
 // Lista todos os transcripts (todos subdirs × todos os *.jsonl), não só por id.
-function listTranscripts(): string[] {
-  if (!existsSync(PROJECTS_ROOT)) return []
+// Assíncrona: são centenas de pastas, e o refresh roda logo depois do boot.
+async function listTranscripts(): Promise<string[]> {
   const out: string[] = []
   let dirs: string[]
   try {
-    dirs = readdirSync(PROJECTS_ROOT, { withFileTypes: true })
+    dirs = (await readdir(PROJECTS_ROOT, { withFileTypes: true }))
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
   } catch {
-    return out
+    return out // sem ~/.claude/projects (ou ilegível): nada a escanear.
   }
   for (const dir of dirs) {
     const dirPath = join(PROJECTS_ROOT, dir)
     let files: string[]
     try {
-      files = readdirSync(dirPath).filter((f) => f.endsWith('.jsonl'))
+      files = (await readdir(dirPath)).filter((f) => f.endsWith('.jsonl'))
     } catch {
       continue
     }
@@ -293,23 +294,46 @@ async function parseTranscript(path: string): Promise<SessionAgg> {
   // onde <sessionId> é o basename do transcript principal. Reusa o mesmo guard
   // incremental do scan (só reparsa quando mtime/size do principal mudou).
   const sessionId = basename(path, '.jsonl')
-  agg.subagentTurns = countSubagentTurns(dirname(path), sessionId)
+  agg.subagentTurns = await countSubagentTurns(dirname(path), sessionId)
 
   return agg
 }
 
-// ===== Scan incremental: statSync guard + INSERT OR REPLACE =====
+// ===== Scan incremental: guard por stat + INSERT OR REPLACE =====
 
-export async function scan(): Promise<void> {
+// Stats em lotes concorrentes: um por vez, os ~17 mil transcripts viravam um
+// bloco síncrono único quando nada tinha mudado (nenhum await no caminho).
+const STAT_BATCH = 64
+
+// Um scan por vez: o boot (useHomeMetrics) e a área de Métricas (metricsStore)
+// podem pedir refresh juntos. O 2º recebe a mesma promise em vez de reparsear em
+// dobro e misturar o progresso (o done:true do 1º chegaria antes do fim do 2º).
+let inflightScan: Promise<void> | null = null
+
+export function scan(): Promise<void> {
+  inflightScan ??= runScan().finally(() => {
+    inflightScan = null
+  })
+  return inflightScan
+}
+
+// Cada upsert é um autocommit: com WAL e synchronous=NORMAL o commit não faz
+// fsync, e uma transação não pode atravessar o await do parse.
+async function runScan(): Promise<void> {
   const db = getDb()
-  const transcripts = listTranscripts()
+  const transcripts = await listTranscripts()
   const total = transcripts.length
 
-  const existing = db
-    .prepare('SELECT transcript_path, mtime_ms, size_bytes FROM metrics_session_cache')
-    .all() as Array<{ transcript_path: string; mtime_ms: number; size_bytes: number }>
   const guard = new Map<string, { mtime: number; size: number }>()
-  for (const r of existing) guard.set(r.transcript_path, { mtime: r.mtime_ms, size: r.size_bytes })
+  const guardPages = cacheRowPages<{ transcript_path: string; mtime_ms: number; size_bytes: number }>(
+    'transcript_path, mtime_ms, size_bytes',
+    '1',
+    [],
+    GUARD_PAGE,
+  )
+  for await (const page of guardPages) {
+    for (const r of page) guard.set(r.transcript_path, { mtime: r.mtime_ms, size: r.size_bytes })
+  }
 
   const upsert = db.prepare(
     `INSERT OR REPLACE INTO metrics_session_cache
@@ -323,17 +347,20 @@ export async function scan(): Promise<void> {
   )
 
   let processed = 0
-  for (const path of transcripts) {
-    let mtimeMs: number
-    let sizeBytes: number
-    try {
-      const st = statSync(path)
-      mtimeMs = st.mtimeMs
-      sizeBytes = st.size
-    } catch {
+  let stats: Array<{ mtimeMs: number; size: number } | null> = []
+  for (const [i, path] of transcripts.entries()) {
+    if (i % STAT_BATCH === 0) {
+      stats = await Promise.all(
+        transcripts.slice(i, i + STAT_BATCH).map((p) => stat(p).catch(() => null)),
+      )
+    }
+    const st = stats[i % STAT_BATCH]
+    if (!st) {
       processed += 1
       continue
     }
+    const mtimeMs = st.mtimeMs
+    const sizeBytes = st.size
 
     const prev = guard.get(path)
     const unchanged = prev && prev.mtime === mtimeMs && prev.size === sizeBytes
@@ -451,28 +478,67 @@ function attribute(
   return { projectId: null, projectName: folderLabel(cwd) }
 }
 
-export function aggregate(window: MetricsWindow, scanned: boolean): MetricsSnapshot {
-  const db = getDb()
+// Linhas do cache em páginas por rowid, cedendo a vez entre elas: são ~17 mil
+// linhas, e lidas de uma vez viravam ~200 ms síncronos na main (o agregado 'all')
+// ou ~10 ms (o guard do scan). A ordem é a da varredura da tabela (rowid), a mesma
+// do SELECT de antes. Um INSERT OR REPLACE do scan no meio da leitura regrava a
+// linha com rowid novo, no fim: o transcript_path já visto é pulado, então nenhuma
+// linha conta duas vezes. As linhas do guard são minúsculas: página maior.
+// A 1ª página parte do menor rowid da janela, achado pelo índice de last_ts: todo
+// REPLACE do scan joga a linha para o fim, então as ~370 linhas dos últimos 30 dias
+// ficam no fim da tabela, e varrer do rowid 1 lia as ~17 mil para achá-las.
+let aggregatePage = 250
+const GUARD_PAGE = 2000
+
+async function* cacheRowPages<T extends { transcript_path: string }>(
+  columns: string,
+  where: string,
+  params: unknown[],
+  pageSize: number,
+): AsyncGenerator<T[]> {
+  const page = getDb().prepare(
+    `SELECT rowid AS rid, ${columns} FROM metrics_session_cache
+      WHERE (${where}) AND rowid > ? ORDER BY rowid LIMIT ?`,
+  )
+  const start = getDb()
+    .prepare(
+      `SELECT rid FROM (SELECT rowid AS rid FROM metrics_session_cache WHERE (${where}))
+        ORDER BY rid LIMIT 1`,
+    )
+    .get(...params) as { rid: number } | undefined
+  if (!start) return
+  const seen = new Set<string>()
+  let after = start.rid - 1
+  for (;;) {
+    const rows = page.all(...params, after, pageSize) as Array<T & { rid: number }>
+    const fresh = rows.filter((r) => !seen.has(r.transcript_path))
+    for (const r of fresh) seen.add(r.transcript_path)
+    if (fresh.length > 0) yield fresh
+    if (rows.length < pageSize) return
+    after = rows[rows.length - 1].rid
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
+
+export function setAggregatePageForTest(size: number): void {
+  aggregatePage = size
+}
+
+async function windowRows(where: string, params: unknown[]): Promise<CacheRow[]> {
+  const rows: CacheRow[] = []
+  for await (const page of cacheRowPages<CacheRow>('*', where, params, aggregatePage)) {
+    rows.push(...page)
+  }
+  return rows
+}
+
+export async function aggregate(window: MetricsWindow, scanned: boolean): Promise<MetricsSnapshot> {
   const cutoff = windowCutoff(window)
   const repoIndex = buildRepoIndex()
-
-  const rows = db
-    .prepare('SELECT * FROM metrics_session_cache WHERE last_ts IS NULL OR last_ts >= ?')
-    .all(window === 'all' ? -1 : cutoff) as CacheRow[]
-
-  // Totais da janela (incl. ratios de orquestração/cache) — função pura testável.
-  const totals = computeTotals(rows)
-
-  // Totais da janela anterior, p/ delta na UI ('all' não tem anterior).
+  // Janela anterior, p/ delta na UI ('all' não tem anterior).
   const prevRange = previousWindowRange(window, Date.now())
-  const previousTotals = prevRange
-    ? computeTotals(
-        db
-          .prepare('SELECT * FROM metrics_session_cache WHERE last_ts >= ? AND last_ts < ?')
-          .all(prevRange.from, prevRange.to) as CacheRow[],
-      )
-    : undefined
 
+  const rows: CacheRow[] = []
   const subagentTypeMap = new Map<string, number>()
   const modelMap = new Map<string, number>()
   const perDayMap = new Map<string, MetricsDayPoint>()
@@ -482,7 +548,14 @@ export function aggregate(window: MetricsWindow, scanned: boolean): MetricsSnaps
   const toolMap = new Map<string, number>()
   const unknownModels = new Set<string>()
 
-  for (const row of rows) {
+  const pages = cacheRowPages<CacheRow>(
+    '*',
+    'last_ts IS NULL OR last_ts >= ?',
+    [window === 'all' ? -1 : cutoff],
+    aggregatePage,
+  )
+  for await (const page of pages) for (const row of page) {
+    rows.push(row)
     const sessionType = row.session_type as SessionType
     const tokens =
       row.input_tokens + row.output_tokens + row.cache_read_tokens + row.cache_write_tokens
@@ -574,6 +647,15 @@ export function aggregate(window: MetricsWindow, scanned: boolean): MetricsSnaps
     }
   }
 
+  // Totais da janela (incl. ratios de orquestração/cache) — função pura testável.
+  const totals = computeTotals(rows)
+
+  const previousTotals = prevRange
+    ? computeTotals(
+        await windowRows('last_ts >= ? AND last_ts < ?', [prevRange.from, prevRange.to]),
+      )
+    : undefined
+
   const subagentTypeDistribution = [...subagentTypeMap.entries()]
     .map(([type, count]) => ({ type, count }))
     .sort((a, b) => b.count - a.count)
@@ -617,12 +699,13 @@ export async function getMetrics(window: MetricsWindow): Promise<MetricsSnapshot
   ).n
   if (count === 0) {
     await scan()
-    return aggregate(window, true)
+    return await aggregate(window, true)
   }
-  return aggregate(window, false)
+  return await aggregate(window, false)
 }
 
-export async function refreshMetrics(window: MetricsWindow = 'all'): Promise<MetricsSnapshot> {
+// Só reescaneia: os chamadores pedem o snapshot da janela deles em seguida, e
+// agregar 'all' aqui custava ~230 ms síncronos que ninguém lia.
+export async function refreshMetrics(): Promise<void> {
   await scan()
-  return aggregate(window, true)
 }
