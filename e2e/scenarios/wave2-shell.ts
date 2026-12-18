@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CDPSession, Locator } from 'playwright'
 import { captureLogs } from '../driver/capture'
+import { attributeLongTasks, startCpuProfile, stopCpuProfile } from '../driver/cpu-profile'
 import { cleanCopy, closeOverlays, mcpAs } from '../driver/crew-seed'
 import { createFakeHome } from '../driver/fake-home'
 import { writeRoomClaudeStub } from '../driver/room-stub'
@@ -50,6 +51,7 @@ import {
   installPerfProbe,
   markPerf,
   parsePerfLines,
+  peekPerf,
   summarizePerf,
 } from '../driver/perf'
 import { CHILD_HIBERNATE_AFTER_MIN_PREF, HIBERNATE_AFTER_MIN_PREF } from '../../shared/hibernate'
@@ -1668,9 +1670,44 @@ try {
     const red = (await stopDockSampler(page)) as any
     const rmOff = await setReducedMotion(false)
 
-    // Em Projetos, com os terminais abertos (7 sessões comuns + a filha): expandir e
-    // recolher o Pista sem long task (> 50 ms) na janela da animação. A altura do
-    // dock anima no fluxo do layout e cada quadro pode disparar o fit dos xterm.
+    // Expandir e recolher o Pista sem long task (> 50 ms) e sem buraco de quadro
+    // (> 50 ms entre quadros) na janela da animação, na Home e em Projetos com os
+    // terminais abertos (7 sessões comuns + a filha). O painel cresce por cima do
+    // conteúdo (scale na superfície, clip-path no conteúdo): clip-path nem sempre
+    // fica no compositor, e é isso que esta medição vigia.
+    const longTaskRun = async () => {
+      const armed = await startLongTaskProbe(page, 600)
+      await page.getByTestId('pista-toggle').click({ timeout: ACT })
+      await sleep(900)
+      const r = (await stopLongTaskProbe(page)) as any
+      await waitPistaSettled()
+      return { armed, estado: await dock.getAttribute('data-expanded'), ...r }
+    }
+    const resumoLt = (r: any) => ({
+      longTasks: r.longTasks,
+      maxMs: r.maxMs,
+      frames: r.frames,
+      fps: r.fps,
+      maxFrameGapMs: r.maxFrameGapMs,
+    })
+    const semLongTask = (r: any) => r.armed && r.clicked && r.maxMs <= 50
+    const semBuraco = (r: any) => (r.maxFrameGapMs ?? 999) <= 50
+
+    await goArea('overview')
+    await ensurePistaExpanded(false)
+    await sleep(500)
+    const homeExp = await longTaskRun()
+    const homeRec = await longTaskRun()
+    const home = {
+      expandir: resumoLt(homeExp),
+      recolher: resumoLt(homeRec),
+      tasks: { expandir: homeExp.tasks, recolher: homeRec.tasks },
+    }
+    const pistaHomeOk =
+      homeExp.estado === 'true' &&
+      homeRec.estado === 'false' &&
+      [homeExp, homeRec].every((r) => semLongTask(r) && semBuraco(r))
+
     await goArea('projects')
     await ensurePistaExpanded(false)
     await sleep(500)
@@ -1683,20 +1720,11 @@ try {
         return r.width > 0 && r.height > 0 && getComputedStyle(x).visibility !== 'hidden'
       }).length,
     }))
-    const longTaskRun = async () => {
-      const armed = await startLongTaskProbe(page, 600)
-      await page.getByTestId('pista-toggle').click({ timeout: ACT })
-      await sleep(900)
-      const r = (await stopLongTaskProbe(page)) as any
-      await waitPistaSettled()
-      return { armed, estado: await dock.getAttribute('data-expanded'), ...r }
-    }
     const ltExp = await longTaskRun()
     const ltRec = await longTaskRun()
-    const semLongTask = (r: any) => r.armed && r.clicked && r.maxMs <= 50
     const projetos = {
-      expandir: { longTasks: ltExp.longTasks, maxMs: ltExp.maxMs, frames: ltExp.frames },
-      recolher: { longTasks: ltRec.longTasks, maxMs: ltRec.maxMs, frames: ltRec.frames },
+      expandir: resumoLt(ltExp),
+      recolher: resumoLt(ltRec),
       terminais,
       detalhe: {
         expandir: {
@@ -1717,11 +1745,15 @@ try {
       terminais.xtermsVisiveis >= 7 &&
       ltExp.estado === 'true' &&
       ltRec.estado === 'false' &&
-      semLongTask(ltExp) &&
-      semLongTask(ltRec)
+      [ltExp, ltRec].every((r) => semLongTask(r) && semBuraco(r))
+    // O slot só reserva a altura do recolhido: expandir não empurra o conteúdo.
+    const slotEstavel =
+      anim.slot0 !== null && anim.slotMax !== null && anim.slotMax - anim.slot0 <= 0.5
     item(
       '4b-pista-motion',
       projetosOk &&
+        pistaHomeOk &&
+        slotEstavel &&
         anim.clicked &&
         !anim.reduced &&
         anim.expanded === 'true' &&
@@ -1738,7 +1770,14 @@ try {
         ? 'PASS'
         : 'FAIL',
       // projetos primeiro: a linha do log corta em 400 caracteres.
-      { projetos, comMotion: anim, reducedMotion: { emulacao: rmOn, ...red }, desligado: rmOff },
+      {
+        projetos,
+        home,
+        slotEstavel,
+        comMotion: anim,
+        reducedMotion: { emulacao: rmOn, ...red },
+        desligado: rmOff,
+      },
     )
 
     // ================= 5. Ctrl+J / Ctrl+Shift+J =================
@@ -2294,6 +2333,29 @@ try {
       lagMaxMs: lag.length ? Math.max(...lag.map((l) => l.max)) : null,
       lagP99MaxMs: lag.length ? Math.max(...lag.map((l) => l.p99)) : null,
       cpu: mainLines.map((l) => l.cpu),
+    })
+
+    // 7b. Mais 30 s da Home ociosa, agora com CPU profile, para atribuir cada long
+    // task a uma origem (handler de IPC, setInterval, rAF) e às funções de src/.
+    // Fica separado da janela do 7-perf porque o profiler pesa um pouco no próprio
+    // tempo das tasks. Com build `--sourcemap`, os frames voltam a src/arquivo:linha.
+    phase = 'perf-profile'
+    const prof = await startCpuProfile(page)
+    await sleep(PERF_MS)
+    const perfEnd = await page.evaluate(() => performance.now())
+    const profile = await stopCpuProfile(prof)
+    const rawProf = await peekPerf(page)
+    const tarefas = rawProf.longTasks.filter((t) => t.start >= prof.perfAt && t.start <= perfEnd)
+    const atrib = attributeLongTasks(profile, prof.perfAt, tarefas)
+    const profDir = join(REPO_ROOT, '.cm-drive', 'profiles')
+    mkdirSync(profDir, { recursive: true })
+    writeFileSync(join(profDir, 'home-idle.cpuprofile'), JSON.stringify(profile))
+    writeFileSync(join(profDir, 'home-idle-attribution.json'), JSON.stringify(atrib, null, 2))
+    item('7b-perf-profile', tarefas.length === 0 || atrib.every((a) => a.sampledMs > 0) ? 'PASS' : 'FAIL', {
+      longTasks: tarefas.length,
+      maxMs: tarefas.length ? Math.round(Math.max(...tarefas.map((t) => t.duration))) : 0,
+      acimaDe50: atrib.filter((a) => a.durationMs > 50),
+      arquivo: '.cm-drive/profiles/home-idle-attribution.json',
     })
   }
 

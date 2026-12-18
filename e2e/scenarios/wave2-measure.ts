@@ -444,10 +444,17 @@ export async function startDockSampler(page: Page) {
     const dock = document.querySelector('[data-testid="pista-dock"]') as HTMLElement | null
     const toggle = document.querySelector('[data-testid="pista-toggle"]')
     if (!dock || !toggle) return false
+    // O painel expandido cresce por cima do conteúdo: quem anima é a superfície
+    // (scale a partir de baixo), não a caixa do dock, que salta para o tamanho final.
+    const visible = () =>
+      (dock.querySelector('[data-pista-surface]') as HTMLElement | null) ?? dock
+    const slot = document.querySelector('[data-pista-slot]') as HTMLElement | null
     const s = {
       on: true,
       clickAt: null as number | null,
-      h0: dock.getBoundingClientRect().height,
+      h0: visible().getBoundingClientRect().height,
+      slot0: slot ? slot.getBoundingClientRect().height : null,
+      slotMax: slot ? slot.getBoundingClientRect().height : null,
       reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
       samples: [] as Array<[number, number]>,
     }
@@ -460,7 +467,10 @@ export async function startDockSampler(page: Page) {
     )
     const tick = () => {
       if (!s.on) return
-      s.samples.push([performance.now(), dock.getBoundingClientRect().height])
+      s.samples.push([performance.now(), visible().getBoundingClientRect().height])
+      // O slot só reserva o recolhido: expandir não pode empurrar o conteúdo.
+      if (slot && s.slotMax !== null)
+        s.slotMax = Math.max(s.slotMax, slot.getBoundingClientRect().height)
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
@@ -477,6 +487,8 @@ export async function stopDockSampler(page: Page) {
           on: boolean
           clickAt: number | null
           h0: number
+          slot0: number | null
+          slotMax: number | null
           reduced: boolean
           samples: Array<[number, number]>
         }
@@ -485,7 +497,8 @@ export async function stopDockSampler(page: Page) {
     s.on = false
     const dock = document.querySelector('[data-testid="pista-dock"]') as HTMLElement
     const track = dock.querySelector('[data-testid="session-strip-scroll"]') as HTMLElement | null
-    const h1 = dock.getBoundingClientRect().height
+    const surface = (dock.querySelector('[data-pista-surface]') as HTMLElement | null) ?? dock
+    const h1 = surface.getBoundingClientRect().height
     const click = s.clickAt
     const after = click === null ? [] : s.samples.filter(([t]) => t >= click)
     const lo = Math.min(s.h0, h1)
@@ -500,6 +513,8 @@ export async function stopDockSampler(page: Page) {
       expanded: dock.getAttribute('data-expanded'),
       h0: r1(s.h0),
       h1: r1(h1),
+      slot0: s.slot0 === null ? null : r1(s.slot0),
+      slotMax: s.slotMax === null ? null : r1(s.slotMax),
       frames: after.length,
       intermediates: mid.length,
       distinctIntermediates: new Set(mid.map(([, h]) => Math.round(h))).size,
@@ -527,6 +542,7 @@ export async function startLongTaskProbe(page: Page, windowMs = 600) {
       clickAt: null as number | null,
       tasks: [] as Array<{ start: number; ms: number }>,
       frames: 0,
+      maxGap: 0,
       obs: null as PerformanceObserver | null,
     }
     const take = (list: PerformanceEntryList) => {
@@ -539,9 +555,12 @@ export async function startLongTaskProbe(page: Page, windowMs = 600) {
       () => {
         const t0 = performance.now()
         p.clickAt = t0
-        const tick = () => {
+        let last = t0
+        const tick = (now: number) => {
           p.frames++
-          if (performance.now() - t0 < windowMs) requestAnimationFrame(tick)
+          p.maxGap = Math.max(p.maxGap, now - last)
+          last = now
+          if (now - t0 < windowMs) requestAnimationFrame(tick)
         }
         requestAnimationFrame(tick)
       },
@@ -562,6 +581,7 @@ export async function stopLongTaskProbe(page: Page) {
             clickAt: number | null
             tasks: Array<{ start: number; ms: number }>
             frames: number
+            maxGap: number
             obs: PerformanceObserver
           }
           take: (list: PerformanceEntryList) => void
@@ -580,6 +600,8 @@ export async function stopLongTaskProbe(page: Page) {
       longTasks: p.tasks.length,
       maxMs: p.tasks.length ? r1(Math.max(...p.tasks.map((t) => t.ms))) : 0,
       frames: p.frames,
+      fps: Math.round((p.frames / p.windowMs) * 1000),
+      maxFrameGapMs: r1(p.maxGap),
       // Início relativo ao clique (negativo = começou antes, p.ex. o próprio clique).
       tasks: p.tasks
         .slice(0, 10)
