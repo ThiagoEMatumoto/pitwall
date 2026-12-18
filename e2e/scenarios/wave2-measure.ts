@@ -376,8 +376,10 @@ export async function pistaLayout(page: Page) {
     const more = dock.querySelector('[data-testid="session-strip-more"]') as HTMLElement | null
     const moreText = more?.textContent?.trim() ?? null
     const cs = track ? getComputedStyle(track) : null
-    const head = dock.firstElementChild
-    const right = dock.lastElementChild
+    // A linha do dock mora no conteúdo (a superfície é uma camada à parte, que anima).
+    const row = (dock.querySelector('[data-pista-content]') as HTMLElement | null) ?? dock
+    const head = row.firstElementChild
+    const right = row.lastElementChild
     const slot = document.querySelector('[data-pista-slot]')?.getBoundingClientRect() ?? null
     const db = dock.getBoundingClientRect()
     const toggle = dock.querySelector('[data-testid="pista-toggle"]')

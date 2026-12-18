@@ -1272,7 +1272,10 @@ try {
         { alvo: PIN, ...hover },
       )
 
-      // (3) fixar põe primeiro; o indicador fica sempre à vista, fora das ações
+      // (3) fixar põe primeiro; o indicador fica sempre à vista, fora das ações.
+      // As ações aparecem no hover ou com foco no card (focus-within): o 02 já provou
+      // o hover; aqui o foco garante que o botão esteja visível no clique.
+      await card(PIN).locator('[data-pista-card-main]').focus({ timeout: ACT })
       await card(PIN)
         .getByRole('button', { name: 'Fixar no início do Pista' })
         .click({ timeout: ACT })
@@ -1287,13 +1290,21 @@ try {
           foraDasAcoes: !b.closest('[data-testid="strip-chip-actions"]'),
         }))
         .catch(() => null)
+      // Ordem nova: quem pede ação vem antes; a fixada é a primeira depois deles.
+      const aguardando1 = await dock
+        .locator('[data-strip-chip][data-waiting]')
+        .evaluateAll((els) => els.map((el) => el.querySelector('.truncate')?.textContent ?? ''))
+      const posEsperada = names1.filter((n) => aguardando1.includes(n)).length
       fn(
         '03-fixar-primeiro',
-        names1[0] === PIN && !!indicador?.visivel && !!indicador?.foraDasAcoes ? 'PASS' : 'FAIL',
+        names1[posEsperada] === PIN && !!indicador?.visivel && !!indicador?.foraDasAcoes
+          ? 'PASS'
+          : 'FAIL',
         {
           alvo: PIN,
           antes: names0.indexOf(PIN),
           depois: names1.indexOf(PIN),
+          posEsperada,
           primeiro: names1[0],
           indicador,
         },
@@ -1330,12 +1341,19 @@ try {
     const divider = await page.getByTestId('pista-mothers-divider').count()
     const maePinned = await card('w2-mae').getAttribute('data-pinned-mother')
     const names2 = await cardNames()
-    // Ordem nova: "sua vez" vem antes das mães, então antes da w2-mae só pode haver card esperando.
+    // Ordem nova: "sua vez", depois as fixadas, depois as mães. Antes da w2-mae só
+    // pode haver card esperando ou fixado (o w2-anda foi fixado no item 3).
     const antesDaMae = await dock.locator('[data-strip-chip]').evaluateAll((els) => {
       const i = els.findIndex((el) => el.querySelector('.truncate')?.textContent === 'w2-mae')
-      return i < 0 ? null : els.slice(0, i).map((el) => el.hasAttribute('data-waiting'))
+      return i < 0
+        ? null
+        : els.slice(0, i).map((el) => ({
+            nome: el.querySelector('.truncate')?.textContent ?? '',
+            esperando: el.hasAttribute('data-waiting'),
+            fixado: !!el.querySelector('[aria-label="Desafixar do início do Pista"]'),
+          }))
     })
-    const maeLogoAposAcao = !!antesDaMae && antesDaMae.every(Boolean)
+    const maeLogoAposAcao = !!antesDaMae && antesDaMae.every((c) => c.esperando || c.fixado)
     fn(
       '09-maes-filhas',
       maesFilter > 0 && divider > 0 && maePinned === 'true' && maeLogoAposAcao
