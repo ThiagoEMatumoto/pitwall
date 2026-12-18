@@ -1,0 +1,130 @@
+/* Faixas de luz. Rastros de farol cruzam a tela, outros vêm dos dois lados em V
+   e chegam juntos ao centro em --t-reveal, onde viram os muros do logo: um
+   clarão, a linha do pit lane se abre e o farol varre o wordmark. */
+
+.spl {
+  --t-reveal: 900ms;
+}
+
+/* Rastro = núcleo fino + halo em cometa, dois gradientes estáticos na mesma
+   camada; a cabeça é a ponta direita. O brilho não custa nada por quadro. */
+.spl-trail {
+  height: calc(var(--core) * 9);
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--color-accent) 75%, transparent) 55%,
+        var(--color-accent2) 86%,
+        #fff
+      )
+      center / 100% var(--core) no-repeat,
+    radial-gradient(
+      farthest-side at 100% 50%,
+      color-mix(in srgb, var(--color-accent2) 55%, #fff),
+      color-mix(in srgb, var(--color-accent2) 45%, transparent) 12%,
+      color-mix(in srgb, var(--color-accent) 16%, transparent) 45%,
+      transparent
+    );
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* Âncora de tamanho zero no centro da marca. A rotação estática põe a faixa numa
+   reta que passa pelo centro, e o scaleX(-1) espelha a do lado direito; a faixa
+   em si só anda em X. */
+.spl-lane {
+  width: 0;
+  height: 0;
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--spl-mark-lift);
+  transform: rotate(var(--angle)) scaleX(var(--side));
+}
+
+/* A cabeça chega ao centro aos 86% da animação. Cada faixa tem a sua --dur; o
+   delay casa a chegada com --t-reveal. */
+.spl-streak {
+  width: 58vw;
+  transform-origin: right center;
+  animation: spl-streak var(--dur) cubic-bezier(0.55, 0, 0.8, 0.3) calc(var(--t-reveal) - var(--dur) * 0.86) both;
+}
+
+.spl-flyby-lane {
+  width: 0;
+  height: 0;
+  display: grid;
+  place-items: center;
+  transform: translateY(var(--y)) rotate(var(--angle)) scaleX(var(--side));
+}
+
+/* De fora a fora: começa e termina inteira fora da tela (±80vw com 46vw de
+   largura). */
+.spl-flyby {
+  width: 46vw;
+  animation: spl-flyby var(--dur) cubic-bezier(0.3, 0, 0.7, 1) var(--delay) both;
+}
+
+.spl-horizon {
+  width: 100vw;
+  height: 2px;
+  margin-bottom: var(--spl-mark-lift);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--color-accent2) 90%, #fff) 50%,
+    transparent
+  );
+  opacity: 0;
+  animation: spl-horizon 1100ms cubic-bezier(0.16, 1, 0.3, 1) var(--t-reveal) both;
+  will-change: transform, opacity;
+}
+
+@keyframes spl-streak {
+  0% {
+    opacity: 0;
+    transform: translateX(-210%) scaleX(0.6);
+  }
+  22% {
+    opacity: 1;
+  }
+  86% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.08);
+  }
+}
+
+@keyframes spl-flyby {
+  0% {
+    opacity: 0;
+    transform: translateX(-80vw);
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(80vw);
+  }
+}
+
+@keyframes spl-horizon {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { whenBootIdle } from '@/features/splash'
 
 // Áreas fora do bloco de projetos saem do bundle inicial: cada uma vira um chunk
 // baixado no prefetch ocioso (ou na primeira visita, se ela vier antes).
@@ -123,21 +124,21 @@ const ALL_AREAS: readonly LazyArea[] = [
   sessionMap,
 ]
 
-// Depois do primeiro render, baixa as áreas no tempo ocioso para que trocar de
-// área não passe pelo fallback.
+// Depois do boot (intro fora da tela), baixa as áreas no tempo ocioso para que
+// trocar de área não passe pelo fallback. O app monta no fim da intro: um prefetch
+// no primeiro ocioso cairia no fade de saída.
 export function usePrefetchLazyAreas(): void {
   useEffect(() => {
-    const run = () => {
+    let cancelled = false
+    void whenBootIdle().then(() => {
+      if (cancelled) return
       for (const area of ALL_AREAS) {
         // Falha aqui não some: a montagem da área refaz o import e o erro aparece lá.
         area.preload().catch(() => undefined)
       }
+    })
+    return () => {
+      cancelled = true
     }
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(run)
-      return () => window.cancelIdleCallback(id)
-    }
-    const timer = window.setTimeout(run, 1500)
-    return () => window.clearTimeout(timer)
   }, [])
 }

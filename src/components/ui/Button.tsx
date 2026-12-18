@@ -1,4 +1,6 @@
-import type { ButtonHTMLAttributes, CSSProperties } from 'react'
+import type { ButtonHTMLAttributes } from 'react'
+import { cx } from '@/features/brand/cx'
+import { buttonClasses, type ButtonVariant } from './primitives/button-classes'
 
 type Variant = 'primary' | 'ghost' | 'danger'
 
@@ -7,45 +9,55 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean
 }
 
-// Linguagem da marca Pitwall: pill; primária no gradiente da casa (texto escuro
-// sobre o gradiente claro), danger em coral translúcido ("bandeira").
-const base =
-  'inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
-
-const variants: Record<Variant, string> = {
-  primary:
-    'text-[var(--color-bg)] border border-transparent transition-transform hover:-translate-y-px active:translate-y-0',
-  ghost:
-    'border border-[var(--color-border)] text-[var(--color-text-dim)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]',
-  danger:
-    'text-[var(--color-danger)] hover:bg-[color-mix(in_srgb,var(--color-danger)_16%,transparent)]',
+// Nomes legados → variantes do primitivo. O 'ghost' daqui sempre teve borda,
+// por isso vira secondary (o ghost do primitivo é sem borda).
+const VARIANT: Record<Variant, ButtonVariant> = {
+  primary: 'primary',
+  ghost: 'secondary',
+  danger: 'destructive',
 }
 
+// Métricas do botão legado (30px), mantidas no mesmo layer `utilities` de antes para que
+// os overrides de quem chama se comportem igual; a Wave 2 migra o call site direto para o primitivo.
+const LEGACY_METRICS = 'gap-1.5 px-4 py-1.5 text-sm'
+
+// O ghost antigo era texto dim que clareava no hover; o secondary do primitivo não é.
+const LEGACY_GHOST_TEXT = 'text-text-dim enabled:hover:text-text'
+
+// Compõe as classes do primitivo em vez de renderizá-lo: o legado não leva
+// pw-btn-intrinsic (encolhia e herdava white-space) e o spinner tem o tamanho antigo.
 export function Button({
   variant = 'primary',
+  type = 'submit',
   loading = false,
   disabled,
-  className = '',
-  style,
+  className,
   children,
   ...rest
 }: Props) {
-  const variantStyle: CSSProperties | undefined =
-    variant === 'primary'
-      ? { background: 'var(--gradient-brand)' }
-      : variant === 'danger'
-        ? { border: '1px solid color-mix(in srgb, var(--color-danger) 45%, transparent)' }
-        : undefined
-
+  const primitiveVariant = VARIANT[variant]
+  // type 'submit' por default: este botão nunca setou type e herdava o default
+  // HTML. Mantido para que um uso dentro de <form> sem type continue enviando.
   return (
     <button
+      type={type}
+      aria-busy={loading || undefined}
       {...rest}
       disabled={disabled || loading}
-      style={{ ...variantStyle, ...style }}
-      className={`${base} ${variants[variant]} ${className}`}
+      data-variant={primitiveVariant}
+      data-size="md"
+      className={cx(
+        buttonClasses(primitiveVariant, 'md'),
+        LEGACY_METRICS,
+        variant === 'ghost' && LEGACY_GHOST_TEXT,
+        className,
+      )}
     >
       {loading && (
-        <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+        <span
+          aria-hidden
+          className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+        />
       )}
       {children}
     </button>

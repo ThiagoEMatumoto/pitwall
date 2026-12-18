@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
+import { parseBootArg } from '../../shared/boot-prefs'
 import type {
   Api,
   CreateProjectInput,
@@ -137,6 +138,7 @@ const backlogRequests = createBacklogRequests(ipcRenderer)
 const ptyDataDispatch = createPtyDataDispatch(ipcRenderer)
 
 const api: Api = {
+  boot: parseBootArg(process.argv),
   projects: {
     list: () => invoke('projects:list'),
     create: (input: CreateProjectInput) => invoke('projects:create', input),

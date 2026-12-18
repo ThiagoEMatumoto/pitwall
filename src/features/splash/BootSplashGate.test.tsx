@@ -1,0 +1,180 @@
+import { act, createEvent, fireEvent, render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_BOOT_PREFS, type BootPrefs } from '../../../shared/boot-prefs'
+import { markBootSettled } from './boot-sequence'
+import { BootSplashGate } from './BootSplashGate'
+
+vi.mock('./boot-sequence', () => ({ markBootSettled: vi.fn() }))
+
+let frames: FrameRequestCallback[] = []
+
+function nextFrame(): void {
+  const due = frames
+  frames = []
+  act(() => due.forEach((cb) => cb(performance.now())))
+}
+
+function setup(boot: Partial<BootPrefs> = {}) {
+  ;(window as unknown as { api: unknown }).api = { boot: { ...DEFAULT_BOOT_PREFS, ...boot } }
+  const view = render(
+    <BootSplashGate>
+      <div data-testid="app">app</div>
+    </BootSplashGate>,
+  )
+  // A cena entra quando a janela apresenta quadros no ritmo (3 intervalos curtos).
+  for (let i = 0; i < 4; i++) nextFrame()
+  const splash = () => view.container.querySelector<HTMLElement>('.spl')
+  const app = () => view.queryByTestId('app')
+  const endIntro = () => fireEvent.animationEnd(view.container.querySelector('.spl-clock')!)
+  // A saída espera o app recém-montado assentar: 3 intervalos de quadro curtos.
+  const paintApp = () => {
+    for (let i = 0; i < 4; i++) nextFrame()
+  }
+  return { ...view, splash, app, endIntro, paintApp }
+}
+
+beforeEach(() => {
+  vi.mocked(markBootSettled).mockClear()
+  frames = []
+  sessionStorage.clear()
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  delete (window as unknown as { api?: unknown }).api
+})
+
+describe('BootSplashGate', () => {
+  it('sem intro, o app monta no 1º render e o restore já pode seguir', () => {
+    const { splash, app } = setup({ showIntro: false })
+    expect(app()).not.toBeNull()
+    expect(splash()).toBeNull()
+    expect(markBootSettled).toHaveBeenCalledTimes(1)
+  })
+
+  it('com intro, o app só monta quando a intro termina', () => {
+    const { splash, app, endIntro } = setup()
+    expect(splash()).not.toBeNull()
+    expect(app()).toBeNull()
+    endIntro()
+    expect(app()).not.toBeNull()
+  })
+
+  it('reload ou recuperação de crash da janela não tocam a intro de novo', () => {
+    const first = setup()
+    expect(first.splash()).not.toBeNull()
+    first.unmount()
+
+    const reloaded = setup()
+    expect(reloaded.splash()).toBeNull()
+    expect(reloaded.app()).not.toBeNull()
+  })
+
+  it('a saída só começa com o app montado e pintado, e o transitionend desmonta', () => {
+    const { splash, endIntro, paintApp } = setup()
+    endIntro()
+    expect(splash()?.dataset.leaving).toBeUndefined()
+
+    paintApp()
+    expect(splash()?.dataset.leaving).toBe('true')
+
+    // jsdom não tem TransitionEvent: o propertyName vai na mão.
+    const end = createEvent.transitionEnd(splash()!)
+    Object.defineProperty(end, 'propertyName', { value: 'opacity' })
+    expect(markBootSettled).not.toHaveBeenCalled()
+    fireEvent(splash()!, end)
+    expect(splash()).toBeNull()
+    expect(markBootSettled).toHaveBeenCalledTimes(1)
+  })
+
+  it('a cena só entra com a janela apresentando quadros no ritmo', () => {
+    ;(window as unknown as { api: unknown }).api = { boot: DEFAULT_BOOT_PREFS }
+    const { container } = render(
+      <BootSplashGate>
+        <div />
+      </BootSplashGate>,
+    )
+    expect(container.querySelector('.spl')).not.toBeNull()
+    expect(container.querySelector('.spl-stage')).toBeNull()
+    for (let i = 0; i < 4; i++) nextFrame()
+    expect(container.querySelector('.spl-stage')).not.toBeNull()
+  })
+
+  it('janela sem quadros: a saída não fica presa esperando o app pintar', () => {
+    vi.useFakeTimers()
+    try {
+      const { splash, endIntro } = setup()
+      endIntro()
+      expect(splash()?.dataset.leaving).toBeUndefined()
+      act(() => vi.advanceTimersByTime(700))
+      expect(splash()?.dataset.leaving).toBe('true')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('qualquer tecla pula a intro sem chegar ao app', () => {
+    const appKeys = vi.fn()
+    window.addEventListener('keydown', appKeys)
+    try {
+      const { splash, app, paintApp } = setup()
+      fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+      expect(appKeys).not.toHaveBeenCalled()
+      expect(app()).not.toBeNull()
+      paintApp()
+      expect(splash()?.dataset.leaving).toBe('true')
+    } finally {
+      window.removeEventListener('keydown', appKeys)
+    }
+  })
+
+  it('tecla segurada: o auto-repeat não vaza para o app durante a saída', () => {
+    const appKeys = vi.fn()
+    window.addEventListener('keydown', appKeys)
+    try {
+      const { splash, paintApp } = setup()
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+      paintApp()
+      expect(splash()?.dataset.leaving).toBe('true')
+      fireEvent.keyDown(document.body, { key: 'Enter', repeat: true })
+      expect(appKeys).not.toHaveBeenCalled()
+      fireEvent.keyDown(document.body, { key: 'a' })
+      expect(appKeys).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('keydown', appKeys)
+    }
+  })
+
+  it('clique pula a intro', () => {
+    const { splash, app, paintApp } = setup()
+    fireEvent.pointerDown(splash()!)
+    expect(app()).not.toBeNull()
+    paintApp()
+    expect(splash()?.dataset.leaving).toBe('true')
+  })
+
+  it('a cena tem as faixas que convergem, as que cruzam a tela e o clarão', () => {
+    const { container } = setup()
+    expect(container.querySelectorAll('.spl-streak')).toHaveLength(8)
+    expect(container.querySelectorAll('.spl-flyby')).toHaveLength(4)
+    expect(container.querySelector('.spl-camera .spl-flash')).not.toBeNull()
+  })
+
+  it('GPU desligada → versão lite, sem as camadas grandes de brilho', () => {
+    const { splash, container } = setup({ gpuOff: true })
+    expect(splash()?.dataset.mode).toBe('lite')
+    expect(
+      container.querySelector('.spl-aura, .spl-flash, .spl-bloom, .spl-trail, .spl-shine'),
+    ).toBeNull()
+    expect(container.querySelector('.spl-mark')).not.toBeNull()
+  })
+
+  it('prefers-reduced-motion → só o fade', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }))
+    const { splash, container } = setup()
+    expect(splash()?.dataset.mode).toBe('reduced')
+    expect(container.querySelector('.spl-aura, .spl-trail, .spl-flash')).toBeNull()
+  })
+})

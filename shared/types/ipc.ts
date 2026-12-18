@@ -19,6 +19,7 @@ export type {
   ChatTranscriptUpdate,
 } from './chat'
 import type { ComposerDraft, VersionedDraftInput } from './composer-draft'
+import type { BootPrefs } from '../boot-prefs'
 import type { ChatTranscript, ChatTranscriptTail, ChatTranscriptUpdate } from './chat'
 import type { AttentionReason } from '../tui/attention-reason'
 import type { ChatFallbackCounters, ChatFallbackKind, ChatFallbackReason } from '../chat/fallback'
@@ -2380,6 +2381,8 @@ export interface VoiceSummaryEvent {
 export type VoiceSummarizeNowResult = { ok: true } | { ok: false; error: string }
 
 export interface Api {
+  /** Prefs do boot lidas pelo main ao criar a janela (síncronas, sem IPC). */
+  boot: BootPrefs
   projects: {
     list(): Promise<Project[]>
     create(input: CreateProjectInput): Promise<Project>

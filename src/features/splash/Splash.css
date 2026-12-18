@@ -1,295 +1,486 @@
-/* Intro/Splash de boot da Pitwall. A narrativa: a pista se desenha → o carro dá
-   voltas → entra no box → o muro se abre e vira a logo → o wordmark aparece.
-   As animações são orquestradas por animation-delay a partir do mount (t0). O
-   movimento do "carro" na pista usa SMIL (animateMotion), que segue o path em
-   unidades do viewBox — CSS offset-path sofre com a escala do viewBox no SVG.
+/* Intro de boot da Pitwall.
+   A regra técnica é o que deixa a abertura suave com o boot rodando junto: só
+   transform e opacity animam, cada peça na própria camada, e todo brilho é um
+   gradiente estático que só se move ou muda de opacidade. Nada de filter,
+   box-shadow animado, SVG animado (transform em elemento SVG não roda no
+   compositor do Chromium) ou setState por frame.
+   A linha do tempo é uma só, em delays a partir da entrada da cena. --t-reveal é
+   o instante em que o logo nasce (intro-streaks.css). O fim é o animationend do
+   .spl-clock. */
 
-   prefers-reduced-motion: o BootSplashGate nem exibe a intro no boot; ainda assim
-   a splash respeita o modo (via [data-reduced="true"], setado por matchMedia)
-   pulando pro estado final estático — cobre o caso do botão Repetir. */
-
-.spl-root {
+.spl {
+  /* Molas amostradas (ζ 0,8 e 0,58), assentam em t = 1. */
+  --spl-spring-soft: linear(0, 0.025, 0.089, 0.175, 0.273, 0.375, 0.473, 0.566, 0.649, 0.723, 0.786, 0.839, 0.883, 0.919, 0.947, 0.968, 0.985, 0.997, 1.005, 1.01, 1.013, 1.015, 1.015, 1.015, 1.014, 1.012, 1.011, 1.009, 1.008, 1.006, 1.005, 1.004, 1.003, 1.002, 1.002, 1.001, 1);
+  --spl-spring-pop: linear(0, 0.048, 0.166, 0.322, 0.489, 0.648, 0.789, 0.904, 0.99, 1.051, 1.087, 1.104, 1.106, 1.098, 1.084, 1.067, 1.049, 1.032, 1.018, 1.007, 0.999, 0.993, 0.99, 0.989, 0.989, 0.99, 0.992, 0.994, 0.995, 0.997, 0.998, 1, 1, 1.001, 1.001, 1.001, 1);
+  --spl-exit-ms: 380ms;
+  /* O centro da marca fica acima do centro do palco (o wordmark vai embaixo):
+     o que se alinha à marca sobe por esta margem. */
+  --spl-mark-lift: 82px;
   position: fixed;
   inset: 0;
   z-index: 200;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: radial-gradient(70% 55% at 50% 42%, #0c0b13, #050507);
+  overflow: hidden;
+  background: var(--color-bg);
   color: var(--color-text);
-  opacity: 1;
-  transition: opacity 0.32s ease;
+  cursor: default;
+  user-select: none;
+  transition: opacity var(--spl-exit-ms) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.spl-root[data-exiting='true'] {
+/* Vinheta estática: profundidade sem custo por frame. */
+.spl::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 80% 70% at 50% 50%, transparent 55%, rgb(0 0 0 / 0.4));
+}
+
+.spl[data-leaving] {
   opacity: 0;
   pointer-events: none;
 }
 
+/* Sem a TitleBar montada, esta faixa deixa arrastar a janela durante a intro. */
+.spl-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 36px;
+  z-index: 1;
+  -webkit-app-region: drag;
+}
+
 .spl-stage {
-  width: min(760px, 82vw);
-  position: relative;
-}
-
-.spl-svg {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-/* Traçado base da pista + o traço de gradiente que "desenha" via dashoffset. */
-.spl-track-glow {
-  stroke-dasharray: 2600;
-  stroke-dashoffset: 2600;
-  animation: spl-draw 0.95s ease 0.15s forwards;
-}
-
-/* Dot central (a logo) — some ao início e cresce quando o carro chega ao box. */
-.spl-apex {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: spl-apex-in 0.5s ease 2.45s forwards;
-}
-
-.spl-ring {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: spl-ring 0.9s ease-out 3.9s 3;
-}
-
-/* Muros: aparecem juntos (fechados) e deslizam abrindo o vão. */
-.spl-wall {
-  opacity: 0;
-  transform-box: fill-box;
-}
-.spl-wall-l {
-  animation: spl-wall-l 0.95s cubic-bezier(0.22, 0.61, 0.36, 1) 3.3s forwards;
-}
-.spl-wall-r {
-  animation: spl-wall-r 0.95s cubic-bezier(0.22, 0.61, 0.36, 1) 3.3s forwards;
-}
-
-.spl-wordmark {
-  opacity: 0;
-  transform: translateY(14px);
-  animation: spl-rise 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) 4.55s forwards;
-  font-weight: 800;
-  font-size: 40px;
-  letter-spacing: -0.045em;
-  line-height: 1;
-  margin-top: 20px;
-}
-
-.spl-subtitle {
-  opacity: 0;
-  transform: translateY(10px);
-  animation: spl-rise 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) 4.75s forwards;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  letter-spacing: 0.28em;
-  color: var(--color-text-dim);
-  margin-top: 10px;
-}
-
-.spl-ruler {
-  display: flex;
-  gap: 6px;
-  margin-top: 20px;
-}
-.spl-tick {
-  width: 22px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--color-border);
-  animation: spl-tick 0.4s ease forwards;
-}
-
-.spl-status {
-  opacity: 0;
-  animation: spl-fade 0.5s ease 4.9s forwards;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: #5b5677;
-  margin-top: 16px;
-  font-variant-numeric: tabular-nums;
-}
-.spl-status b {
-  color: var(--color-text-dim);
-  font-weight: 600;
-}
-
-.spl-ctas {
-  opacity: 0;
-  transform: translateY(10px);
-  animation: spl-rise 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) 6.1s forwards;
-  display: flex;
-  gap: 10px;
-  margin-top: 22px;
-}
-
-.spl-skip {
   position: absolute;
-  top: 18px;
-  right: 20px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: #5b5677;
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-.spl-skip:hover {
-  color: var(--color-text);
+  inset: 0;
+  transition: transform var(--spl-exit-ms) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.spl-toggle {
+/* A câmera fica numa camada própria, dentro do palco: a animação dela não briga
+   com a transição de saída do palco. */
+.spl-camera {
   position: absolute;
-  bottom: 18px;
-  left: 20px;
+  inset: 0;
+  display: grid;
+  /* Trilha do tamanho da tela: as camadas maiores que ela (clarão, aura) vazam
+     por igual dos dois lados em vez de esticar a trilha e tirar a cena do centro. */
+  grid-template: 100% / 100%;
+  place-items: center;
+}
+
+.spl-camera > * {
+  grid-area: 1 / 1;
+}
+
+/* Na saída o palco avança na direção de quem olha enquanto some. */
+.spl[data-mode='full'][data-leaving] .spl-stage {
+  transform: scale(1.04);
+}
+
+/* ── Marca + wordmark (HTML: muros, dot e o brilho do dot) ───────────────── */
+
+.spl-lockup-depth {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  color: #5b5677;
-  cursor: pointer;
-  user-select: none;
-}
-.spl-toggle input {
-  accent-color: var(--color-accent);
-  cursor: pointer;
+  gap: 26px;
 }
 
-.spl-caption {
+/* Proporções do PitwallLogo (viewBox 44). */
+.spl-mark {
+  position: relative;
+  width: 140px;
+  height: 140px;
+}
+
+.spl-wall {
   position: absolute;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  color: #45415c;
-  opacity: 0;
-  animation: spl-fade 0.5s ease 6.2s forwards;
-  text-align: center;
-}
-@media (max-height: 640px) {
-  .spl-caption {
-    display: none;
-  }
+  top: 44.32%;
+  width: 26.14%;
+  height: 11.36%;
+  border-radius: 999px;
+  background: var(--color-text);
 }
 
-@keyframes spl-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
+.spl-wall-l {
+  left: 9.09%;
 }
-@keyframes spl-apex-in {
+
+.spl-wall-r {
+  left: 64.77%;
+}
+
+.spl-dot {
+  position: absolute;
+  left: 42.27%;
+  top: 42.27%;
+  width: 15.45%;
+  height: 15.45%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--color-accent2), var(--color-accent));
+}
+
+.spl-dot-glow {
+  position: absolute;
+  left: calc(50% - 130px);
+  top: calc(50% - 130px);
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-accent) 45%, transparent),
+    color-mix(in srgb, var(--color-accent2) 12%, transparent) 55%,
+    transparent
+  );
+  opacity: 0;
+}
+
+.spl-word {
+  position: relative;
+  font-family: 'Schibsted Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 56px;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+/* Farol passando pelo wordmark: a janela com a faixa de luz desliza num sentido e
+   o texto dentro dela no sentido oposto, então o texto fica parado e só a faixa
+   anda. Tudo transform; a máscara é estática na camada da janela. */
+.spl-shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(100deg, transparent 34%, #000 47%, #000 53%, transparent 66%);
+  mask-image: linear-gradient(100deg, transparent 34%, #000 47%, #000 53%, transparent 66%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  transform: translateX(-100%);
+}
+
+.spl-shine-text {
+  display: block;
+  transform: translateX(100%);
+  background: linear-gradient(90deg, var(--color-accent2), #fff 50%, var(--color-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Brilhos de palco: gradientes estáticos, só opacidade e escala animam. */
+.spl-aura {
+  width: 1200px;
+  height: 1200px;
+  margin-bottom: var(--spl-mark-lift);
+  background:
+    radial-gradient(
+      closest-side at 44% 46%,
+      color-mix(in srgb, var(--color-accent2) 11%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 72%);
+  opacity: 0;
+}
+
+.spl-bloom {
+  width: 900px;
+  height: 900px;
+  margin-bottom: var(--spl-mark-lift);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-accent2) 70%, transparent),
+    color-mix(in srgb, var(--color-accent) 30%, transparent) 45%,
+    transparent
+  );
+  opacity: 0;
+}
+
+/* O clarão da convergência: quase a tela inteira por um instante. Núcleo branco
+   pequeno, o resto na cor do tema. */
+.spl-flash {
+  width: 150vmax;
+  height: 150vmax;
+  margin-bottom: var(--spl-mark-lift);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    #fff,
+    color-mix(in srgb, var(--color-accent2) 80%, #fff) 5%,
+    color-mix(in srgb, var(--color-accent2) 55%, transparent) 20%,
+    color-mix(in srgb, var(--color-accent) 22%, transparent) 42%,
+    color-mix(in srgb, var(--color-accent) 7%, transparent) 58%,
+    transparent 76%
+  );
+  opacity: 0;
+}
+
+.spl-clock {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  animation: spl-clock var(--spl-clock-ms, 2000ms) linear both;
+}
+
+/* ── full: o logo nasce em --t-reveal ─────────────────────────────────────── */
+
+.spl[data-mode='full'] :is(.spl-camera, .spl-aura, .spl-flash, .spl-bloom, .spl-lockup, .spl-lockup-depth, .spl-wall, .spl-dot, .spl-dot-glow, .spl-word, .spl-shine, .spl-shine-text) {
+  will-change: transform, opacity;
+}
+
+.spl[data-mode='full'] .spl-aura {
+  animation: spl-aura 1000ms ease-out calc(var(--t-reveal) - 250ms) both;
+}
+
+.spl[data-mode='full'] .spl-camera {
+  animation: spl-camera 1100ms var(--spl-spring-soft) calc(var(--t-reveal) - 150ms) both;
+}
+
+.spl[data-mode='full'] .spl-flash {
+  animation: spl-flash 900ms cubic-bezier(0.2, 0.6, 0.2, 1) calc(var(--t-reveal) - 40ms) both;
+}
+
+.spl[data-mode='full'] .spl-bloom {
+  animation: spl-bloom 800ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--t-reveal) both;
+}
+
+.spl[data-mode='full'] .spl-lockup {
+  animation: spl-fade-in 360ms ease-out var(--t-reveal) both;
+}
+
+.spl[data-mode='full'] .spl-lockup-depth {
+  animation: spl-depth 900ms var(--spl-spring-soft) var(--t-reveal) both;
+}
+
+.spl[data-mode='full'] .spl-wall-l {
+  animation: spl-open-l 620ms var(--spl-spring-pop) calc(var(--t-reveal) + 120ms) both;
+}
+
+.spl[data-mode='full'] .spl-wall-r {
+  animation: spl-open-r 620ms var(--spl-spring-pop) calc(var(--t-reveal) + 120ms) both;
+}
+
+.spl[data-mode='full'] .spl-dot {
+  animation: spl-pop 600ms var(--spl-spring-pop) calc(var(--t-reveal) + 180ms) both;
+}
+
+.spl[data-mode='full'] .spl-dot-glow {
+  animation: spl-glow 900ms ease-out calc(var(--t-reveal) + 160ms) both;
+}
+
+.spl[data-mode='full'] .spl-word {
+  animation: spl-rise 620ms var(--spl-spring-soft) calc(var(--t-reveal) + 260ms) both;
+}
+
+.spl[data-mode='full'] .spl-shine {
+  animation: spl-shine-window 520ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--t-reveal) + 480ms) both;
+}
+
+.spl[data-mode='full'] .spl-shine-text {
+  animation: spl-shine-counter 520ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--t-reveal) + 480ms) both;
+}
+
+.spl[data-mode='full'] .spl-clock {
+  --spl-clock-ms: calc(var(--t-reveal) + 1000ms);
+}
+
+/* ── lite: GPU desligada. Raster em software: só a marca e o wordmark, sem as
+   camadas grandes de brilho. ─────────────────────────────────────────────── */
+
+.spl[data-mode='lite'] {
+  --spl-exit-ms: 240ms;
+}
+
+.spl[data-mode='lite'] .spl-lockup {
+  animation: spl-fade-in 300ms ease-out 80ms both;
+}
+
+.spl[data-mode='lite'] .spl-wall-l {
+  animation: spl-open-l 480ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both;
+}
+
+.spl[data-mode='lite'] .spl-wall-r {
+  animation: spl-open-r 480ms cubic-bezier(0.2, 0.8, 0.2, 1) 220ms both;
+}
+
+.spl[data-mode='lite'] .spl-dot {
+  animation: spl-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 280ms both;
+}
+
+.spl[data-mode='lite'] .spl-word {
+  animation: spl-rise 420ms ease-out 360ms both;
+}
+
+.spl[data-mode='lite'] .spl-clock {
+  --spl-clock-ms: 1000ms;
+}
+
+/* ── reduced: prefers-reduced-motion. Um fade curto, sem movimento. ───────── */
+
+.spl[data-mode='reduced'] {
+  --spl-exit-ms: 240ms;
+}
+
+.spl[data-mode='reduced'] .spl-lockup {
+  animation: spl-fade-in 320ms ease-out 60ms both;
+}
+
+.spl[data-mode='reduced'] .spl-clock {
+  --spl-clock-ms: 700ms;
+}
+
+@keyframes spl-clock {
   from {
     opacity: 0;
-    transform: scale(0.55);
   }
   to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-@keyframes spl-ring {
-  0% {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-  100% {
     opacity: 0;
-    transform: scale(2.5);
-  }
-}
-@keyframes spl-wall-l {
-  0% {
-    opacity: 0;
-    transform: translateX(0);
-  }
-  42% {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(-22px);
-  }
-}
-@keyframes spl-wall-r {
-  0% {
-    opacity: 0;
-    transform: translateX(0);
-  }
-  42% {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(22px);
-  }
-}
-@keyframes spl-rise {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes spl-fade {
-  to {
-    opacity: 1;
-  }
-}
-@keyframes spl-tick {
-  to {
-    background: var(--color-accent);
   }
 }
 
-/* Reduced motion: estado final estático, sem animação nem carro na pista. */
-.spl-root[data-reduced='true'] .spl-track-glow {
-  animation: none;
-  stroke-dashoffset: 0;
+@keyframes spl-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.spl-root[data-reduced='true'] .spl-apex {
-  animation: none;
-  opacity: 1;
-  transform: none;
+
+@keyframes spl-camera {
+  from {
+    transform: scale(1.08);
+  }
+  to {
+    transform: none;
+  }
 }
-.spl-root[data-reduced='true'] .spl-ring {
-  animation: none;
-  opacity: 0;
+
+/* Sobe rápido, segura um instante perto do pico e decai. */
+@keyframes spl-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(0.85);
+  }
+  22% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
 }
-.spl-root[data-reduced='true'] .spl-wall-l {
-  animation: none;
-  opacity: 1;
-  transform: translateX(-22px);
+
+@keyframes spl-depth {
+  from {
+    transform: scale(1.1);
+  }
+  to {
+    transform: none;
+  }
 }
-.spl-root[data-reduced='true'] .spl-wall-r {
-  animation: none;
-  opacity: 1;
-  transform: translateX(22px);
+
+/* Muros fechados (uma barra só, como o estado em-pista) → abertos. */
+@keyframes spl-open-l {
+  from {
+    transform: translateX(56.5%);
+  }
+  to {
+    transform: none;
+  }
 }
-.spl-root[data-reduced='true'] .spl-wordmark,
-.spl-root[data-reduced='true'] .spl-subtitle,
-.spl-root[data-reduced='true'] .spl-status,
-.spl-root[data-reduced='true'] .spl-ctas,
-.spl-root[data-reduced='true'] .spl-caption {
-  animation: none;
-  opacity: 1;
-  transform: none;
+
+@keyframes spl-open-r {
+  from {
+    transform: translateX(-56.5%);
+  }
+  to {
+    transform: none;
+  }
 }
-.spl-root[data-reduced='true'] .spl-tick {
-  animation: none;
-  background: var(--color-accent);
+
+@keyframes spl-pop {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spl-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+    transform: none;
+  }
+}
+
+@keyframes spl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spl-shine-window {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes spl-shine-counter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes spl-aura {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spl-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  22% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
 }

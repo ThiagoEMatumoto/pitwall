@@ -1,0 +1,135 @@
+/* =============================================================================
+   Visual dos primitivos (src/components/ui/primitives).
+
+   Por que @layer components: a camada utilities do Tailwind vem depois, então
+   qualquer utilitário no className de quem chama (px-3, h-7, text-xs…) vence
+   sem !important e sem depender da ordem de geração do Tailwind.
+   Por que altura via padding-block e não height: assim py-* e text-* do caller
+   continuam definindo a altura. As métricas aqui são as novas: sm = 24px (g6) e
+   md = 32px (g8), contando 1px de borda em cima e embaixo. Os adaptadores
+   legados (ui/Button, brand/Button) reaplicam as antigas via utilitários.
+   ========================================================================== */
+
+@layer components {
+  .pw-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: var(--button-radius);
+    font-weight: 500;
+    transition-property: color, background-color, border-color, transform;
+    transition-duration: var(--duration-fast);
+    transition-timing-function: var(--ease-standard);
+  }
+
+  /* Só os primitivos novos (Button, IconButton): os Buttons legados encolhiam,
+     quebravam linha e herdavam white-space do pai; com isto num adaptador o
+     rótulo transborda em painel estreito. */
+  .pw-btn-intrinsic {
+    flex-shrink: 0;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .pw-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .pw-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* Linha justa (14px, não os 16px do token label): controle de uma linha só, e
+     é a altura de linha que as pills legadas do composer herdavam do text-xs —
+     com 16px elas cresciam 1.5px. 24px = 14 + 2 × g1 + borda. */
+  .pw-btn-sm {
+    padding-block: var(--spacing-g1);
+    padding-inline: var(--spacing-g3);
+    gap: var(--spacing-g1);
+    font-size: var(--text-label);
+    line-height: 14px;
+  }
+
+  .pw-btn-md {
+    padding-block: calc((var(--spacing-g8) - var(--text-ui--line-height) - 2px) / 2);
+    padding-inline: var(--spacing-g4);
+    gap: var(--spacing-g2);
+    font-size: var(--text-ui);
+    line-height: var(--text-ui--line-height);
+  }
+
+  .pw-btn-primary {
+    border-color: transparent;
+    color: var(--color-on-accent);
+    background: var(--button-primary-fill);
+  }
+
+  .pw-btn-primary:enabled:hover {
+    transform: translateY(-1px);
+  }
+
+  .pw-btn-primary:enabled:active {
+    transform: none;
+  }
+
+  .pw-btn-secondary {
+    border-color: var(--color-border);
+    color: var(--color-text);
+  }
+
+  .pw-btn-secondary:enabled:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+
+  .pw-btn-ghost {
+    border-color: transparent;
+    color: var(--color-text-dim);
+  }
+
+  .pw-btn-ghost:enabled:hover {
+    background-color: var(--color-fill-hover);
+    color: var(--color-text);
+  }
+
+  .pw-btn-ghost:enabled:active {
+    background-color: var(--color-fill-active);
+  }
+
+  .pw-btn-destructive {
+    border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
+    color: var(--color-danger);
+  }
+
+  .pw-btn-destructive:enabled:hover {
+    background-color: color-mix(in srgb, var(--color-danger) 16%, transparent);
+  }
+
+  /* IconButton: herda .pw-btn e a variante; aqui só a forma quadrada. */
+  .pw-icon-btn {
+    padding: 0;
+    border-radius: var(--radius-control);
+  }
+
+  .pw-icon-btn-sm {
+    width: var(--spacing-g6);
+    height: var(--spacing-g6);
+  }
+
+  .pw-icon-btn-sm svg {
+    width: var(--spacing-g3);
+    height: var(--spacing-g3);
+  }
+
+  .pw-icon-btn-md {
+    width: var(--spacing-g8);
+    height: var(--spacing-g8);
+  }
+
+  .pw-icon-btn-md svg {
+    width: var(--spacing-g4);
+    height: var(--spacing-g4);
+  }
+}

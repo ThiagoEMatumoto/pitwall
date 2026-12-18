@@ -4,8 +4,9 @@ import { AppShell } from './AppShell'
 import { useProjects } from '@/features/projects/useProjects'
 import { WelcomeDialog } from '@/features/settings/WelcomeDialog'
 import { TitleBar } from '@/features/titlebar/TitleBar'
-import { BootSplashGate } from '@/features/splash'
+import { BootSplashGate, whenBootIdle } from '@/features/splash'
 import { vaultApi } from '@/lib/ipc'
+import { perfMark } from '@/lib/perf-probe'
 import { useAppStore } from '@/store/appStore'
 import { loadAndApplyTheme } from './useTheme'
 
@@ -28,8 +29,12 @@ export default function App() {
     void useAppStore
       .getState()
       .initActiveProject()
-      .then(() => {
+      .then(async () => {
         setRestored(true)
+        // PTYs, xterm e painéis só depois do app montado e de uma folga do main
+        // thread: a intro (ou o app recém-pintado) não divide o frame com eles.
+        await whenBootIdle()
+        perfMark('restore-start')
         return useAppStore.getState().restoreWorkspace()
       })
   }, [])
