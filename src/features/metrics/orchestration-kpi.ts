@@ -1,5 +1,6 @@
 // Helpers puros que alimentam a leitura semântica dos cards de KPI de
 // orquestração (status vs meta, tendência vs janela anterior, formatação).
+import type { MetricsTotals } from '../../../shared/types/ipc'
 
 export type KpiStatus = 'above' | 'below'
 
@@ -47,4 +48,21 @@ export function formatDelta(delta: KpiDelta): string {
   const magnitude = Math.abs(delta.abs) * 100
   const sign = delta.dir === 'up' ? '+' : delta.dir === 'down' ? '−' : ''
   return `${sign}${magnitude.toFixed(1)} pp`
+}
+
+export interface OrchestrationSamples {
+  parallelization: number
+  delegation: number
+  managerMode: number
+}
+
+// Tamanho da amostra (denominador) de cada KPI. Com amostra 0 a razão vale 0
+// por convenção do produtor (metrics-totals.ts), não porque o resultado foi ruim.
+export function orchestrationSamples(totals: MetricsTotals): OrchestrationSamples {
+  return {
+    // O denominador é agentRounds, que só é > 0 quando houve chamada Agent.
+    parallelization: totals.agentCalls,
+    delegation: totals.agentCalls + totals.inlineExploreCalls,
+    managerMode: totals.turns,
+  }
 }

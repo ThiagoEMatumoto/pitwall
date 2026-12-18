@@ -5,14 +5,9 @@ import { openSessionByCc } from '@/features/sessions/open-session'
 import { ElapsedText, useSessionLastText } from './home-live'
 import { attentionActionLabel, attentionKindLabel, speechLines } from './tower-model'
 
-const ATTENTION_CARD = {
-  background:
-    'linear-gradient(180deg, color-mix(in srgb, var(--color-flag-attention) 13%, transparent), transparent 55%), var(--material-elevated)',
-  borderColor: 'color-mix(in srgb, var(--color-flag-attention) 28%, transparent)',
-}
-
 // O topo da fila de atenção (a mesma do Alt+A): quem pede, por quê e a última
-// fala. Os passos do plano não chegam ao renderer — a fala é o que há.
+// fala. Os passos do plano não chegam ao renderer — a fala é o que há. A cor de
+// atenção fica só no ponto: tingir fundo e borda deixava o card oliva no Claro.
 export function YourTurnCard() {
   const item = useAttentionQueue()[0] ?? null
   const lines = speechLines(useSessionLastText(item?.sessionId ?? null), 3)
@@ -41,17 +36,18 @@ export function YourTurnCard() {
       elevation={2}
       radius="sheet"
       data-testid="your-turn-card"
-      style={ATTENTION_CARD}
-      className="flex flex-col gap-g4 border p-g5"
+      className="flex flex-col gap-g4 p-g5"
     >
-      <div className="flex items-center gap-g2 text-caption font-semibold text-flag-attention">
-        <span aria-hidden className="size-g2 shrink-0 rounded-full bg-flag-attention" />
-        <span className="truncate">
-          Sua vez{item.projectName ? ` · ${item.projectName}` : ''}
-        </span>
+      <div className="flex items-center gap-g2 text-caption font-semibold text-[var(--color-text)]">
+        <span
+          aria-hidden
+          data-testid="your-turn-dot"
+          className="size-g2 shrink-0 rounded-full bg-flag-attention"
+        />
+        <span className="truncate">Sua vez{item.projectName ? ` · ${item.projectName}` : ''}</span>
         <span className="flex-1" />
         {item.since !== null && (
-          <span className="shrink-0 font-normal tabular-nums text-[var(--color-text-dim)]">
+          <span className="shrink-0 font-normal numeric-tabular text-[var(--color-text-dim)]">
             há <ElapsedText since={item.since} />
           </span>
         )}

@@ -16,6 +16,7 @@ const ZERO_TOTALS: MetricsTotals = {
   costUsd: 0,
   cacheHitRate: 0,
   parallelizationRatio: 0,
+  inlineExploreCalls: 0,
   inlineDelegationRatio: 0,
   managerModeScore: 0,
 }

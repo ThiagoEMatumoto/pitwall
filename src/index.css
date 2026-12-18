@@ -91,7 +91,7 @@ html, body, #root {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -407,6 +407,38 @@ html, body, #root {
    zera as durações e tudo isto vira instantâneo. Sem animação contínua: o único
    pulso é o da virada para "Sua vez". */
 
+/* Expandir e recolher: o slot do AppShell guarda só a altura do recolhido e o
+   painel, absoluto e ancorado embaixo, cresce por cima do conteúdo. Nada de
+   height animado (re-mediria os terminais): a superfície (material, borda e
+   sombra) escala de baixo para cima a partir da altura de antes, e ao expandir o
+   conteúdo é revelado por um recorte de cima. Os pontos de partida
+   (--pista-from-scale, --pista-rise) vêm medidos do PistaDock, que marca
+   data-motion. Um nome de keyframes por sentido: trocar o nome reinicia a animação. */
+@keyframes pista-surface-grow {
+  from {
+    scale: 1 var(--pista-from-scale, 1);
+  }
+}
+@keyframes pista-surface-shrink {
+  from {
+    scale: 1 var(--pista-from-scale, 1);
+  }
+}
+@keyframes pista-reveal {
+  from {
+    clip-path: inset(var(--pista-rise, 0) 0 0 0);
+  }
+}
+[data-pista-dock][data-motion='grow'] > [data-pista-surface] {
+  animation: pista-surface-grow var(--duration-slow) var(--ease-spring-smooth);
+}
+[data-pista-dock][data-motion='grow'] > [data-pista-content] {
+  animation: pista-reveal var(--duration-slow) var(--ease-spring-smooth);
+}
+[data-pista-dock][data-motion='shrink'] > [data-pista-surface] {
+  animation: pista-surface-shrink var(--duration-base) var(--ease-exit);
+}
+
 /* Expandir: cada card entra subindo 4px, em cascata (--pista-i já vem limitado
    do componente). `backwards`, não `both`: acabada a entrada, o card volta a
    mandar no próprio transform/scale (o press). */
@@ -442,12 +474,8 @@ html, body, #root {
   animation: pista-turn calc(var(--duration-slow) * 3) var(--ease-standard) both;
 }
 
-/* Claro: o dock no floating com sombra 2 (a 3 pesa sobre o fundo claro) e o
-   hover em fill-active (o elevated quase some sobre o floating claro). Fora de
-   @layer: vence os utilitários. */
-:root[data-scheme='light'] [data-pista-dock] {
+/* Claro: a superfície do dock com sombra 2 (a 3 pesa sobre o fundo claro). Fora
+   de @layer: vence os utilitários. */
+:root[data-scheme='light'] [data-pista-surface] {
   box-shadow: var(--shadow-elevation-2);
-}
-:root[data-scheme='light'] .pista-card:is(:hover, :focus-within) {
-  background-color: var(--color-fill-active);
 }

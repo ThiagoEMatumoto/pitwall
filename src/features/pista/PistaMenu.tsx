@@ -70,7 +70,8 @@ export function PistaMenu({ context, expanded, hiddenChildren, onOpenSwitcher }:
         onOpenChange={setOpen}
         anchorRef={anchorRef}
         aria-label="Opções do Pista"
-        className="flex min-w-g64 flex-col gap-g0h p-g1"
+        // Linhas encostadas: o passo do menu é a própria linha, g8.
+        className="flex min-w-g64 flex-col p-g1"
       >
         <MenuRow
           data-testid="session-strip-focus-toggle"
@@ -85,7 +86,7 @@ export function PistaMenu({ context, expanded, hiddenChildren, onOpenSwitcher }:
           onClick={run(() => void setFocusOnly(!focusOnly))}
         >
           {focusOnly && hiddenChildren > 0 && (
-            <span className="text-caption tabular-nums text-text-dim">+{hiddenChildren}</span>
+            <span className="text-ui numeric-tabular text-text-dim">+{hiddenChildren}</span>
           )}
           {focusOnly && <Icon as={Check} size={14} className="text-accent" />}
         </MenuRow>
@@ -103,7 +104,7 @@ export function PistaMenu({ context, expanded, hiddenChildren, onOpenSwitcher }:
           {waitingCount > 0 && (
             <span
               data-testid="pista-waiting-badge"
-              className="flex h-g4 min-w-g4 items-center justify-center rounded-full bg-flag-attention px-g1 text-caption font-semibold tabular-nums text-bg"
+              className="flex h-g4 min-w-g4 items-center justify-center rounded-full bg-flag-attention px-g1 text-caption font-semibold numeric-tabular text-bg"
             >
               {waitingCount}
             </span>

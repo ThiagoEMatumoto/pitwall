@@ -21,7 +21,7 @@ import { selectLiveSessionsCore } from '@/store/live-session-selectors'
 import { useAppStore } from '@/store/appStore'
 import { areaLabel } from '@/app/areas'
 import { goBackArea, goForwardArea, useAreaHistoryNav } from '@/app/area-history'
-import { UsageWidget } from './UsageWidget'
+import { UsageWidget, usageText, useUsageStatus } from './UsageWidget'
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
@@ -29,6 +29,7 @@ const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
 // Texto do chip "sua vez": a bandeira pura é ilegível sobre fundo claro; misturada
 // ao texto do tema fica amarelada no escuro e escura no claro.
 const FLAG_TEXT = 'color-mix(in srgb, var(--color-flag-attention) 45%, var(--color-text))'
+const FLAG_TINT = 'color-mix(in srgb, var(--color-flag-attention) 14%, transparent)'
 
 // A menor unidade do layout do Chromium: diferença menor que isso entre a borda
 // dos controles e a do header é arredondamento, não sobreposição.
@@ -37,7 +38,8 @@ const LAYOUT_UNIT = 1 / 64
 // Bordas (viewport) medidas com o chip inteiro à vista.
 export interface ToolbarEdges {
   searchRight: number
-  // 1º item do cluster da direita (o chip, quando há) e o último (os controles).
+  searchWidth: number
+  // 1º item à vista do cluster da direita (o chip, quando há) e o último (os controles).
   clusterLeft: number
   clusterRight: number
   headerRight: number
@@ -47,6 +49,13 @@ export interface ToolbarEdges {
 // janela para fora do header.
 export function clusterFits(e: ToolbarEdges): boolean {
   return e.clusterLeft >= e.searchRight && e.clusterRight <= e.headerRight + LAYOUT_UNIT
+}
+
+// O medidor de uso é o primeiro a sair: só fica se, com ele à vista, o cluster
+// cabe e a busca mantém a largura que tem sem ele. Só clusterFits não basta: ele
+// só falha com a busca já no mínimo, depois de ela perder o atalho.
+export function usageFits(withUsage: ToolbarEdges, searchWidthWithout: number): boolean {
+  return clusterFits(withUsage) && withUsage.searchWidth >= searchWidthWithout - LAYOUT_UNIT
 }
 
 // A sessão em foco na área de projetos: vem do AppShell, que é quem sabe a aba
@@ -73,7 +82,8 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
   const [header, setHeader] = useState<HTMLElement | null>(null)
   const searchSlot = useRef<HTMLDivElement>(null)
   const cluster = useRef<HTMLDivElement>(null)
-  const compact = useCompactChip(header, searchSlot, cluster, waitingCount)
+  const usage = useUsageStatus()
+  const fit = useToolbarFit(header, searchSlot, cluster, waitingCount, usageText(usage))
 
   // Esquerda e direita crescem por igual a partir da base 0: com folga a busca
   // fica no centro. Quando falta largura, só a busca encolhe (de 320 até 160px):
@@ -82,13 +92,13 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
   // vale se o min-content da direita for a largura real dela: daí o nowrap do chip.
   // O header NÃO é @container: no Chromium 128 (Electron 32) container-type vira
   // containing block e stacking context, e o popover da fila (z-[1200]) ficaria
-  // por baixo do conteúdo. Por isso o degrau do chip é medido em JS, e os
-  // containers ficam só nos slots folha (busca e uso).
+  // por baixo do conteúdo. Por isso os degraus do uso e do chip são medidos em JS,
+  // e o único container é o slot da busca (o atalho sai abaixo de 200px).
   return (
     <header
       ref={setHeader}
       data-titlebar
-      data-compact={compact || undefined}
+      data-compact={fit.compact || undefined}
       className="flex h-g12 shrink-0 items-center gap-g3 border-b border-[var(--color-border)] pl-g3 select-none"
       style={drag}
       onDoubleClick={() => void windowApi.toggleMaximize()}
@@ -125,29 +135,36 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
         data-testid="titlebar-trailing"
         className="flex flex-1 items-center justify-end gap-g2 self-stretch"
       >
+        {/* Um controle só: "N sua vez" pula para a próxima e a seta abre a lista. A
+            seta não ganha texto próprio: um "Fila" somaria uns 40px e, a 900px com a
+            sidebar aberta (header de 668px), o chip viraria ponto. */}
         {waitingCount > 0 && (
-          <AttentionChip
-            count={waitingCount}
-            compact={compact}
-            nextCombo={nextCombo}
-            onClick={() => cycleAttention(queue, 1)}
-          />
+          <div
+            data-testid="titlebar-attention"
+            className="flex h-g7 shrink-0 items-center rounded-control"
+            style={{ ...noDrag, background: FLAG_TINT, color: FLAG_TEXT }}
+          >
+            <AttentionChip
+              count={waitingCount}
+              compact={fit.compact}
+              nextCombo={nextCombo}
+              onClick={() => cycleAttention(queue, 1)}
+            />
+            <AttentionQueueButton queue={queue} />
+          </div>
         )}
-        <div style={noDrag} className="flex shrink-0 items-center">
-          <AttentionQueueButton queue={queue} />
-        </div>
-        {/* Filho direto: é o único item da direita que encolhe (perde o texto). */}
-        <UsageWidget />
+        <UsageWidget status={usage} hidden={!fit.usage} />
         <WindowControls maximized={maximized} />
       </div>
     </header>
   )
 }
 
-// "N sua vez": chip com o número na toolbar larga; na estreita, só o ponto, com o
-// número no nome acessível e no title. O nowrap não é estético: sem ele o
-// min-content do chip é a maior palavra, a direita se declara ~34px menor do que
-// ocupa e o chip (shrink-0, alinhado ao fim) transborda por cima da busca.
+// "N sua vez": 1º segmento do controle da fila, com o número na toolbar larga; na
+// estreita, só o ponto, com o número no nome acessível e no title. O nowrap não é
+// estético: sem ele o min-content do chip é a maior palavra, a direita se declara
+// ~34px menor do que ocupa e o chip (shrink-0, alinhado ao fim) transborda por cima
+// da busca.
 export function AttentionChip({
   count,
   compact,
@@ -171,16 +188,10 @@ export function AttentionChip({
       aria-label={compact ? label : undefined}
       title={compact ? `${label}. ${hint}` : `${count} sessão(ões) esperando você. ${hint}`}
       className={cx(
-        'flex h-g7 shrink-0 items-center justify-center whitespace-nowrap rounded-control text-label font-semibold tabular-nums transition-[filter,background-color] duration-(--duration-fast) focus-ring',
-        compact ? 'w-g7 hover:bg-[var(--color-fill-hover)]' : 'gap-g2 px-g2 hover:brightness-110',
+        'flex h-g7 shrink-0 items-center justify-center whitespace-nowrap rounded-l-control text-label font-semibold numeric-tabular transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring',
+        compact ? 'w-g7' : 'gap-g2 px-g2',
       )}
-      style={{
-        ...noDrag,
-        background: compact
-          ? undefined
-          : 'color-mix(in srgb, var(--color-flag-attention) 14%, transparent)',
-        color: FLAG_TEXT,
-      }}
+      style={{ ...noDrag, color: FLAG_TEXT }}
     >
       <span
         aria-hidden="true"
@@ -216,37 +227,69 @@ function useMaximized(): boolean {
   return maximized
 }
 
-// O chip vira ponto só quando inteiro ele não cabe: a busca já encolheu até o
-// mínimo e, ainda assim, a direita invadiria a busca ou empurraria os controles
-// da janela. Sem limiar fixo (a largura do chip, da fila e do uso varia): a cada
-// largura ou contagem nova o chip volta inteiro, é medido antes da pintura e, se
-// não couber, vira ponto no mesmo quadro (setState em layout effect re-renderiza
-// antes de pintar).
-function useCompactChip(
+interface ToolbarFit {
+  usage: boolean
+  compact: boolean
+}
+
+// Sem o uso e com o chip inteiro: o 1º quadro de cada medição (e o estado antes de
+// haver largura, no primeiro render e no jsdom).
+const BARE: ToolbarFit = { usage: false, compact: false }
+
+interface FitState extends ToolbarFit {
+  key: string
+  // 'with-usage': o uso à vista só para medir; 'done': decidido.
+  step: 'with-usage' | 'done'
+  searchWidthWithout: number
+}
+
+// Degraus da direita conforme a largura cai: (1) o medidor de uso sai inteiro;
+// (2) a busca encolhe e, abaixo de 200px, perde o atalho (container query); (3) só
+// com a busca no mínimo e o cluster ainda sem caber o chip vira ponto. Sem limiar
+// fixo (as larguras do chip e do uso variam): a cada largura, contagem ou texto de
+// uso novo, mede sem o uso e com o chip inteiro; se couber, mede de novo com o uso
+// à vista. Tudo antes da pintura (setState em layout effect re-renderiza antes de
+// pintar), então os quadros de medição nunca aparecem.
+function useToolbarFit(
   header: HTMLElement | null,
   search: RefObject<HTMLElement | null>,
   cluster: RefObject<HTMLElement | null>,
   count: number,
-): boolean {
+  usageKey: string,
+): ToolbarFit {
   const width = useElementWidth(header)
-  const key = `${width}:${count}`
-  const [decision, setDecision] = useState({ key: '', compact: false })
-  // 0 = ainda não medido (primeiro render, jsdom): fica o chip inteiro.
-  const measurable = width > 0 && count > 0
+  const key = `${width}:${count}:${usageKey}`
+  const [fit, setFit] = useState<FitState | null>(null)
+  const current = fit?.key === key ? fit : null
   useLayoutEffect(() => {
-    if (!measurable || decision.key === key) return
+    if (width === 0 || current?.step === 'done') return
     if (!header || !search.current || !cluster.current) return
-    const fits = clusterFits(readEdges(header, search.current, cluster.current))
-    setDecision({ key, compact: !fits })
-  }, [measurable, key, decision.key, header, search, cluster])
-  return measurable && decision.key === key && decision.compact
+    const edges = readEdges(header, search.current, cluster.current)
+    if (!current) {
+      const fits = clusterFits(edges)
+      setFit({
+        key,
+        step: fits ? 'with-usage' : 'done',
+        usage: fits,
+        compact: !fits && count > 0,
+        searchWidthWithout: edges.searchWidth,
+      })
+      return
+    }
+    setFit({ ...current, step: 'done', usage: usageFits(edges, current.searchWidthWithout) })
+  }, [width, key, current, count, header, search, cluster])
+  return current ?? BARE
 }
 
 function readEdges(header: HTMLElement, search: HTMLElement, cluster: HTMLElement): ToolbarEdges {
-  const first = cluster.firstElementChild ?? cluster
-  const last = cluster.lastElementChild ?? cluster
+  // O uso escondido (hidden) não tem caixa: as bordas vêm dos itens à vista.
+  const shown = Array.from(cluster.children).filter((c) => !(c as HTMLElement).hidden)
+  const first = shown[0] ?? cluster
+  const last = shown[shown.length - 1] ?? cluster
+  const searchBox = search.getBoundingClientRect()
   return {
-    searchRight: search.getBoundingClientRect().right,
+    searchRight: searchBox.right,
+    searchWidth: searchBox.width,
     clusterLeft: first.getBoundingClientRect().left,
     clusterRight: last.getBoundingClientRect().right,
     headerRight: header.getBoundingClientRect().right,
@@ -255,7 +298,8 @@ function readEdges(header: HTMLElement, search: HTMLElement, cluster: HTMLElemen
 
 function useElementWidth(el: HTMLElement | null): number {
   const [width, setWidth] = useState(0)
-  useEffect(() => {
+  // Layout effect: a 1ª largura chega antes da 1ª pintura, junto com os degraus.
+  useLayoutEffect(() => {
     if (!el) return
     const measure = () => setWidth(el.getBoundingClientRect().width)
     measure()

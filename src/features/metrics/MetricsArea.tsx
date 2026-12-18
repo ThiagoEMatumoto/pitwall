@@ -18,6 +18,26 @@ const WINDOWS: { id: MetricsWindow; label: string }[] = [
   { id: 'all', label: 'Tudo' },
 ]
 
+// Aviso da página: cartão elevado com o ícone na cor do tom; o texto fica na cor
+// normal para não pintar uma faixa colorida de ponta a ponta.
+function Notice({ tone, children }: { tone: 'warning' | 'danger'; children: React.ReactNode }) {
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className="material-elevated flex items-start gap-g2 rounded-card px-g3 py-g2 text-label"
+      style={{ color: 'var(--color-text)' }}
+    >
+      <Icon
+        as={AlertTriangle}
+        size={16}
+        className="mt-g0h shrink-0"
+        style={{ color: `var(--color-${tone})` }}
+      />
+      <span>{children}</span>
+    </div>
+  )
+}
+
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section
@@ -55,15 +75,13 @@ export function MetricsArea() {
   const progressPct =
     progress && progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0
 
+  // O breadcrumb da toolbar já nomeia a área; o cabeçalho guarda só os controles.
   return (
-    <main className="flex flex-1 flex-col overflow-hidden">
+    <main aria-label="Métricas" className="flex flex-1 flex-col overflow-hidden">
       <header
-        className="flex items-center justify-between border-b px-g4 py-g3"
+        className="flex items-center justify-end border-b px-g4 py-g3"
         style={{ borderColor: 'var(--color-border)' }}
       >
-        <h1 className="text-ui font-semibold" style={{ color: 'var(--color-text)' }}>
-          Métricas
-        </h1>
         <div className="flex items-center gap-g3">
           <div
             className="flex items-center gap-g1 rounded-control p-g0h"
@@ -105,11 +123,17 @@ export function MetricsArea() {
 
       {progress && (
         <div className="px-g4 pt-g3">
-          <div className="flex items-center justify-between text-caption" style={{ color: 'var(--color-text-dim)' }}>
+          <div
+            className="flex items-center justify-between text-caption"
+            style={{ color: 'var(--color-text-dim)' }}
+          >
             <span>
-              Escaneando transcripts… {progress.processed}/{progress.total}
+              Escaneando transcripts…{' '}
+              <span className="numeric-tabular">
+                {progress.processed}/{progress.total}
+              </span>
             </span>
-            <span>{progressPct}%</span>
+            <span className="numeric-tabular">{progressPct}%</span>
           </div>
           <span
             className="mt-g1 block h-g1 w-full overflow-hidden rounded-full"
@@ -117,7 +141,7 @@ export function MetricsArea() {
           >
             <span
               className="block h-full rounded-full transition-all"
-              style={{ width: `${progressPct}%`, background: 'var(--color-accent)' }}
+              style={{ width: `${progressPct}%`, background: 'var(--color-accent-solid)' }}
             />
           </span>
         </div>
@@ -125,12 +149,8 @@ export function MetricsArea() {
 
       <div className="flex-1 overflow-y-auto p-g4">
         {error && (
-          <div
-            className="mb-g4 flex items-center gap-g2 rounded-control border px-g3 py-g2 text-label"
-            style={{ borderColor: 'var(--color-danger)', color: 'var(--color-danger)' }}
-          >
-            <Icon as={AlertTriangle} size={16} />
-            <span>Falha ao carregar métricas: {error}</span>
+          <div className="mb-g4">
+            <Notice tone="danger">Falha ao carregar métricas: {error}</Notice>
           </div>
         )}
 
@@ -143,16 +163,10 @@ export function MetricsArea() {
         {snapshot && (
           <div className="flex flex-col gap-g4">
             {snapshot.unknownModels.length > 0 && (
-              <div
-                className="flex items-start gap-g2 rounded-control border px-g3 py-g2 text-label"
-                style={{ borderColor: 'var(--color-warning)', color: 'var(--color-warning)' }}
-              >
-                <Icon as={AlertTriangle} size={16} className="mt-g0h shrink-0" />
-                <span>
-                  Custo parcial: {snapshot.unknownModels.length} modelo(s) sem preço (
-                  {snapshot.unknownModels.join(', ')}). O custo exibido pode estar subestimado.
-                </span>
-              </div>
+              <Notice tone="warning">
+                Custo parcial: {snapshot.unknownModels.length} modelo(s) sem preço (
+                {snapshot.unknownModels.join(', ')}). O custo exibido pode estar subestimado.
+              </Notice>
             )}
 
             <div className="flex flex-col gap-g3 lg:flex-row">

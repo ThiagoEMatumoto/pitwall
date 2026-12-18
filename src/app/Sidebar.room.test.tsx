@@ -22,7 +22,11 @@ vi.mock('@/lib/ipc', () => ({
     onMaximizeChange: () => () => {},
   },
 }))
-vi.mock('@/features/titlebar/UsageWidget', () => ({ UsageWidget: () => null }))
+vi.mock('@/features/titlebar/UsageWidget', () => ({
+  UsageWidget: () => null,
+  useUsageStatus: () => null,
+  usageText: () => '—',
+}))
 
 const store = await import('../../electron/main/services/handoff-store')
 const { readRequestInput, readTransitions, toAttentionLive } =
@@ -209,7 +213,7 @@ describe('Sidebar → Room', () => {
     render(<Sidebar onOpenSettings={() => {}} />)
     const badge = screen.getByTestId('rail-room-badge')
     expect(badge).toHaveTextContent('2')
-    expect(badge).toHaveClass('absolute', 'right-g1', 'top-g1', 'tabular-nums')
+    expect(badge).toHaveClass('absolute', 'right-g1', 'top-g1', 'numeric-tabular')
     expect(badge.className).not.toMatch(/-right-|-top-/)
     useShellSidebarStore.setState({ collapsed: false, loaded: false })
   })

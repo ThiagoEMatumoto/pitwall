@@ -1,12 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { backgroundChildrenByMother } from '@/features/handoffs/crew'
-import {
-  motherOfChildMap,
-  nestUnderMothers,
-  pinnedMothersFirst,
-  type NestedItem,
-} from '@/features/sessions/conversation-hierarchy'
+import { motherOfChildMap, type NestedItem } from '@/features/sessions/conversation-hierarchy'
 import { useMotherPinKeys } from '@/features/sessions/mother-pins-store'
 import { useSessionGraph } from '@/features/sessions/session-graph-store'
 import {
@@ -19,13 +14,17 @@ import { useFocusFilterStore } from '@/lib/focus-filter-store'
 import { pendingEndSessionIds, useAppStore } from '@/store/appStore'
 import { useLiveSessionsCore, type LiveSessionCore } from '@/store/live-session-selectors'
 import type { LiveSessionInfo } from '../../../shared/types/ipc'
-import { orderSessions } from './pins'
+import { needsAction, orderPista } from './order'
 import { usePistaPinsStore } from './pins-store'
 
 export interface PistaModel {
-  // Mães marcadas (seção "Mães") e o resto, cada filha logo depois da mãe.
+  // A ordem do Pista (order.ts): quem pede ação, fixadas, mães marcadas e o resto,
+  // cada filha logo depois da mãe. `entries` é a concatenação, na ordem do DOM.
+  attention: NestedItem<LiveSessionCore>[]
   pinned: NestedItem<LiveSessionCore>[]
+  mothers: NestedItem<LiveSessionCore>[]
   rest: NestedItem<LiveSessionCore>[]
+  entries: NestedItem<LiveSessionCore>[]
   // Filhas vivas sem aba: agregadas no chip "↳ N em 2º plano" da mãe.
   backgroundByMother: ReadonlyMap<string, LiveSessionCore[]>
   orphans: LiveSessionCore[]
@@ -96,28 +95,10 @@ export function usePistaModel(): PistaModel {
   const motherTitles = useMemo(() => motherTitleBySession(graph.nodes), [graph])
   const motherOfChild = useMemo(() => motherOfChildMap(graph.nodes), [graph])
 
-  // Fixados primeiro (ordem de fixação); resto na ordem original. Sem
-  // auto-reorder por status — o sinal de "aguardando" é a cor e o rótulo.
-  const orderedSessions = useMemo(
-    () =>
-      orderSessions(
-        focusedSessions.filter((s) => s.status !== 'ended'),
-        pinnedIds,
-      ),
-    [focusedSessions, pinnedIds],
+  const listed = useMemo(
+    () => focusedSessions.filter((s) => s.status !== 'ended'),
+    [focusedSessions],
   )
-
-  // Filha logo depois da mãe e as mães marcadas numa seção fixa no início, na
-  // ordem em que foram marcadas.
-  const layout = useMemo(() => {
-    const rank = new Map(motherPinKeys.map((k, i) => [k, i]))
-    const pinOrder = orderedSessions
-      .filter((s) => rank.has(s.ccSessionId ?? s.id))
-      .sort((a, b) => rank.get(a.ccSessionId ?? a.id)! - rank.get(b.ccSessionId ?? b.id)!)
-      .map((s) => s.id)
-    return pinnedMothersFirst(nestUnderMothers(orderedSessions, motherOfChild), pinOrder)
-  }, [orderedSessions, motherOfChild, motherPinKeys])
-  const pinnedMotherKeys = useMemo(() => new Set(motherPinKeys), [motherPinKeys])
 
   // Filha viva sem aba não tem card próprio: a mãe carrega um agregado que a
   // lista e abre. Conta só as sem aba; as com aba que o filtro de foco tira são
@@ -128,10 +109,22 @@ export function usePistaModel(): PistaModel {
       backgroundChildrenByMother(
         crewOnlySessions(allSessions, visibleSessions) as LiveSessionInfo[],
         motherOfChild,
-        new Set(orderedSessions.map((s) => s.id)),
+        new Set(listed.map((s) => s.id)),
       ),
-    [allSessions, visibleSessions, motherOfChild, orderedSessions],
+    [allSessions, visibleSessions, motherOfChild, listed],
   )
+
+  const order = useMemo(() => {
+    const carriers = new Set(
+      [...background.byMother].filter(([, kids]) => kids.some(needsAction)).map(([id]) => id),
+    )
+    return orderPista({ sessions: listed, pinnedIds, motherPinKeys, motherOfChild, carriers })
+  }, [listed, pinnedIds, motherPinKeys, motherOfChild, background])
+  const entries = useMemo(
+    () => [...order.attention, ...order.pinned, ...order.mothers, ...order.rest],
+    [order],
+  )
+  const pinnedMotherKeys = useMemo(() => new Set(motherPinKeys), [motherPinKeys])
 
   const openByCc = useMemo(
     () => new Map(paneKeys.map((key, i) => [key, paneIds[i]])),
@@ -139,8 +132,11 @@ export function usePistaModel(): PistaModel {
   )
 
   return {
-    pinned: layout.pinned,
-    rest: layout.rest,
+    attention: order.attention,
+    pinned: order.pinned,
+    mothers: order.mothers,
+    rest: order.rest,
+    entries,
     backgroundByMother: background.byMother,
     orphans: background.orphans,
     hiddenChildren,

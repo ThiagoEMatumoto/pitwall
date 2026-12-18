@@ -690,8 +690,9 @@ function QueueRow({
   )
 }
 
-// Lista da fila a partir da TitleBar: cada item abre o popover inline. O badge ao
-// lado continua pulando para a próxima (Alt+A); este botão só mostra a lista.
+// Lista da fila a partir da TitleBar: cada item abre o popover inline. É o 2º
+// segmento do controle "N sua vez" (que continua pulando para a próxima, Alt+A) e
+// herda dele a cor; este botão só mostra a lista.
 export function AttentionQueueButton({ queue }: { queue: AttentionItem[] }) {
   const [open, setOpen] = useState(false)
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
@@ -734,15 +735,16 @@ export function AttentionQueueButton({ queue }: { queue: AttentionItem[] }) {
         title="Ver a fila de atenção"
         onClick={() => setOpen((v) => !v)}
         onDoubleClick={(e) => e.stopPropagation()}
-        className="flex h-g4 w-g4 items-center justify-center rounded-full text-[var(--color-accent)] transition hover:brightness-125"
-        style={{ background: 'color-mix(in srgb, var(--color-accent) 14%, transparent)' }}
+        className="flex h-g7 w-g6 items-center justify-center rounded-r-control transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring"
       >
         <Icon as={ChevronDown} size={12} />
       </button>
+      {/* Ancorada à direita: o controle fica a ~150px da borda da janela e a lista,
+          com 360px, sairia da tela se crescesse para a direita. */}
       {open && (
         <div
           data-testid="attention-queue-list"
-          className="absolute left-0 top-g6 z-[1200] w-[360px] max-w-[85vw] rounded-card border p-g1 text-caption shadow-xl"
+          className="absolute right-0 top-full z-[1200] mt-g2 w-[360px] max-w-[85vw] rounded-card border p-g1 text-caption shadow-xl"
           style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
         >
           <ul className="flex max-h-[70vh] flex-col gap-g0h overflow-auto">

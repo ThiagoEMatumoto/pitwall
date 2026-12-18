@@ -49,8 +49,8 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: ReactNo
   return (
     <div className="flex flex-col gap-g1">
       <span className="text-caption text-[var(--color-text-dim)]">{label}</span>
-      <span className="text-title font-medium tabular-nums text-[var(--color-text)]">{value}</span>
-      <span className="flex h-g4 items-center text-caption tabular-nums text-[var(--color-text-dim)]">
+      <span className="text-title font-medium numeric-tabular text-[var(--color-text)]">{value}</span>
+      <span className="flex h-g4 items-center text-caption numeric-tabular text-[var(--color-text-dim)]">
         {sub}
       </span>
     </div>

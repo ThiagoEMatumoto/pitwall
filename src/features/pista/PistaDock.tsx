@@ -1,12 +1,16 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
-import { Crown, Plus } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { Plus } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/features/brand/cx'
+import type { NestedItem } from '@/features/sessions/conversation-hierarchy'
 import { endSessionAsked } from '@/features/handoffs/end-child'
 import { useMotherPinsStore } from '@/features/sessions/mother-pins-store'
 import { formatCombo, resolveCombo } from '@/lib/keybindings'
 import { useKeybindingsStore } from '@/lib/keybindings-store'
+import type { LiveSessionCore } from '@/store/live-session-selectors'
 import { BackgroundChildrenChip } from './BackgroundChildrenChip'
+import { needsAction } from './order'
+import type { Weight } from './overflow'
 import { MAX_ENTER_INDEX, PistaCard, PistaEntry, VISIBLE_CARD_MAIN_SELECTOR } from './PistaCard'
 import { PistaMenu } from './PistaMenu'
 import { usePistaPinsStore } from './pins-store'
@@ -26,9 +30,34 @@ interface Props {
   activePaneId?: string | null
 }
 
-// O Pista: dock de sessões vivas no rodapé (substitui o SessionStrip). Flutua com
-// margem g3 mas continua no fluxo: o slot do AppShell reserva a altura dele, então
-// nunca cobre o conteúdo. Recolhido é uma linha de chips; expandido, cards.
+const weightOf = (sessions: readonly LiveSessionCore[]): Weight => ({
+  count: sessions.length,
+  waiting: sessions.some(needsAction),
+})
+
+// Expandir e recolher sem tocar no layout de fora: o painel é absoluto e cresce
+// para cima. A superfície escala a partir de baixo, saindo da altura de antes, e o
+// conteúdo é revelado por um recorte de cima (CSS no bloco do Pista em index.css).
+// Os pontos de partida são medidos aqui, uma vez por alternância.
+function usePanelMotion(expanded: boolean, panelRef: RefObject<HTMLDivElement | null>) {
+  const height = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    const prev = height.current
+    const next = panel.getBoundingClientRect().height
+    height.current = next
+    if (prev === null) return
+    panel.style.setProperty('--pista-from-scale', prev > 0 && next > 0 ? String(prev / next) : '1')
+    panel.style.setProperty('--pista-rise', `${Math.max(next - prev, 0)}px`)
+    panel.dataset.motion = expanded ? 'grow' : 'shrink'
+  }, [expanded, panelRef])
+}
+
+// O Pista: dock de sessões vivas no rodapé (substitui o SessionStrip). O slot do
+// AppShell guarda só a altura do recolhido; expandido, o painel cresce por cima do
+// conteúdo, ancorado embaixo, sem empurrar o composer nem re-medir terminais.
+// Recolhido é uma linha de chips; expandido, cards.
 export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId = null }: Props) {
   const expanded = usePistaStore((s) => s.expanded[context])
   const loadPista = usePistaStore((s) => s.load)
@@ -43,6 +72,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
   const newSessionKeys = formatCombo(resolveCombo('session.new', overrides))
   const rootRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  usePanelMotion(expanded, rootRef)
 
   useEffect(() => {
     void loadPista()
@@ -61,170 +91,204 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
     return () => cancelAnimationFrame(frame)
   }, [focusNonce])
 
-  const entries = useMemo(() => [...model.pinned, ...model.rest], [model.pinned, model.rest])
-  const layoutKey = useMemo(
-    () => ({ entries, bg: model.backgroundByMother, orphans: model.orphans, expanded }),
-    [entries, model.backgroundByMother, model.orphans, expanded],
-  )
-  const { trackRef, overflow } = usePistaOverflow(layoutKey)
-  const count = String(entries.length).padStart(2, '0')
-  // Ordem dos chips agregados no DOM, a mesma da medição: um por mãe com filhas em
-  // 2º plano, na ordem dos cards, e o das órfãs no fim.
+  const { entries } = model
+  // O divisor fecha a seção das mães marcadas, antes do resto.
+  const headLength = model.attention.length + model.pinned.length + model.mothers.length
+  const dividerAt = model.mothers.length > 0 && model.rest.length > 0 ? headLength : -1
+  // Chips agregados na ordem do DOM, a mesma da medição: um por mãe com filhas em
+  // 2º plano, na ordem dos cards; o das órfãs no fim, ou no começo quando uma
+  // delas pede ação (quem pede ação não vai para o "+N" enquanto houver lugar).
   const groupMothers = entries
     .filter((e) => model.backgroundByMother.has(e.item.id))
     .map((e) => e.item.id)
+  const hasOrphans = model.orphans.length > 0
+  const orphansFirst = hasOrphans && model.orphans.some(needsAction)
+  const orphanIndex = orphansFirst ? 0 : groupMothers.length
+  const motherWeights = groupMothers.map((id) => weightOf(model.backgroundByMother.get(id) ?? []))
+  const groupWeights = !hasOrphans
+    ? motherWeights
+    : orphansFirst
+      ? [weightOf(model.orphans), ...motherWeights]
+      : [...motherWeights, weightOf(model.orphans)]
+  // A forma da faixa: o que muda a posição dos itens sem mudar o tamanho de
+  // nenhum. Objetos novos com os mesmos ids na mesma ordem não re-medem.
+  const shapeKey = [
+    expanded ? 'expanded' : 'compact',
+    model.empty ? 'empty' : 'track',
+    entries.map((e) => `${e.item.ccSessionId}:${e.depth}`).join(','),
+    dividerAt,
+    groupMothers.join(','),
+    hasOrphans ? orphanIndex : -1,
+  ].join('|')
+  const { trackRef, overflow } = usePistaOverflow(shapeKey, {
+    cards: entries.map((e) => ({ count: 1, waiting: needsAction(e.item) })),
+    groups: groupWeights,
+  })
+  const count = String(entries.length).padStart(2, '0')
   const groupHidden = (i: number) => overflow.groups.includes(i)
   const moreLabel = `${overflow.count} ${overflow.count === 1 ? 'sessão' : 'sessões'} fora da vista${
     overflow.waiting ? ' (há sessão aguardando você)' : ''
   } — abrir o seletor`
 
-  return (
-    <div
-      ref={rootRef}
-      data-pista-dock={context}
-      data-testid="pista-dock"
-      data-expanded={expanded}
-      className="mx-g3 mb-g3 flex min-w-0 items-center gap-g3 rounded-panel p-g2 material-floating shadow-elevation-3"
-    >
-      <div className="flex shrink-0 items-center gap-g1">
-        <button
-          ref={toggleRef}
-          type="button"
-          data-testid="pista-toggle"
-          onClick={() => clickTogglePista(context)}
-          title={`${expanded ? 'Recolher' : 'Expandir'} o Pista (${toggleKeys})`}
-          aria-expanded={expanded}
-          className="focus-ring flex h-g8 shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g2 transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active"
+  const renderEntry = (entry: NestedItem<LiveSessionCore>, index: number) => {
+    const item = entry.item
+    const paneId = model.openByCc.get(item.ccSessionId)
+    const isOpen = paneId !== undefined
+    const isPinnedMother = model.pinnedMotherKeys.has(item.ccSessionId ?? item.id)
+    const backgroundChildren = model.backgroundByMother.get(item.id)
+    const toggleMother = () => void setMotherPinned(item.id, !isPinnedMother)
+    return (
+      <Fragment key={item.ccSessionId}>
+        <PistaEntry
+          compact={!expanded}
+          depth={entry.depth}
+          dividerBefore={index === dividerAt}
+          isChild={model.motherOfChild.has(item.id)}
+          isPinnedMother={isPinnedMother}
+          restartPending={restartPending.has(item.id)}
+          onToggleMother={toggleMother}
+          onPromote={() => void promoteToMother(item.id, 'when-idle')}
         >
-          <span className="text-label font-semibold text-text">Pista</span>
-          <span data-testid="pista-count" className="text-label tabular-nums text-text-dim">
-            {count}
-          </span>
-        </button>
-        <PistaMenu
-          context={context}
-          expanded={expanded}
-          hiddenChildren={model.hiddenChildren}
-          onOpenSwitcher={onOpenSwitcher}
-        />
-      </div>
-
-      {model.empty ? (
-        <span className="min-w-0 flex-1 px-g1 text-caption text-text-dim">
-          Nenhuma sessão viva — clique num repo.
-        </span>
-      ) : (
-        <div
-          ref={trackRef}
-          data-testid="session-strip-scroll"
-          className={cx(
-            // Sem rolagem: a faixa quebra linha e recorta tudo abaixo da 1ª (o que
-            // desceu vira o "+N"). O vão vertical, maior que a faixa, mantém a 2ª
-            // linha longe da borda até no meio da animação de altura; a margem do
-            // recorte deixa à mostra o anel de foco dos cards da borda.
-            'flex min-w-0 flex-1 flex-wrap items-center gap-y-g16 overflow-clip [overflow-clip-margin:var(--spacing-g2)] transition-[height]',
-            expanded
-              ? 'h-g16 gap-x-g3 duration-(--duration-slow) ease-spring-smooth'
-              : 'h-g8 gap-x-g2 duration-(--duration-base) ease-exit',
-          )}
-        >
-          {model.pinned.length > 0 && (
-            <span
-              data-testid="strip-mothers-section"
-              className="flex shrink-0 items-center gap-g1 text-caption font-medium text-text-dim"
-              title="Mães marcadas — ficam sempre no início do Pista"
-            >
-              <Icon as={Crown} size={11} className="fill-current text-accent" />
-              Mães
-            </span>
-          )}
-          {entries.map((entry, index) => {
-            const item = entry.item
-            const paneId = model.openByCc.get(item.ccSessionId)
-            const isOpen = paneId !== undefined
-            const isPinnedMother = model.pinnedMotherKeys.has(item.ccSessionId ?? item.id)
-            const backgroundChildren = model.backgroundByMother.get(item.id)
-            const toggleMother = () => void setMotherPinned(item.id, !isPinnedMother)
-            return (
-              <Fragment key={item.ccSessionId}>
-                <PistaEntry
-                  compact={!expanded}
-                  depth={entry.depth}
-                  dividerBefore={index === model.pinned.length && model.pinned.length > 0}
-                  isChild={model.motherOfChild.has(item.id)}
-                  isPinnedMother={isPinnedMother}
-                  restartPending={restartPending.has(item.id)}
-                  onToggleMother={toggleMother}
-                  onPromote={() => void promoteToMother(item.id, 'when-idle')}
-                >
-                  <PistaCard
-                    item={item}
-                    compact={!expanded}
-                    depth={entry.depth}
-                    isOpen={isOpen}
-                    isFocused={isOpen && paneId != null && paneId === activePaneId}
-                    isPinned={model.pinnedIds.includes(item.id)}
-                    isPinnedMother={isPinnedMother}
-                    // Logo depois da mãe o "↳ mãe" é redundante: o recuo já diz.
-                    motherTitle={entry.depth > 0 ? null : (model.motherTitles.get(item.id) ?? null)}
-                    hidden={overflow.cards.includes(index)}
-                    enterIndex={Math.min(index, MAX_ENTER_INDEX)}
-                    onOpen={() => openLiveSession(item.id)}
-                    onEnd={() => endSessionAsked(item.id)}
-                    onTogglePin={() => void togglePin(item.id)}
-                    onToggleMother={toggleMother}
-                  />
-                </PistaEntry>
-                {backgroundChildren && (
-                  <BackgroundChildrenChip
-                    sessions={backgroundChildren}
-                    hint="Filhas desta sessão rodando sem aba"
-                    hidden={groupHidden(groupMothers.indexOf(item.id))}
-                    onOpen={(child) => openLiveSession(child.id)}
-                  />
-                )}
-              </Fragment>
-            )
-          })}
-          {model.orphans.length > 0 && (
-            <BackgroundChildrenChip
-              sessions={model.orphans}
-              hint="Filhas rodando sem aba, com a mãe fora do Pista"
-              hidden={groupHidden(groupMothers.length)}
-              onOpen={(child) => openLiveSession(child.id)}
-            />
-          )}
-        </div>
-      )}
-
-      <div className="flex shrink-0 items-center gap-g1">
-        {overflow.count > 0 && (
-          <button
-            type="button"
-            data-testid="session-strip-more"
-            data-waiting={overflow.waiting || undefined}
-            onClick={onOpenSwitcher}
-            title={moreLabel}
-            aria-label={moreLabel}
-            className={cx(
-              DOCK_BUTTON,
-              'text-label tabular-nums',
-              overflow.waiting ? 'font-semibold text-flag-attention' : 'text-text-dim',
-            )}
-          >
-            +{overflow.count}
-          </button>
+          <PistaCard
+            item={item}
+            compact={!expanded}
+            depth={entry.depth}
+            isOpen={isOpen}
+            isFocused={isOpen && paneId != null && paneId === activePaneId}
+            isPinned={model.pinnedIds.includes(item.id)}
+            isPinnedMother={isPinnedMother}
+            // Logo depois da mãe o "↳ mãe" é redundante: o recuo já diz.
+            motherTitle={entry.depth > 0 ? null : (model.motherTitles.get(item.id) ?? null)}
+            hidden={overflow.cards.includes(index)}
+            enterIndex={Math.min(index, MAX_ENTER_INDEX)}
+            onOpen={() => openLiveSession(item.id)}
+            onEnd={() => endSessionAsked(item.id)}
+            onTogglePin={() => void togglePin(item.id)}
+            onToggleMother={toggleMother}
+          />
+        </PistaEntry>
+        {backgroundChildren && (
+          <BackgroundChildrenChip
+            sessions={backgroundChildren}
+            hint="Filhas desta sessão rodando sem aba"
+            hidden={groupHidden(groupMothers.indexOf(item.id) + (orphansFirst ? 1 : 0))}
+            onOpen={(child) => openLiveSession(child.id)}
+          />
         )}
-        <button
-          type="button"
-          data-testid="pista-new-session"
-          onClick={onNewSession}
-          title={`Nova sessão (${newSessionKeys})`}
-          aria-label="Nova sessão"
-          className={cx(DOCK_BUTTON, 'text-text-dim')}
+      </Fragment>
+    )
+  }
+
+  const orphansChip = hasOrphans && (
+    <BackgroundChildrenChip
+      sessions={model.orphans}
+      hint="Filhas rodando sem aba, com a mãe fora do Pista"
+      hidden={groupHidden(orphanIndex)}
+      onOpen={(child) => openLiveSession(child.id)}
+    />
+  )
+
+  return (
+    // mx-g3: o mesmo recuo do conteúdo da toolbar (pl-g3 no TitleBar).
+    <div className="relative mx-g3 mb-g3">
+      {/* Reserva a caixa do recolhido (borda, respiro e uma linha g8): é só essa
+          altura que o slot do AppShell mede. */}
+      <div aria-hidden className="invisible box-content h-g8 border p-g2" />
+      <div
+        ref={rootRef}
+        data-pista-dock={context}
+        data-testid="pista-dock"
+        data-expanded={expanded}
+        // z-30: acima do mapa (z-20) e do aviso de área vazia (z-10) do AppShell,
+        // que dividem o mesmo contexto de empilhamento.
+        className="absolute inset-x-0 bottom-0 z-30"
+      >
+        <div
+          data-pista-surface
+          aria-hidden
+          className="absolute inset-0 origin-bottom rounded-panel material-floating shadow-elevation-3"
+        />
+        <div
+          data-pista-content
+          className="relative flex min-w-0 items-center gap-g3 border border-transparent p-g2"
         >
-          <Icon as={Plus} size={16} />
-        </button>
+          <div className="flex shrink-0 items-center gap-g1">
+            <button
+              ref={toggleRef}
+              type="button"
+              data-testid="pista-toggle"
+              onClick={() => clickTogglePista(context)}
+              title={`${expanded ? 'Recolher' : 'Expandir'} o Pista (${toggleKeys})`}
+              aria-expanded={expanded}
+              className="focus-ring flex h-g8 shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g2 transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active"
+            >
+              <span className="text-label font-semibold text-text">Pista</span>
+              <span data-testid="pista-count" className="text-label numeric-tabular text-text-dim">
+                {count}
+              </span>
+            </button>
+            <PistaMenu
+              context={context}
+              expanded={expanded}
+              hiddenChildren={model.hiddenChildren}
+              onOpenSwitcher={onOpenSwitcher}
+            />
+          </div>
+
+          {model.empty ? (
+            <span className="min-w-0 flex-1 px-g1 text-caption text-text-dim">
+              Nenhuma sessão viva — clique num repo.
+            </span>
+          ) : (
+            <div
+              ref={trackRef}
+              data-testid="session-strip-scroll"
+              className={cx(
+                // Sem rolagem: a faixa quebra linha e recorta tudo abaixo da 1ª (o
+                // que desceu vira o "+N"). O vão vertical, maior que a faixa, mantém
+                // a 2ª linha longe da borda; a margem do recorte deixa à mostra o
+                // anel de foco dos cards da borda. A altura troca sem transição: o
+                // painel é absoluto e quem anima é ele.
+                'flex min-w-0 flex-1 flex-wrap items-center gap-y-g16 overflow-clip [overflow-clip-margin:var(--spacing-g2)]',
+                expanded ? 'h-g16 gap-x-g3' : 'h-g8 gap-x-g2',
+              )}
+            >
+              {orphansFirst && orphansChip}
+              {entries.map(renderEntry)}
+              {!orphansFirst && orphansChip}
+            </div>
+          )}
+
+          <div className="flex shrink-0 items-center gap-g1">
+            {overflow.count > 0 && (
+              <button
+                type="button"
+                data-testid="session-strip-more"
+                data-waiting={overflow.waiting || undefined}
+                onClick={onOpenSwitcher}
+                title={moreLabel}
+                aria-label={moreLabel}
+                className={cx(
+                  DOCK_BUTTON,
+                  'text-label numeric-tabular',
+                  overflow.waiting ? 'font-semibold text-flag-attention' : 'text-text-dim',
+                )}
+              >
+                +{overflow.count}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="pista-new-session"
+              onClick={onNewSession}
+              title={`Nova sessão (${newSessionKeys})`}
+              aria-label="Nova sessão"
+              className={cx(DOCK_BUTTON, 'text-text-dim')}
+            >
+              <Icon as={Plus} size={16} />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   )

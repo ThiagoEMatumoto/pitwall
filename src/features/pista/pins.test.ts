@@ -1,13 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
   mergePinnedIds,
-  orderSessions,
   prunePinnedIdsWithGrace,
   sanitizePinnedIds,
   togglePinnedId,
 } from './pins'
-
-const s = (id: string) => ({ id })
 
 describe('sanitizePinnedIds', () => {
   it('aceita array de strings e preserva a ordem', () => {
@@ -105,32 +102,5 @@ describe('togglePinnedId', () => {
     const pins = ['a']
     togglePinnedId(pins, 'b')
     expect(pins).toEqual(['a'])
-  })
-})
-
-describe('orderSessions', () => {
-  it('fixados primeiro na ordem de fixação; resto mantém ordem original', () => {
-    const sessions = [s('a'), s('b'), s('c'), s('d')]
-    expect(orderSessions(sessions, ['c', 'a']).map((x) => x.id)).toEqual(['c', 'a', 'b', 'd'])
-  })
-
-  it('sem pins → mesma referência (sem re-render à toa)', () => {
-    const sessions = [s('a'), s('b')]
-    expect(orderSessions(sessions, [])).toBe(sessions)
-  })
-
-  it('pins de sessões ausentes são ignorados na ordenação', () => {
-    const sessions = [s('a'), s('b')]
-    expect(orderSessions(sessions, ['dead', 'b']).map((x) => x.id)).toEqual(['b', 'a'])
-    expect(orderSessions(sessions, ['dead'])).toBe(sessions)
-  })
-
-  it('sem auto-reorder: ordem dos não-fixados nunca depende de status', () => {
-    const sessions = [
-      { id: 'a', status: 'idle' },
-      { id: 'b', status: 'waiting' },
-      { id: 'c', status: 'working' },
-    ]
-    expect(orderSessions(sessions, []).map((x) => x.id)).toEqual(['a', 'b', 'c'])
   })
 })

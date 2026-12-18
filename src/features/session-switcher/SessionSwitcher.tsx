@@ -393,7 +393,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                     </span>
                     <span
                       data-testid={`switcher-count-${def.id}`}
-                      className="text-caption text-[var(--color-text-dim)] opacity-70"
+                      className="text-caption text-[var(--color-text-dim)] opacity-70 numeric-tabular"
                     >
                       {/* As linhas que estão no grupo: o chip ao lado diz quantas filhas ficam fora. */}
                       {items.length}
@@ -455,7 +455,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
 
         {selectedItems.length > 0 ? (
           <div className="flex items-center justify-between gap-g3 border-t border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2">
-            <span className="text-caption text-[var(--color-text-dim)]">
+            <span className="text-caption text-[var(--color-text-dim)] numeric-tabular">
               {selectedItems.length} selecionada{selectedItems.length === 1 ? '' : 's'}
             </span>
             <div className="flex items-center gap-g2">
@@ -635,8 +635,8 @@ function SessionRow({
               {view.label}
             </span>
           )}
-          <span className="shrink-0">{relativeTime(item.lastActivityAt)}</span>
-          {item.tokens && <span className="shrink-0">{item.tokens.output} tok</span>}
+          <span className="shrink-0 numeric-tabular">{relativeTime(item.lastActivityAt)}</span>
+          {item.tokens && <span className="shrink-0 numeric-tabular">{item.tokens.output} tok</span>}
           <SessionFeatureChip sessionId={item.id} featureId={featureId} density="chip" />
         </div>
 

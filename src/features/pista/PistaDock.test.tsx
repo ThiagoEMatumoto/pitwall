@@ -152,13 +152,25 @@ const cardNames = () => cards().map((c) => c.querySelector('.truncate')?.textCon
 // Filtro de foco, seletor e dica do atalho moram no menu "⋯" junto ao cabeçalho.
 const openMenu = () => fireEvent.click(screen.getByTestId('pista-menu'))
 
+// Como no browser, observar um elemento entrega uma 1ª observação: é ela que faz a
+// medição da montagem (o Pista só mede no callback do observer ou num rAF).
 beforeAll(() => {
   globalThis.ResizeObserver = class {
-    observe() {}
+    callback: ResizeObserverCallback
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+    }
+    observe(target: Element) {
+      // contentRect como no browser: o dockview (testes de painel ativo) lê a largura dele.
+      const entry = { target, contentRect: target.getBoundingClientRect() }
+      this.callback([entry as ResizeObserverEntry], this as unknown as ResizeObserver)
+    }
     unobserve() {}
     disconnect() {}
   } as unknown as typeof ResizeObserver
 })
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 beforeEach(() => {
   h.navigateToFeature.mockClear()
@@ -265,9 +277,9 @@ describe('Pista — ações do hover', () => {
     )
   })
 
-  // O foco é do botão que cobre o card: o anel dele contorna o card inteiro, e o
-  // card sobe para o material elevated no hover e no foco.
-  it('foco: focus-ring no card inteiro; hover e foco no material elevated', () => {
+  // O foco é do botão que cobre o card: o anel dele contorna o card inteiro. Em
+  // repouso, contorno hairline; no hover e no foco, fill-hover em duration-fast.
+  it('foco: focus-ring no card inteiro; hover e foco em fill-hover, contorno hairline', () => {
     h.sessions.push(makeSession({ name: 'pw' }))
     setup()
     const [card] = cards()
@@ -279,21 +291,26 @@ describe('Pista — ações do hover', () => {
     expect(card.className.split(/\s+/)).toEqual(
       expect.arrayContaining([
         'rounded-card',
-        'hover:material-elevated',
-        'focus-within:material-elevated',
+        'border',
+        'border-hairline',
+        'hover:bg-fill-hover',
+        'focus-within:bg-fill-hover',
+        'duration-(--duration-fast)',
       ]),
     )
+    expect(card.className).not.toMatch(/material-elevated/)
   })
 
   // O tempo vai na 2ª linha, ao lado da última fala. A largura do card é a do flex
   // (não a do conteúdo): "agora" → "há 12min" não mexe no "+N".
-  it('o tempo fica na 2ª linha, com dígitos tabulares', () => {
+  it('o tempo fica na 2ª linha, na fonte da UI com dígitos tabulares (mono só em código)', () => {
     h.sessions.push(makeSession({ name: 'pw' }))
     setup()
     const [card] = cards()
     const time = within(card).getByTestId('pista-card-time')
     expect(time.parentElement).toBe(within(card).getByTestId('pista-card-subtitle').parentElement)
-    expect(time).toHaveClass('tabular-nums')
+    expect(time).toHaveClass('numeric-tabular')
+    expect(time).not.toHaveClass('font-mono')
   })
 })
 
@@ -541,6 +558,8 @@ describe('Pista — aba focada, aberta e fechada', () => {
     })
     const [focada, aberta, fechada] = cards()
     expect(focada.dataset.focused).toBe('true')
+    expect(focada).toHaveClass('material-elevated', 'shadow-elevation-1')
+    for (const card of [aberta, fechada]) expect(card).toHaveClass('border', 'border-hairline')
     expect(aberta.dataset.open).toBe('true')
     expect(aberta.dataset.focused).toBeUndefined()
     expect(fechada.dataset.open).toBeUndefined()
@@ -619,9 +638,10 @@ describe('Pista — aba focada, aberta e fechada', () => {
   })
 })
 
-// 9. Seção "Mães" com divisor; filhas agrupadas sob a mãe.
+// 9. Mães marcadas antes do resto, fechadas por um divisor; filhas sob a mãe. O
+// controle de "Mães" é um só, o filtro do menu "⋯"; a coroa fica só no nome.
 describe('Pista — mães e filhas', () => {
-  it('filha logo depois da mãe; mãe marcada abre a seção "Mães" com divisor', () => {
+  it('filha logo depois da mãe; mães marcadas antes do resto, com divisor e coroa só no nome', () => {
     h.sessions.push(named('filha'), named('outra'), named('mae'))
     graph([node('mae'), node('outra'), node('filha', { hierarchyMotherId: 'mae' })])
     useMotherPinsStore.setState({ keys: ['cc-mae'] })
@@ -629,8 +649,12 @@ describe('Pista — mães e filhas', () => {
     expect(cardNames()).toEqual(['mae', 'filha', 'outra'])
     expect(cards()[1].dataset.depth).toBe('1')
     expect(cards()[0].dataset.pinnedMother).toBe('true')
-    expect(screen.getByTestId('strip-mothers-section')).toHaveTextContent('Mães')
     expect(screen.getAllByTestId('pista-mothers-divider')).toHaveLength(1)
+    expect(screen.queryByTestId('strip-mothers-section')).not.toBeInTheDocument()
+    const track = screen.getByTestId('session-strip-scroll')
+    expect(within(track).queryByText('Mães')).not.toBeInTheDocument()
+    expect(within(track).getAllByLabelText('Mãe')).toHaveLength(1)
+    expect(within(cards()[0]).getByLabelText('Mãe')).toBeInTheDocument()
   })
 
   it('sem mãe marcada não há seção nem divisor', () => {
@@ -638,6 +662,93 @@ describe('Pista — mães e filhas', () => {
     setup()
     expect(screen.queryByTestId('strip-mothers-section')).not.toBeInTheDocument()
     expect(screen.queryByTestId('pista-mothers-divider')).not.toBeInTheDocument()
+  })
+})
+
+// 9b. Ordem, montada pelo modelo real (usePistaModel → orderPista): quem pede
+// ação, as fixadas, as mães marcadas e o resto. Quem pede ação só vai para o "+N"
+// quando há mais pedidos do que cabem.
+describe('Pista — ordem', () => {
+  let restore = () => {}
+  afterEach(() => restore())
+
+  const order = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-strip-chip], [data-testid="strip-background-children"]',
+      ),
+    ].map((c) =>
+      c.dataset.testid === 'strip-background-children'
+        ? '2º plano'
+        : (c.querySelector('.truncate')?.textContent ?? ''),
+    )
+
+  it('sua vez primeiro, depois fixadas, depois mães, depois o resto', () => {
+    h.sessions.push(
+      named('resto'),
+      named('mae'),
+      named('fixada'),
+      named('espera', { status: 'waiting' }),
+      named('filha'),
+      named('filha-espera', { status: 'waiting' }),
+    )
+    graph([
+      node('mae', { title: 'mae' }),
+      node('filha', { hierarchyMotherId: 'mae' }),
+      node('filha-espera', { hierarchyMotherId: 'mae' }),
+    ])
+    usePistaPinsStore.setState({ pinnedIds: ['fixada'], loaded: true })
+    useMotherPinsStore.setState({ keys: ['cc-mae'] })
+    setup()
+
+    expect(cardNames()).toEqual(['espera', 'filha-espera', 'fixada', 'mae', 'filha', 'resto'])
+    // A filha que pede ação sai de baixo da mãe e leva o "↳ mãe"; a quieta fica recuada.
+    const byName = (name: string) => cards()[cardNames().indexOf(name)]
+    expect(byName('filha-espera').dataset.depth).toBeUndefined()
+    expect(within(byName('filha-espera')).getByTestId('tab-mother-chip')).toHaveTextContent('↳ mae')
+    expect(byName('filha').dataset.depth).toBe('1')
+    // O divisor fecha as mães marcadas, antes do resto.
+    const divider = screen.getByTestId('pista-mothers-divider')
+    expect(divider.nextElementSibling).toContainElement(byName('resto'))
+  })
+
+  it('ninguém pedindo ação: a ordem de chegada, sem pular', () => {
+    h.sessions.push(named('a', { status: 'working' }), named('b'), named('c', { status: 'starting' }))
+    setup()
+    expect(cardNames()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('quem pede ação fica na faixa enquanto houver lugar; o "+N" leva o resto, sem cor de atenção', () => {
+    restore = stubLines({ chips: [0, 0, 1] })
+    h.sessions.push(named('a'), named('b'), named('espera', { status: 'waiting' }))
+    setup()
+    const [first] = cards()
+    expect(cardNames()[0]).toBe('espera')
+    expect(first.dataset.clippedHidden).toBeUndefined()
+    const more = screen.getByTestId('session-strip-more')
+    expect(more).toHaveTextContent('+1')
+    expect(more.dataset.waiting).toBeUndefined()
+  })
+
+  it('mãe com filha sem aba pedindo ação anda para a frente, com o chip agregado', () => {
+    h.sessions.push(named('outra'), named('mae'))
+    h.background.push(named('helena-auth', { status: 'waiting' }))
+    graph([node('outra'), node('mae'), node('helena-auth', { hierarchyMotherId: 'mae' })])
+    setup()
+    expect(order()).toEqual(['mae', '2º plano', 'outra'])
+  })
+
+  it('órfã pedindo ação: o chip das órfãs vem no começo; quieta, no fim', () => {
+    h.sessions.push(named('a'))
+    h.background.push(named('helena-auth', { status: 'waiting' }))
+    graph([node('a'), node('helena-auth', { hierarchyMotherId: 'sumida' })])
+    const { unmount } = setup()
+    expect(order()).toEqual(['2º plano', 'a'])
+    unmount()
+
+    h.background[0] = named('helena-auth')
+    setup()
+    expect(order()).toEqual(['a', '2º plano'])
   })
 })
 
@@ -801,6 +912,37 @@ describe('Pista — transbordando', () => {
     expect(screen.queryByTestId('session-strip-more')).not.toBeInTheDocument()
   })
 
+  // A medição (getBoundingClientRect na faixa) roda só no callback do observer ou
+  // num rAF, quando muda a forma da faixa. Cada push de sessões traz objetos
+  // novos: com os mesmos ids na mesma ordem, nada é medido de novo.
+  it('re-render com a mesma lista (objetos novos, mesmos ids e ordem) não re-mede; lista nova, sim', async () => {
+    let measures = 0
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.testid === 'session-strip-scroll') measures++
+      return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect
+    })
+    restore = () => spy.mockRestore()
+    h.sessions.push(named('a'), named('b'))
+    const { rerender } = setup()
+    // Montagem: a 1ª observação do observer mede; o rAF agendado mede uma vez.
+    expect(measures).toBeGreaterThan(0)
+    await act(nextFrame)
+    const settled = measures
+    const dock = () => <PistaDock context="other" onOpenSwitcher={() => {}} onNewSession={() => {}} />
+
+    h.sessions = [named('a'), named('b')]
+    rerender(dock())
+    await act(nextFrame)
+    expect(measures).toBe(settled)
+
+    h.sessions = [named('a'), named('b'), named('c')]
+    rerender(dock())
+    await act(nextFrame)
+    expect(measures).toBeGreaterThan(settled)
+  })
+
   // O card de baixo continua no layout (é a quebra de linha que o tira da vista):
   // sem visibility: hidden, mas inerte, para o Tab e o clique não acharem ele.
   it('card fora da faixa: inerte e fora do leitor de tela, sem visibility: hidden', () => {
@@ -844,9 +986,11 @@ describe('Pista — transbordando', () => {
     expect(screen.getByTestId('session-strip-more')).toHaveTextContent('+2')
   })
 
-  it('sessão aguardando fora da faixa: o "+N" avisa', () => {
+  // Quem pede ação vem na frente: só desce de linha quando há mais pedidos do que
+  // cabem, e aí o "+N" fica na cor de atenção.
+  it('mais pedidos do que cabem: o "+N" avisa', () => {
     restore = stubLines({ chips: [0, 1] })
-    h.sessions.push(named('a'), named('b', { status: 'waiting' }))
+    h.sessions.push(named('a', { status: 'waiting' }), named('b', { status: 'waiting' }))
     setup()
     const more = screen.getByTestId('session-strip-more')
     expect(more.dataset.waiting).toBe('true')
@@ -992,11 +1136,36 @@ describe('Pista — vazio e higiene', () => {
 
 // O dock em si: posição, cabeçalho, densidade por contexto, motion, Ctrl+J, "+".
 describe('Pista — dock', () => {
-  it('flutua com margem g3 nas laterais e embaixo, no fluxo do layout', () => {
+  // O slot do AppShell mede só a reserva (a caixa do recolhido); o painel é
+  // absoluto, ancorado embaixo, e expandido cresce por cima do conteúdo. O recuo
+  // g3 é o mesmo do conteúdo da toolbar (pl-g3 no TitleBar).
+  it('reserva só a altura do recolhido; o painel flutua por cima, ancorado embaixo, no recuo da toolbar', () => {
+    h.sessions.push(named('a'))
     setup()
     const dock = screen.getByTestId('pista-dock')
-    expect(dock).toHaveClass('mx-g3', 'mb-g3', 'rounded-panel', 'material-floating', 'shadow-elevation-3')
-    expect(dock.className).not.toMatch(/\b(absolute|fixed)\b/)
+    const reserve = dock.parentElement!
+    expect(reserve).toHaveClass('relative', 'mx-g3', 'mb-g3')
+    const sizer = reserve.firstElementChild!
+    expect(sizer).toHaveAttribute('aria-hidden', 'true')
+    expect(sizer).toHaveClass('invisible', 'box-content', 'h-g8', 'border', 'p-g2')
+    expect(dock).toHaveClass('absolute', 'inset-x-0', 'bottom-0')
+
+    const surface = dock.querySelector('[data-pista-surface]')!
+    expect(surface).toHaveClass(
+      'absolute',
+      'inset-0',
+      'origin-bottom',
+      'rounded-panel',
+      'material-floating',
+      'shadow-elevation-3',
+    )
+    const content = dock.querySelector('[data-pista-content]')!
+    expect(content).toHaveClass('relative', 'border', 'p-g2')
+    expect(content).toContainElement(screen.getByTestId('session-strip-scroll'))
+
+    expect(readFileSync('src/features/titlebar/TitleBar.tsx', 'utf8')).toMatch(
+      /<header[^>]*className="[^"]*\bpl-g3\b/,
+    )
   })
 
   it('na área de terminais nasce recolhido; fora dela, expandido', () => {
@@ -1018,7 +1187,11 @@ describe('Pista — dock', () => {
     const header = screen.getByTestId('pista-toggle')
     expect(header).toHaveTextContent(/^Pista04$/)
     expect(within(header).getByText('Pista')).toHaveClass('text-label', 'font-semibold')
-    expect(within(header).getByTestId('pista-count')).toHaveClass('text-label', 'text-text-dim')
+    expect(within(header).getByTestId('pista-count')).toHaveClass(
+      'text-label',
+      'numeric-tabular',
+      'text-text-dim',
+    )
     expect(header.title).toContain('Ctrl+J')
   })
 
@@ -1029,6 +1202,11 @@ describe('Pista — dock', () => {
     const row = screen.getByTestId('pista-menu-toggle')
     expect(row).toHaveTextContent('Expandir o Pista')
     expect(row).toHaveTextContent('Ctrl+J')
+    // Itens em text-ui, numa linha de altura g8, encostados: o passo do menu é g8.
+    for (const id of ['session-strip-focus-toggle', 'pista-open-switcher', 'pista-menu-toggle']) {
+      expect(screen.getByTestId(id)).toHaveClass('h-g8', 'text-ui', 'hover:bg-fill-hover')
+    }
+    expect(row.parentElement!.className).not.toMatch(/\bgap-/)
     fireEvent.click(row)
     expect(usePistaStore.getState().expanded.projects).toBe(true)
   })
@@ -1076,15 +1254,23 @@ describe('Pista — dock', () => {
     expect(card).toHaveClass('h-g16', 'rounded-card', 'px-g3')
   })
 
-  it('expandir anima a altura (slow + spring smooth) e os cards entram em cascata; recolher, base + exit', () => {
+  // jsdom não tem layout nem animação: trava o contrato. A faixa troca de altura
+  // sem transição (o painel é absoluto, nada de fora re-mede); quem anima é o
+  // painel, marcado em data-motion: expandir em slow + spring smooth, recolher em
+  // base + exit, e os cards entram em cascata.
+  it('expandir: o painel cresce (slow + spring smooth) e os cards entram em cascata; recolher, base + exit', () => {
     h.sessions.push(...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => named(id)))
     setup({ context: 'projects' })
+    const dock = () => screen.getByTestId('pista-dock')
     const track = () => screen.getByTestId('session-strip-scroll')
-    expect(track()).toHaveClass('h-g8', 'transition-[height]', 'duration-(--duration-base)', 'ease-exit')
+    expect(track()).toHaveClass('h-g8')
+    expect(track().className).not.toMatch(/transition|duration-|ease-/)
+    expect(dock().dataset.motion).toBeUndefined()
     expect(cards()[0]).not.toHaveClass('pista-card-in')
 
     fireEvent.click(screen.getByTestId('pista-toggle'))
-    expect(track()).toHaveClass('h-g16', 'duration-(--duration-slow)', 'ease-spring-smooth')
+    expect(track()).toHaveClass('h-g16')
+    expect(dock().dataset.motion).toBe('grow')
     expect(cards().map((c) => c.style.getPropertyValue('--pista-i'))).toEqual([
       '0',
       '1',
@@ -1094,6 +1280,29 @@ describe('Pista — dock', () => {
       '4',
     ])
     for (const card of cards()) expect(card).toHaveClass('pista-card-in')
+
+    fireEvent.click(screen.getByTestId('pista-toggle'))
+    expect(dock().dataset.motion).toBe('shrink')
+
+    const css = readFileSync('src/index.css', 'utf8')
+    const rule = (selector: string) =>
+      new RegExp(`${selector.replace(/[[\]]/g, '\\$&')} \\{\\s*animation: ([^;]*);`).exec(css)?.[1]
+    expect(rule("[data-pista-dock][data-motion='grow'] > [data-pista-surface]")).toBe(
+      'pista-surface-grow var(--duration-slow) var(--ease-spring-smooth)',
+    )
+    expect(rule("[data-pista-dock][data-motion='grow'] > [data-pista-content]")).toBe(
+      'pista-reveal var(--duration-slow) var(--ease-spring-smooth)',
+    )
+    expect(rule("[data-pista-dock][data-motion='shrink'] > [data-pista-surface]")).toBe(
+      'pista-surface-shrink var(--duration-base) var(--ease-exit)',
+    )
+    // Só transform/clip-path animados, nunca height.
+    const keyframes = [...css.matchAll(/@keyframes pista-(?:surface-grow|surface-shrink|reveal) \{([^@]*?)\n\}/g)]
+    expect(keyframes).toHaveLength(3)
+    for (const [, body] of keyframes) {
+      expect(body).toMatch(/\b(scale|clip-path):/)
+      expect(body).not.toMatch(/\b(height|top|bottom|margin)\b:/)
+    }
   })
 
   // O CSS do Pista em src/index.css: só durações de token (o reduced-motion zera)

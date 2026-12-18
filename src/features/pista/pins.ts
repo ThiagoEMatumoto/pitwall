@@ -53,18 +53,3 @@ export function mergePinnedIds(persisted: string[], current: string[]): string[]
 export function togglePinnedId(pinnedIds: string[], id: string): string[] {
   return pinnedIds.includes(id) ? pinnedIds.filter((p) => p !== id) : [...pinnedIds, id]
 }
-
-// Fixados primeiro, na ordem em que foram fixados; o resto mantém a ordem de
-// entrada. Sem auto-reorder por status — tab que pula sozinha é anti-padrão.
-export function orderSessions<T extends { id: string }>(sessions: T[], pinnedIds: string[]): T[] {
-  if (pinnedIds.length === 0) return sessions
-  const byId = new Map(sessions.map((s) => [s.id, s]))
-  const pinned: T[] = []
-  for (const id of pinnedIds) {
-    const s = byId.get(id)
-    if (s) pinned.push(s)
-  }
-  if (pinned.length === 0) return sessions
-  const pinnedSet = new Set(pinned.map((s) => s.id))
-  return [...pinned, ...sessions.filter((s) => !pinnedSet.has(s.id))]
-}

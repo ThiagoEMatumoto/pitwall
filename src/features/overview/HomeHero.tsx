@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { IconButton } from '@/components/ui/primitives'
+import { cx } from '@/features/brand'
 import { attentionCount } from '@/features/session-switcher/attention-queue'
 import { useAttentionQueue } from '@/features/session-switcher/useAttentionQueue'
 import { useAppStore } from '@/store/appStore'
@@ -9,6 +10,18 @@ import { groupLiveSessions } from '../../../shared/home-selectors'
 import type { MetricsSnapshot, OverviewCounts } from '../../../shared/types/ipc'
 import { HeroKpis } from './HeroKpis'
 import { heroCopy, heroStamp } from './home-model'
+
+// Escuros: o "você." em flag-attention (≥4.5:1, home-contrast.test.ts). Claro
+// (data-scheme='light' no <html>): o amarelo escuro do tema fica oliva em 52px,
+// então o texto vai na cor de texto e a atenção num sublinhado fino.
+const YOU_HIGHLIGHT = cx(
+  'text-flag-attention',
+  'in-data-[scheme=light]:text-[var(--color-text)]',
+  'in-data-[scheme=light]:underline',
+  'in-data-[scheme=light]:decoration-flag-attention',
+  'in-data-[scheme=light]:decoration-from-font',
+  'in-data-[scheme=light]:underline-offset-auto',
+)
 
 // Hero da Home: carimbo de data/hora, "N em pista. / M espera você." e os KPIs de
 // uso à direita. "Espera você" é a fila única (attention:list), o mesmo número
@@ -51,7 +64,12 @@ export function HomeHero({
             className="text-[var(--color-text-hero-dim)]"
           >
             {copy.waitingLead}
-            <span className={copy.waitingHighlight ? 'text-flag-attention' : undefined}>você.</span>
+            <span
+              data-testid="home-in-box-you"
+              className={copy.waitingHighlight ? YOU_HIGHLIGHT : undefined}
+            >
+              você.
+            </span>
           </span>
         </h1>
         <CountsLine counts={counts} />
@@ -67,7 +85,7 @@ function HeroStamp() {
   return (
     <span
       data-testid="home-stamp"
-      className="text-caption tabular-nums text-[var(--color-text-dim)]"
+      className="text-caption numeric-tabular text-[var(--color-text-dim)]"
     >
       {heroStamp(new Date(now))}
     </span>
@@ -81,7 +99,7 @@ function plural(n: number, one: string, many: string): string {
 // Contadores do agregado (antes eram os chips do hero).
 function CountsLine({ counts }: { counts: OverviewCounts }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-ui tabular-nums text-[var(--color-text-dim)]">
+    <p className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-ui numeric-tabular text-[var(--color-text-dim)]">
       <span>{plural(counts.activeObjectives, 'objetivo ativo', 'objetivos ativos')}</span>
       <span aria-hidden>·</span>
       <span>{plural(counts.pendingTasks, 'pendência', 'pendências')}</span>

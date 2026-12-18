@@ -12,6 +12,7 @@ import { liveSessionLabel } from '@/features/session-switcher/session-label'
 import { relativeTime } from '@/lib/time'
 import { useAppStore } from '@/store/appStore'
 import type { LiveSessionCore } from '@/store/live-session-selectors'
+import { needsAction } from './order'
 import { cardSubtitle, cardTooltip, pistaTone } from './pista-status'
 import { useInert } from './usePistaOverflow'
 
@@ -78,17 +79,16 @@ export interface PistaCardProps {
   onToggleMother: () => void
 }
 
-// Em repouso o card é chapado. A aba focada (painel ativo do dockview) fica em
-// destaque; aberta só acende o texto; fechada fica em text-dim.
-function stateClasses(compact: boolean, isFocused: boolean, isOpen: boolean): string {
-  const text = isFocused || isOpen ? 'text-text' : 'text-text-dim'
-  if (compact)
-    return cx(text, isFocused ? 'bg-fill-active' : 'hover:bg-fill-hover focus-within:bg-fill-hover')
+// Todos com contorno hairline em repouso, nas duas densidades. A aba focada (painel
+// ativo do dockview) sobe para o material elevated com sombra 1; as outras ganham
+// fill-hover no hover e no foco. Aberta só acende o texto; fechada fica em text-dim.
+// "Sua vez" não muda a caixa: quem o distingue é a barra e o rótulo.
+function stateClasses(isFocused: boolean, isOpen: boolean): string {
   return cx(
-    text,
+    isFocused || isOpen ? 'text-text' : 'text-text-dim',
     isFocused
       ? 'material-elevated shadow-elevation-1'
-      : 'border-transparent hover:material-elevated focus-within:material-elevated',
+      : 'border-hairline hover:bg-fill-hover focus-within:bg-fill-hover',
   )
 }
 
@@ -111,7 +111,7 @@ export function PistaCard({
   const { lastActivityAt, lastText } = useCardActivity(item.id)
   const when = relativeTime(lastActivityAt)
   const tone = pistaTone(item.status)
-  const waiting = item.status === 'waiting'
+  const waiting = needsAction(item)
   const turns = useTurnPulse(waiting)
   const ref = useInert<HTMLDivElement>(hidden)
   const name = liveSessionLabel(item)
@@ -223,10 +223,10 @@ export function PistaCard({
       title={cardTooltip(item.status, when, lastText)}
       style={compact ? undefined : ({ '--pista-i': enterIndex } as CSSProperties)}
       className={cx(
-        'pista-card group relative flex min-w-0 cursor-pointer select-none items-center px-g3 transition-[background-color,border-color,box-shadow,scale] duration-(--duration-fast) ease-spring-snappy',
+        'pista-card group relative flex min-w-0 cursor-pointer select-none items-center border px-g3 transition-[background-color,border-color,box-shadow,scale] duration-(--duration-fast) ease-spring-snappy',
         radius,
-        compact ? 'h-g8' : 'pista-card-in h-g16 flex-1 border',
-        stateClasses(compact, isFocused, isOpen),
+        compact ? 'h-g8' : 'pista-card-in h-g16 flex-1',
+        stateClasses(isFocused, isOpen),
       )}
     >
       <button
@@ -269,7 +269,7 @@ export function PistaCard({
                 </span>
                 <span
                   data-testid="pista-card-time"
-                  className="shrink-0 whitespace-nowrap font-mono tabular-nums"
+                  className="shrink-0 whitespace-nowrap numeric-tabular"
                 >
                   {when}
                 </span>

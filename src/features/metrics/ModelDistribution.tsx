@@ -43,7 +43,7 @@ export function ModelDistribution({
                   <span className="truncate text-[var(--color-text)]" title={m.model}>
                     {fmtModelName(m.model)}
                   </span>
-                  <span className="shrink-0 tabular-nums text-[var(--color-text-dim)]">
+                  <span className="numeric-tabular shrink-0 text-[var(--color-text-dim)]">
                     {fmtInt(m.sessions)} {pluralize(m.sessions, 'sessão', 'sessões')}
                   </span>
                 </div>
@@ -52,7 +52,7 @@ export function ModelDistribution({
                   className="block h-g1 overflow-hidden rounded-full bg-[var(--color-surface-2)]"
                 >
                   <span
-                    className="block h-full rounded-full bg-[var(--color-accent)]"
+                    className="block h-full rounded-full bg-[var(--color-accent-solid)]"
                     style={{ width: `${share * 100}%` }}
                   />
                 </span>
@@ -63,7 +63,7 @@ export function ModelDistribution({
       )}
 
       {hiddenCount > 0 && (
-        <p className="text-caption tabular-nums text-[var(--color-text-dim)]">
+        <p className="numeric-tabular text-caption text-[var(--color-text-dim)]">
           +{hiddenCount} {pluralize(hiddenCount, 'outro', 'outros')}
         </p>
       )}

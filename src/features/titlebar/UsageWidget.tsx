@@ -1,6 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { Gauge } from 'lucide-react'
-import { Icon } from '@/components/ui/Icon'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { usageApi } from '@/lib/ipc'
 import type { UsageStatus, UsageWindow } from '../../../shared/types/ipc'
 
@@ -41,13 +39,8 @@ function Indicator({
   )
 }
 
-function Note({ text }: { text: string }) {
-  return <span className="text-label text-[var(--color-text-dim)]">{text}</span>
-}
-
 // Sem números para mostrar: o aviso no lugar deles.
-function noteFor(status: UsageStatus | null): string | null {
-  if (!status) return '—'
+function noteFor(status: UsageStatus): string | null {
   if (status.state === 'no-token' || status.state === 'unauthorized') return 'Entre no Claude Code'
   if (!status.fiveHour && !status.sevenDay) return 'Indisponível'
   return null
@@ -65,68 +58,71 @@ function usageSummary(status: UsageStatus): string {
   return `${parts.join(' · ')}${status.stale ? ' (desatualizado)' : ''}`
 }
 
-// Item da toolbar que encolhe: é um container próprio (folha, sem popover dentro).
-// Abaixo de 112px o texto sai e fica o ícone, com o mesmo texto no title/aria-label.
-function UsageSlot({ summary, children }: { summary: string; children: ReactNode }) {
-  return (
-    <div
-      data-testid="usage-widget"
-      title={summary}
-      style={noDrag}
-      className="@container/usage flex min-w-g6 shrink basis-g32 items-center justify-end"
-    >
-      <span
-        role="img"
-        aria-label={`Uso do Claude: ${summary}`}
-        className="hidden text-[var(--color-text-dim)] @max-[112px]/usage:flex"
-      >
-        <Icon as={Gauge} size={14} aria-hidden />
-      </span>
-      <div className="min-w-0 truncate @max-[112px]/usage:hidden">{children}</div>
-    </div>
-  )
+// O texto do medidor: os números ou o aviso. A largura muda com ele, então a
+// toolbar mede de novo quando ele muda.
+export function usageText(status: UsageStatus | null): string {
+  if (!status) return '—'
+  return noteFor(status) ?? usageSummary(status)
 }
 
-export function UsageWidget() {
+export function useUsageStatus(): UsageStatus | null {
   const [status, setStatus] = useState<UsageStatus | null>(null)
-  // Tick puramente pra re-renderizar e manter o countdown de reset vivo entre os
-  // polls do status (que só chegam a cada ~60s). 30s = granularidade de minutos ok.
-  const [, setTick] = useState(0)
-
   useEffect(() => {
     const unsub = usageApi.onStatus(setStatus)
     // get() reusa o cache do main (que já faz poll de 60s). No foco confiamos no
     // poll do main em vez de forçar fetch — forçar a cada foco estourava o rate
     // limit do endpoint.
     void usageApi.get().then(setStatus)
+    return unsub
+  }, [])
+  return status
+}
+
+// Inteiro ou fora: sem modo só-ícone, porque o uso também está em Métricas. Quem
+// decide é a TitleBar, pela sobra medida (o medidor é o primeiro a sair).
+export function UsageWidget({
+  status,
+  hidden = false,
+}: {
+  status: UsageStatus | null
+  hidden?: boolean
+}) {
+  // Tick puramente pra re-renderizar e manter o countdown de reset vivo entre os
+  // polls do status (que só chegam a cada ~60s). 30s = granularidade de minutos ok.
+  const [, setTick] = useState(0)
+  useEffect(() => {
     const tick = setInterval(() => setTick((t) => t + 1), 30_000)
-    return () => {
-      unsub()
-      clearInterval(tick)
-    }
+    return () => clearInterval(tick)
   }, [])
 
-  const note = noteFor(status)
-  if (!status || note !== null) {
-    const text = note ?? '—'
-    return (
-      <UsageSlot summary={text}>
-        <Note text={text} />
-      </UsageSlot>
-    )
-  }
-
+  const note = status ? noteFor(status) : '—'
   return (
-    <UsageSlot summary={usageSummary(status)}>
-      <div className="flex items-center gap-g2 text-label tabular-nums">
-        {status.fiveHour && <Indicator label="5h" window={status.fiveHour} stale={status.stale} />}
-        {status.fiveHour && status.sevenDay && (
-          <span aria-hidden="true" className="text-[var(--color-text-dim)]">
-            ·
-          </span>
-        )}
-        {status.sevenDay && <Indicator label="7d" window={status.sevenDay} stale={status.stale} />}
-      </div>
-    </UsageSlot>
+    <div
+      data-testid="usage-widget"
+      role="group"
+      aria-label="Uso do Claude"
+      hidden={hidden}
+      title={usageText(status)}
+      style={noDrag}
+      className="flex shrink-0 items-center whitespace-nowrap text-label"
+    >
+      {note !== null || !status ? (
+        <span className="text-[var(--color-text-dim)]">{note}</span>
+      ) : (
+        <div className="flex items-center gap-g2 numeric-tabular">
+          {status.fiveHour && (
+            <Indicator label="5h" window={status.fiveHour} stale={status.stale} />
+          )}
+          {status.fiveHour && status.sevenDay && (
+            <span aria-hidden="true" className="text-[var(--color-text-dim)]">
+              ·
+            </span>
+          )}
+          {status.sevenDay && (
+            <Indicator label="7d" window={status.sevenDay} stale={status.stale} />
+          )}
+        </div>
+      )}
+    </div>
   )
 }

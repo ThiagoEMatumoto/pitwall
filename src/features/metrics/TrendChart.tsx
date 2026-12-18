@@ -30,7 +30,7 @@ export function TrendChart({ perDay }: { perDay: MetricsDayPoint[] }) {
   }
 
   return (
-    <div style={{ width: '100%', height: 260 }}>
+    <div className="numeric-tabular" style={{ width: '100%', height: 260 }}>
       <ResponsiveContainer>
         <ComposedChart data={perDay} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />

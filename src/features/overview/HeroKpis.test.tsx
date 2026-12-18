@@ -26,7 +26,7 @@ describe('HeroKpis', () => {
       expect(within(kpis).getByText(label)).toBeInTheDocument()
     }
     const value = within(kpis).getByText('1.2k')
-    expect(value).toHaveClass('tabular-nums')
+    expect(value).toHaveClass('numeric-tabular')
     expect(value).not.toHaveClass('font-mono')
   })
 

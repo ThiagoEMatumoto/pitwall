@@ -1315,19 +1315,33 @@ try {
       await sleep(900)
     } else notes.push(`w2-mae fora da faixa (${maeFora}): menu de contexto não aberto`)
 
-    // (9) seção Mães com divisor + coroa
-    const maesSection = await page.getByTestId('strip-mothers-section').count()
+    // (9) mães logo após quem pede ação e as fixadas, com divisor e coroa no nome.
+    // O chip "Mães" saiu (3ª passada): o controle único é o filtro do menu "⋯".
+    const maesFilter = await (async () => {
+      await page.getByTestId('pista-menu').click({ timeout: ACT })
+      await sleep(300)
+      const n = await page.getByTestId('session-strip-focus-toggle').count()
+      await page.keyboard.press('Escape')
+      await sleep(200)
+      return n
+    })()
     const divider = await page.getByTestId('pista-mothers-divider').count()
     const maePinned = await card('w2-mae').getAttribute('data-pinned-mother')
     const names2 = await cardNames()
+    // Ordem nova: "sua vez" vem antes das mães, então antes da w2-mae só pode haver card esperando.
+    const antesDaMae = await dock.locator('[data-strip-chip]').evaluateAll((els) => {
+      const i = els.findIndex((el) => el.querySelector('.truncate')?.textContent === 'w2-mae')
+      return i < 0 ? null : els.slice(0, i).map((el) => el.hasAttribute('data-waiting'))
+    })
+    const maeLogoAposAcao = !!antesDaMae && antesDaMae.every(Boolean)
     fn(
       '09-maes-filhas',
-      maesSection > 0 && divider > 0 && maePinned === 'true' && names2[0] === 'w2-mae'
+      maesFilter > 0 && divider > 0 && maePinned === 'true' && maeLogoAposAcao
         ? 'PASS'
         : maeFora === false
           ? 'FAIL'
           : 'N-A',
-      { maesSection, divider, maePinned, primeiro: names2[0] },
+      { maesFilter, divider, maePinned, primeiro: names2[0], antesDaMae },
     )
 
     // Abre a aba da filha pelo chip de 2º plano (evidência do item 10).

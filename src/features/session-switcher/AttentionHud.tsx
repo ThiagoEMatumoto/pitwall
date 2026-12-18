@@ -131,7 +131,7 @@ export function AttentionHud() {
                 className="h-g1 w-g1 shrink-0 rounded-full"
                 style={{ background: dotColor(item) }}
               />
-              <span className="truncate">{hudText(item, flash.position, flash.total)}</span>
+              <span className="truncate numeric-tabular">{hudText(item, flash.position, flash.total)}</span>
             </>
           ) : (
             <span className="text-[var(--color-text-dim)]">Nada esperando</span>

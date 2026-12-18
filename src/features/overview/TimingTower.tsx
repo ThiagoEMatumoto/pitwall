@@ -116,7 +116,7 @@ export function TimingTower() {
         <button
           type="button"
           onClick={() => setArea('projects')}
-          className="focus-ring text-ui tabular-nums text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
+          className="focus-ring text-ui numeric-tabular text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
         >
           {hidden > 0 && `+${hidden} · `}Todas as sessões em Projetos →
         </button>
@@ -161,7 +161,7 @@ function TowerRowView({ row, pos }: { row: TowerRow; pos: number }) {
       >
         <span
           className={cx(
-            'text-ui font-semibold tabular-nums',
+            'text-ui font-semibold numeric-tabular',
             row.state === 'your-turn' ? 'text-flag-attention' : 'text-[var(--color-text-dim)]',
           )}
         >
@@ -188,13 +188,13 @@ function TowerRowView({ row, pos }: { row: TowerRow; pos: number }) {
           {row.attention ? (
             <ElapsedText
               since={row.attention.since}
-              className={cx('text-ui tabular-nums', STATE_TEXT[row.state])}
+              className={cx('text-ui numeric-tabular', STATE_TEXT[row.state])}
             />
           ) : (
             <ActivityElapsed
               sessionId={row.sessionId}
               className={cx(
-                'text-ui tabular-nums',
+                'text-ui numeric-tabular',
                 row.state === 'idle' ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-text)]',
               )}
             />

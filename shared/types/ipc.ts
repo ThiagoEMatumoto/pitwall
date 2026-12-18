@@ -1898,6 +1898,8 @@ export interface MetricsTotals {
   cacheHitRate: number
   // parallelRounds / agentRounds (0 se agentRounds==0)
   parallelizationRatio: number
+  // Read+Grep+Glob+Bash da janela: com agentCalls, é a amostra da delegação.
+  inlineExploreCalls: number
   // agentCalls / (agentCalls + inlineExploreCalls) (0 se denom==0)
   inlineDelegationRatio: number
   // subagentTurns / turns (0 se turns==0) — manager-mode score canônico

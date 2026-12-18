@@ -30,11 +30,11 @@ export function TopToolsList({ tools }: { tools: MetricsToolRow[] }) {
             >
               <span
                 className="block h-full rounded-full"
-                style={{ width: `${pct}%`, background: 'var(--color-accent)' }}
+                style={{ width: `${pct}%`, background: 'var(--color-accent-solid)' }}
               />
             </span>
             <span
-              className="w-g10 shrink-0 text-right text-label tabular-nums"
+              className="numeric-tabular w-g10 shrink-0 text-right text-label"
               style={{ color: 'var(--color-text-dim)' }}
             >
               {tool.count.toLocaleString('pt-BR')}

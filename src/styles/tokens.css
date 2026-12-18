@@ -98,6 +98,7 @@
   /* Hero: SÓ no hero, fora da escala de UI. A utility text-hero (abaixo)
      aplica também a família display expandida (Archivo wdth 125). */
   --font-display: "Archivo", "Schibsted Grotesk", system-ui, sans-serif;
+  --font-ui: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
   --text-hero: 52px;
   --text-hero--line-height: 53px;
   --text-hero--letter-spacing: -0.02em;
@@ -292,6 +293,13 @@
 @utility text-hero {
   font-family: var(--font-display);
   font-stretch: 125%;
+}
+
+/* Números, horários e moedas na fonte da UI com algarismos tabulares: mono só em
+   código e kbd. Força a família da UI para vencer um font-mono herdado. */
+@utility numeric-tabular {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 @utility focus-ring {

@@ -42,16 +42,16 @@ export function ProjectBreakdown({ rows }: { rows: MetricsProjectRow[] }) {
                 >
                   {row.projectName}
                 </td>
-                <td className="px-g3 py-g2 text-right tabular-nums" style={{ color: 'var(--color-text)' }}>
+                <td className="numeric-tabular px-g3 py-g2 text-right" style={{ color: 'var(--color-text)' }}>
                   {fmtInt(row.sessions)}
                 </td>
-                <td className="px-g3 py-g2 text-right tabular-nums" style={{ color: 'var(--color-text)' }}>
+                <td className="numeric-tabular px-g3 py-g2 text-right" style={{ color: 'var(--color-text)' }}>
                   {fmtInt(row.turns)}
                 </td>
-                <td className="px-g3 py-g2 text-right tabular-nums" style={{ color: 'var(--color-text)' }}>
+                <td className="numeric-tabular px-g3 py-g2 text-right" style={{ color: 'var(--color-text)' }}>
                   {fmtInt(row.tokens)}
                 </td>
-                <td className="px-g3 py-g2 text-right tabular-nums" style={{ color: 'var(--color-text)' }}>
+                <td className="numeric-tabular px-g3 py-g2 text-right" style={{ color: 'var(--color-text)' }}>
                   {fmtUsd(row.costUsd)}
                 </td>
               </tr>

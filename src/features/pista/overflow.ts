@@ -7,49 +7,65 @@ export interface Box {
   bottom: number
 }
 
-export interface Item extends Box {
-  // Sessões que o item representa: 1 no card, N no chip "↳ N em 2º plano".
+// Peso de um item no "+N": 1 sessão no card, N no chip "↳ N em 2º plano".
+export interface Weight {
   count: number
   waiting: boolean
 }
 
-export interface Overflow {
-  // Índices, na ordem do DOM, dos cards e dos chips agregados que ficaram fora.
+export interface Item extends Box, Weight {}
+
+// Índices, na ordem do DOM, dos cards e dos chips agregados que ficaram fora. É a
+// parte que precisa de medição; o resto do "+N" sai dos dados (summarize).
+export interface Outside {
   cards: number[]
   groups: number[]
+}
+
+export interface Overflow extends Outside {
   // Sessões fora: os cards mais as filhas dos chips agregados fora.
   count: number
   // Alguma das que ficaram fora espera você.
   waiting: boolean
 }
 
-export const NO_OVERFLOW: Overflow = { cards: [], groups: [], count: 0, waiting: false }
+export const NO_OUTSIDE: Outside = { cards: [], groups: [] }
+export const NO_OVERFLOW: Overflow = { ...NO_OUTSIDE, count: 0, waiting: false }
 
 // Começa abaixo da borda de baixo da faixa = está numa linha que a faixa não
-// mostra. O vão entre linhas é maior que a faixa, então nem no meio da animação
-// de altura uma linha de baixo chega perto da borda (folga de 1px de arredondamento).
+// mostra. O vão entre linhas é maior que a faixa, então nenhuma linha de baixo
+// chega perto da borda (folga de 1px de arredondamento).
 export function isOutside(track: Box, item: Box): boolean {
   return item.top > track.bottom + 1
 }
 
-export function overflowOf(track: Box, cards: Item[], groups: Item[]): Overflow {
-  const outside = (list: Item[]) => list.flatMap((item, i) => (isOutside(track, item) ? [i] : []))
-  const outCards = outside(cards)
-  const outGroups = outside(groups)
-  const out = [...outCards.map((i) => cards[i]), ...outGroups.map((i) => groups[i])]
+export function outsideOf(track: Box, cards: Box[], groups: Box[]): Outside {
+  const outside = (list: Box[]) => list.flatMap((item, i) => (isOutside(track, item) ? [i] : []))
+  return { cards: outside(cards), groups: outside(groups) }
+}
+
+// Índice que a lista nova ainda não tem (a medição é do quadro anterior) não conta.
+export function summarize(outside: Outside, cards: Weight[], groups: Weight[]): Overflow {
+  const out = [
+    ...outside.cards.map((i) => cards[i]),
+    ...outside.groups.map((i) => groups[i]),
+  ].filter((w): w is Weight => w !== undefined)
   return {
-    cards: outCards,
-    groups: outGroups,
-    count: out.reduce((sum, item) => sum + item.count, 0),
-    waiting: out.some((item) => item.waiting),
+    cards: outside.cards,
+    groups: outside.groups,
+    count: out.reduce((sum, w) => sum + w.count, 0),
+    waiting: out.some((w) => w.waiting),
   }
 }
 
+export function overflowOf(track: Box, cards: Item[], groups: Item[]): Overflow {
+  return summarize(outsideOf(track, cards, groups), cards, groups)
+}
+
+export function sameOutside(a: Outside, b: Outside): boolean {
+  return a.cards.join() === b.cards.join() && a.groups.join() === b.groups.join()
+}
+
 export function sameOverflow(a: Overflow, b: Overflow): boolean {
-  return (
-    a.count === b.count &&
-    a.waiting === b.waiting &&
-    a.cards.join() === b.cards.join() &&
-    a.groups.join() === b.groups.join()
-  )
+  return a.count === b.count && a.waiting === b.waiting && sameOutside(a, b)
 }

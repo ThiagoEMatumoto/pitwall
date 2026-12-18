@@ -58,6 +58,8 @@ describe('computeTotals', () => {
   it('calcula inlineDelegationRatio = agent_calls / (agent_calls + inline_explore_calls)', () => {
     const t = computeTotals([mkRow({ agent_calls: 3, inline_explore_calls: 1 })])
     expect(t.inlineDelegationRatio).toBeCloseTo(0.75, 5)
+    // A amostra da delegação no renderer (orchestrationSamples) lê este campo.
+    expect(t.inlineExploreCalls).toBe(1)
   })
 
   it('inlineDelegationRatio = 0 quando denominador é 0', () => {

@@ -107,6 +107,13 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
     expect(attentionCount(getAttentionQueue())).toBe(1)
     expect(inBox()).toBe('1 espera você.')
     expect(screen.getByTestId('home-in-box')).toHaveAttribute('data-highlight', 'true')
+    // Escuros: texto em flag-attention. Claro: cor de texto + sublinhado de atenção.
+    expect(screen.getByTestId('home-in-box-you')).toHaveClass(
+      'text-flag-attention',
+      'in-data-[scheme=light]:text-[var(--color-text)]',
+      'in-data-[scheme=light]:underline',
+      'in-data-[scheme=light]:decoration-flag-attention',
+    )
   })
 
   it('filha com menu de permissão na tela conta; fim de turno não', async () => {
@@ -130,6 +137,7 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
     expect(inBox()).toBe('Nada espera você.')
     expect(screen.getByTestId('home-on-track')).toHaveTextContent('1 em pista.')
     expect(screen.getByTestId('home-in-box')).not.toHaveAttribute('data-highlight')
+    expect(screen.getByTestId('home-in-box-you')).not.toHaveClass('text-flag-attention')
   })
 
   it('KPIs sem snapshot de métricas mostram "—", nunca zero', () => {
@@ -233,7 +241,7 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(state).not.toHaveClass('uppercase')
     expect(state.className).not.toMatch(/tracking-/)
     const time = within(row).getByTestId('tower-row-time').firstElementChild
-    expect(time).toHaveClass('tabular-nums')
+    expect(time).toHaveClass('numeric-tabular')
     expect(time).not.toHaveClass('font-mono')
   })
 
@@ -255,6 +263,12 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(screen.getByTestId('your-turn-card')).toHaveTextContent(/Sua vez/)
     expect(screen.getByTestId('your-turn-card')).not.toHaveTextContent(/SUA VEZ/)
     expect(screen.getByRole('button', { name: 'Abrir sessão' })).toBeInTheDocument()
+    // Material elevado + sombra 2; a atenção só no ponto, nunca no fundo nem na borda.
+    const card = screen.getByTestId('your-turn-card')
+    expect(card).toHaveClass('material-elevated', 'shadow-elevation-2')
+    expect(card).not.toHaveAttribute('style')
+    expect(card.innerHTML).not.toMatch(/text-flag-attention/)
+    expect(screen.getByTestId('your-turn-dot')).toHaveClass('bg-flag-attention')
     unmount()
 
     publish([{ id: 'M', status: 'working', scan: null }])

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { bandFor, computeDelta, formatDelta, formatPct, kpiStatus } from './orchestration-kpi'
+import { computeTotals, type TotalsRow } from '@main/services/metrics-totals'
+import {
+  bandFor,
+  computeDelta,
+  formatDelta,
+  formatPct,
+  kpiStatus,
+  orchestrationSamples,
+} from './orchestration-kpi'
 
 describe('kpiStatus', () => {
   it('marca above quando valor >= alvo', () => {
@@ -76,5 +84,39 @@ describe('formatDelta', () => {
     expect(formatDelta(computeDelta(0.32, 0.28)!)).toBe('+4.0 pp')
     expect(formatDelta(computeDelta(0.2, 0.25)!)).toBe('−5.0 pp')
     expect(formatDelta(computeDelta(0.3, 0.3)!)).toBe('0.0 pp')
+  })
+})
+
+describe('orchestrationSamples', () => {
+  const row = (overrides: Partial<TotalsRow>): TotalsRow => ({
+    turns: 0,
+    subagent_turns: 0,
+    agent_calls: 0,
+    skill_calls: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    cost_usd: 0,
+    agent_rounds: 0,
+    parallel_rounds: 0,
+    inline_explore_calls: 0,
+    ...overrides,
+  })
+
+  it('janela vazia não tem amostra em nenhum KPI', () => {
+    expect(orchestrationSamples(computeTotals([]))).toEqual({
+      parallelization: 0,
+      delegation: 0,
+      managerMode: 0,
+    })
+  })
+
+  it('usa Agent calls, a exploração inline do produtor e turns como denominadores', () => {
+    const totals = computeTotals([
+      row({ turns: 9, agent_calls: 2, agent_rounds: 1, inline_explore_calls: 5 }),
+    ])
+    const samples = orchestrationSamples(totals)
+    expect(samples).toEqual({ parallelization: 2, delegation: 7, managerMode: 9 })
   })
 })

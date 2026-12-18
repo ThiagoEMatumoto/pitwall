@@ -68,7 +68,7 @@ export function Sidebar({ onOpenSettings }: Props) {
           data-testid="rail-room-badge"
           aria-hidden="true"
           className={cx(
-            'flex h-g4 min-w-g4 items-center justify-center rounded-full px-g1 text-caption font-bold tabular-nums',
+            'flex h-g4 min-w-g4 items-center justify-center rounded-full px-g1 text-caption font-bold numeric-tabular',
             // Dentro do botão: a -g1 ele passava 4px da lista e a rolagem horizontal
             // aparecia como uma pílula solta acima das Configurações.
             collapsed ? 'absolute right-g1 top-g1' : 'ml-auto',

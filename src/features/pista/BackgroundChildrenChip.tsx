@@ -4,6 +4,7 @@ import { cx } from '@/features/brand/cx'
 import { CHILD_UNREAD_HINT, useChildActivityStore } from '@/features/handoffs/child-activity-store'
 import { liveSessionLabel } from '@/features/session-switcher/session-label'
 import type { LiveSessionCore } from '@/store/live-session-selectors'
+import { needsAction } from './order'
 import { statusLabel } from './pista-status'
 import { useInert } from './usePistaOverflow'
 
@@ -25,7 +26,7 @@ export function BackgroundChildrenChip({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const ref = useInert<HTMLDivElement>(hidden)
-  const waiting = sessions.some((s) => s.status === 'waiting')
+  const waiting = sessions.some(needsAction)
   const unread = useChildActivityStore((s) => s.unread)
   const unreadCount = sessions.filter((s) => unread[s.id]).length
   const items: MenuItem[] = sessions.map((s) => {
@@ -52,7 +53,7 @@ export function BackgroundChildrenChip({
             unreadCount > 0 ? ` (${unreadCount} com novidade que você não viu)` : ''
           } — clique para abrir a aba de uma delas`}
           className={cx(
-            'focus-ring relative flex h-g6 items-center whitespace-nowrap rounded-control px-g2 text-caption transition-colors duration-(--duration-fast) hover:bg-fill-hover hover:text-text active:bg-fill-active',
+            'focus-ring relative flex h-g6 items-center whitespace-nowrap rounded-control px-g2 text-caption numeric-tabular transition-colors duration-(--duration-fast) hover:bg-fill-hover hover:text-text active:bg-fill-active',
             waiting ? 'text-flag-attention' : 'text-text-dim',
           )}
         >

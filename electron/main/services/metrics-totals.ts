@@ -33,6 +33,7 @@ export function computeTotals(rows: TotalsRow[]): MetricsTotals {
     costUsd: 0,
     cacheHitRate: 0,
     parallelizationRatio: 0,
+    inlineExploreCalls: 0,
     inlineDelegationRatio: 0,
     managerModeScore: 0,
   }
@@ -59,6 +60,7 @@ export function computeTotals(rows: TotalsRow[]): MetricsTotals {
   const cacheBase = totals.cacheReadTokens + totals.inputTokens
   totals.cacheHitRate = cacheBase > 0 ? totals.cacheReadTokens / cacheBase : 0
   totals.parallelizationRatio = totalAgentRounds > 0 ? totalParallelRounds / totalAgentRounds : 0
+  totals.inlineExploreCalls = totalInlineExploreCalls
   const delegationBase = totals.agentCalls + totalInlineExploreCalls
   totals.inlineDelegationRatio = delegationBase > 0 ? totals.agentCalls / delegationBase : 0
   totals.managerModeScore = totals.turns > 0 ? totals.subagentTurns / totals.turns : 0
