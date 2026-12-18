@@ -17,10 +17,11 @@ import {
   TerminalSquare,
   ShieldQuestion,
 } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
+import { Button } from '@/components/ui/primitives'
 import { Icon } from '@/components/ui/Icon'
 import { ApexDot } from '@/features/brand'
 import { menuFingerprint, type TuiMenu } from '../tui-menu-parser'
+import { DecisionCard } from './DecisionCard'
 import { permissionView, type DiffLine, type PermissionView } from './permission-view'
 
 export type PermissionDecision =
@@ -63,7 +64,7 @@ function isEditable(el: Element | null): boolean {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex items-center gap-0.5 rounded border border-[var(--color-border)] px-1 font-mono text-[10px] leading-4 text-[var(--color-text-dim)]">
+    <kbd className="inline-flex items-center gap-g0h rounded-control border border-current/30 px-g1 font-mono text-caption opacity-75">
       {children}
     </kbd>
   )
@@ -81,20 +82,20 @@ export function DiffBlock({ lines }: { lines: DiffLine[] }) {
   const added = lines.filter((l) => l.sign === '+').length
   const removed = lines.filter((l) => l.sign === '-').length
   return (
-    <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)]">
-      <div className="flex items-center gap-3 border-b border-[var(--color-border)] px-3 py-1.5 font-mono text-[11px]">
+    <div className="overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-bg)]">
+      <div className="flex items-center gap-g3 border-b border-[var(--color-border)] px-g3 py-g1 font-mono text-caption">
         <span className="text-[var(--color-success)]">+{added}</span>
         <span className="text-[var(--color-danger)]">−{removed}</span>
       </div>
       <div
-        className="max-h-72 overflow-auto py-1 font-mono text-xs leading-relaxed"
+        className="max-h-g64 overflow-auto py-g1 font-mono text-caption leading-relaxed"
         data-testid="permission-diff"
       >
         {shown.map((l, i) => (
           <div
             key={i}
             data-sign={l.sign}
-            className="flex gap-3 px-3"
+            className="flex gap-g3 px-g3"
             style={
               l.sign === ' '
                 ? undefined
@@ -103,11 +104,11 @@ export function DiffBlock({ lines }: { lines: DiffLine[] }) {
                   }
             }
           >
-            <span className="w-8 shrink-0 select-none text-right text-[var(--color-text-dim)]/70">
+            <span className="w-g7 shrink-0 select-none text-right text-[var(--color-text-dim)]/70">
               {l.num}
             </span>
             <span
-              className={`w-3 shrink-0 select-none ${l.sign === '+' ? 'text-[var(--color-success)]' : l.sign === '-' ? 'text-[var(--color-danger)]' : 'text-transparent'}`}
+              className={`w-g3 shrink-0 select-none ${l.sign === '+' ? 'text-[var(--color-success)]' : l.sign === '-' ? 'text-[var(--color-danger)]' : 'text-transparent'}`}
             >
               {l.sign === '-' ? '−' : l.sign}
             </span>
@@ -121,7 +122,7 @@ export function DiffBlock({ lines }: { lines: DiffLine[] }) {
         <button
           type="button"
           onClick={() => setAll((v) => !v)}
-          className="flex w-full items-center gap-1 border-t border-[var(--color-border)] px-3 py-1.5 text-left text-xs text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)]"
+          className="flex w-full items-center gap-g1 border-t border-[var(--color-border)] px-g3 py-g1 text-left text-caption text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)] focus-ring"
         >
           <Icon
             as={ChevronRight}
@@ -139,25 +140,25 @@ function Preview({ view }: { view: PermissionView }) {
   return (
     <>
       {view.description && (
-        <p className="text-[13px] text-[var(--color-text-dim)]">{view.description}</p>
+        <p className="text-ui text-[var(--color-text-dim)]">{view.description}</p>
       )}
       {view.command && (
         <pre
           data-testid="permission-command"
-          className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs leading-relaxed text-[var(--color-text)]"
+          className="max-h-g64 overflow-auto whitespace-pre-wrap break-all rounded-card border border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2 font-mono text-caption leading-relaxed text-[var(--color-text)]"
         >
           <span className="select-none text-[var(--color-text-dim)]">$ </span>
           {view.command}
         </pre>
       )}
       {view.kind === 'file' && view.target && (
-        <p className="truncate font-mono text-xs text-[var(--color-text-dim)]" title={view.target}>
+        <p className="truncate font-mono text-caption text-[var(--color-text-dim)]" title={view.target}>
           {view.target}
         </p>
       )}
       {view.diff && view.diff.length > 0 && <DiffBlock lines={view.diff} />}
       {view.notes.length > 0 && (
-        <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--color-text-dim)]">
+        <p className="whitespace-pre-wrap text-caption leading-relaxed text-[var(--color-text-dim)]">
           {view.notes.map((n) => n.trim()).join('\n')}
         </p>
       )}
@@ -178,7 +179,7 @@ export function PermissionCard({
 }: Props) {
   const view = useMemo(() => permissionView(menu), [menu])
   const titleId = useId()
-  const rootRef = useRef<HTMLElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const [explaining, setExplaining] = useState(false)
   const [confirmAuto, setConfirmAuto] = useState(false)
   const [reason, setReason] = useState('')
@@ -255,17 +256,19 @@ export function PermissionCard({
 
   if (sent) {
     return (
-      <div
+      <DecisionCard
+        pending={false}
+        radius="card"
         role="status"
         data-testid="permission-sent"
-        className="pw-pop flex items-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5 text-sm text-[var(--color-text-dim)]"
+        className="pw-pop flex items-center gap-g2 px-g4 py-g2 text-ui text-[var(--color-text-dim)]"
       >
         <ApexDot size={6} active={false} />
         <span className="min-w-0 flex-1 truncate">
           {view.title} · <span className="text-[var(--color-text)]">{sentLabel}</span>
         </span>
-        <span className="shrink-0 text-xs">Enviado</span>
-      </div>
+        <span className="shrink-0 text-caption">Enviado</span>
+      </DecisionCard>
     )
   }
 
@@ -277,7 +280,8 @@ export function PermissionCard({
   const unmapped = menu.options.filter((o) => !mapped.has(o.index))
 
   return (
-    <section
+    <DecisionCard
+      pending={live}
       ref={rootRef}
       tabIndex={-1}
       role="group"
@@ -285,11 +289,9 @@ export function PermissionCard({
       data-testid="permission-card"
       data-kind={view.kind}
       onKeyDown={onKeyDown}
-      className="pw-pop flex flex-col gap-3 rounded-2xl border bg-[var(--color-surface)] px-4 py-3.5 text-sm shadow-lg outline-none transition-shadow focus-visible:shadow-[0_0_0_2px_color-mix(in_srgb,var(--color-accent)_45%,transparent)]"
-      style={{ borderColor: 'color-mix(in srgb, var(--color-warning) 45%, var(--color-border))' }}
+      className="pw-pop flex flex-col gap-g3 px-g4 py-g3 text-ui focus-ring"
     >
-      <header className="flex items-center gap-2.5">
-        <ApexDot size={7} active={live} />
+      <header className="flex items-center gap-g2">
         <Icon
           as={KIND_ICON[view.kind]}
           size={15}
@@ -307,10 +309,11 @@ export function PermissionCard({
       <Preview view={view} />
 
       {live ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-g2">
+          <div className="flex flex-wrap items-center gap-g2">
             {view.approve && (
               <Button
+                variant="primary"
                 data-testid="permission-approve"
                 data-permission-option={view.approve.optionIndex + 1}
                 title={view.approve.optionLabel}
@@ -345,7 +348,7 @@ export function PermissionCard({
             )}
             {view.deny && (
               <Button
-                variant="danger"
+                variant="secondary"
                 data-testid="permission-deny"
                 data-permission-option={view.deny.optionIndex + 1}
                 title={view.deny.optionLabel}
@@ -358,7 +361,7 @@ export function PermissionCard({
           {always && (
             <p
               data-testid="permission-always-scope"
-              className="text-xs text-[var(--color-text-dim)]"
+              className="text-caption text-[var(--color-text-dim)]"
             >
               Sempre permitir: {always.scope}.
             </p>
@@ -368,7 +371,7 @@ export function PermissionCard({
             childRule ||
             view.canExplainDeny ||
             view.autoMode) && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <div className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-caption">
               {view.always.slice(1).map((a) => (
                 <button
                   key={a.optionIndex}
@@ -378,7 +381,7 @@ export function PermissionCard({
                   onClick={() =>
                     decide({ type: 'select', optionIndex: a.optionIndex, label: a.optionLabel })
                   }
-                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline"
+                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline focus-ring"
                 >
                   Ou: {a.scope}
                 </button>
@@ -389,7 +392,7 @@ export function PermissionCard({
                   type="button"
                   data-permission-option={o.index + 1}
                   onClick={() => decide({ type: 'select', optionIndex: o.index, label: o.label })}
-                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline"
+                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline focus-ring"
                 >
                   {o.label}
                 </button>
@@ -406,7 +409,7 @@ export function PermissionCard({
                       label: `Sempre para filhas: ${childRule}`,
                     })
                   }
-                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline"
+                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline focus-ring"
                 >
                   Sempre permitir para filhas <span className="font-mono">({childRule})</span>
                 </button>
@@ -416,7 +419,7 @@ export function PermissionCard({
                   type="button"
                   data-testid="permission-explain"
                   onClick={() => setExplaining(true)}
-                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline"
+                  className="text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-text)] hover:underline focus-ring"
                 >
                   Negar e explicar…
                 </button>
@@ -429,7 +432,7 @@ export function PermissionCard({
                   data-permission-option={view.autoMode.optionIndex + 1}
                   title={view.autoMode.optionLabel}
                   onClick={() => setConfirmAuto(true)}
-                  className="inline-flex items-center gap-1 text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-warning)] hover:underline"
+                  className="inline-flex items-center gap-g1 text-[var(--color-text-dim)] underline-offset-2 transition-colors hover:text-[var(--color-warning)] hover:underline focus-ring"
                 >
                   <Icon as={Zap} size={11} />
                   Aprovar e ligar modo automático…
@@ -439,7 +442,7 @@ export function PermissionCard({
           )}
           {view.autoMode && confirmAuto && (
             <div
-              className="flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-2"
+              className="flex flex-wrap items-center gap-g2 rounded-card border px-g2 py-g2"
               style={{
                 borderColor: 'color-mix(in srgb, var(--color-warning) 45%, var(--color-border))',
                 background: 'color-mix(in srgb, var(--color-warning) 8%, transparent)',
@@ -447,22 +450,19 @@ export function PermissionCard({
             >
               <p
                 data-testid="permission-auto-mode-warning"
-                className="min-w-0 flex-1 basis-56 text-xs leading-relaxed text-[var(--color-text)]"
+                className="min-w-0 flex-1 basis-g48 text-caption leading-relaxed text-[var(--color-text)]"
               >
                 Aprova este pedido e liga o modo automático: daqui em diante o Claude decide os
                 próximos pedidos desta sessão sem perguntar.
               </p>
-              <div className="flex shrink-0 items-center gap-2">
-                <Button
-                  variant="ghost"
-                  className="!px-3 !py-1 text-xs"
-                  onClick={() => setConfirmAuto(false)}
+              <div className="flex shrink-0 items-center gap-g2">
+                <Button variant="ghost" size="sm" onClick={() => setConfirmAuto(false)}
                 >
                   Cancelar
                 </Button>
                 <Button
-                  variant="danger"
-                  className="!px-3 !py-1 text-xs"
+                  variant="destructive"
+                  size="sm"
                   data-testid="permission-auto-mode-confirm"
                   onClick={() =>
                     decide({
@@ -478,7 +478,7 @@ export function PermissionCard({
             </div>
           )}
           {explaining && (
-            <div className="flex items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5">
+            <div className="flex items-center gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1">
               <input
                 autoFocus
                 type="text"
@@ -488,11 +488,11 @@ export function PermissionCard({
                 aria-label="Por que negar e o que o Claude deve fazer"
                 placeholder="O que o Claude deve fazer em vez disso?"
                 onChange={(e) => setReason(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+                className="min-w-0 flex-1 bg-transparent text-ui text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] focus-ring"
               />
               <Button
-                variant="danger"
-                className="!px-3 !py-1 text-xs"
+                variant="destructive"
+                size="sm"
                 disabled={reason.trim() === ''}
                 data-testid="permission-reason-send"
                 onClick={sendReason}
@@ -505,7 +505,7 @@ export function PermissionCard({
       ) : (
         // Enviado já tem a linha de estado (permission-sent); sem onDecide é só leitura.
         !sent && (
-          <p data-testid="permission-readonly" className="text-xs text-[var(--color-text-dim)]">
+          <p data-testid="permission-readonly" className="text-caption text-[var(--color-text-dim)]">
             Pedido só para leitura aqui.
           </p>
         )
@@ -515,11 +515,11 @@ export function PermissionCard({
         <p
           role="alert"
           data-testid="permission-notice"
-          className="text-xs text-[var(--color-warning)]"
+          className="text-caption text-[var(--color-warning)]"
         >
           {notice}
         </p>
       )}
-    </section>
+    </DecisionCard>
   )
 }

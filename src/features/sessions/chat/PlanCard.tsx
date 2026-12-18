@@ -3,9 +3,10 @@ import { CheckCircle2, Clock, XCircle } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { MarkdownViewer } from '@/components/ui/MarkdownViewer'
 import { Kbd } from '@/components/ui/ShortcutHints'
-import { ApexDot, Button, GradientBorder, Ruler } from '@/features/brand'
+import { Button } from '@/components/ui/primitives'
 import type { PlanIntent } from '../tui-menu-parser'
 import type { PlanChoice } from './plan-choices'
+import { DecisionCard } from './DecisionCard'
 import { useChatFallback } from './useChatFallback'
 
 export type PlanDecision = Exclude<PlanIntent, 'feedback'> | 'feedback' | 'reject'
@@ -39,7 +40,7 @@ function FeedbackField({
   const [text, setText] = useState('')
   const canSend = !disabled && text.trim() !== ''
   return (
-    <div className="flex items-end gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5">
+    <div className="flex items-end gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1">
       <textarea
         rows={2}
         value={text}
@@ -54,7 +55,7 @@ function FeedbackField({
           e.preventDefault()
           if (canSend) onSend(text)
         }}
-        className="min-w-0 flex-1 resize-none bg-transparent text-[13px] text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+        className="min-w-0 flex-1 resize-none bg-transparent text-ui text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] focus-ring"
       />
       <Button
         variant="secondary"
@@ -98,47 +99,36 @@ export function PlanCard({
         : { icon: Clock, label: 'Aguardando decisão', cls: 'text-[var(--color-text-dim)]' }
 
   return (
-    // Card de decisão: borda-gradiente ativa enquanto pende, sólida após decidir.
-    <GradientBorder
-      active={pending}
-      radius={16}
-      style={{ display: 'block', width: '100%' }}
-      innerClassName="text-sm"
-    >
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-2.5">
-        <span className="flex items-center gap-2.5 font-semibold text-[var(--color-text)]">
-          {/* Único ApexDot pulsante da vista (só quando pendente). */}
-          <ApexDot size={7} active={pending} />
-          Plano pronto — sua decisão
-        </span>
-        <span className={`flex shrink-0 items-center gap-2 font-mono text-[10px] ${status.cls}`}>
-          {pending && <Ruler variant="equalizer" count={6} height={11} />}
-          <span className="flex items-center gap-1">
-            <Icon as={status.icon} size={12} />
-            {status.label}
-          </span>
+    // Card de decisão: a borda de "sua vez" enquanto pende é o único sinal de
+    // espera (sem pulso nem régua animada); decidido, volta ao card comum.
+    <DecisionCard pending={pending} className="w-full text-ui">
+      <div className="flex items-center justify-between gap-g3 border-b border-[var(--color-hairline)] px-g4 py-g2">
+        <span className="font-semibold text-[var(--color-text)]">Plano pronto — sua decisão</span>
+        <span className={`flex shrink-0 items-center gap-g1 text-caption ${status.cls}`}>
+          <Icon as={status.icon} size={12} />
+          {status.label}
         </span>
       </div>
       {open ? (
-        <div className="px-4 py-3">
+        <div className="px-g4 py-g3">
           <MarkdownViewer content={plan} />
         </div>
       ) : (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="w-full px-4 py-2.5 text-left text-xs text-[var(--color-text-dim)]"
+          className="w-full px-g4 py-g2 text-left text-caption text-[var(--color-text-dim)] focus-ring"
         >
           Plano longo — clique para expandir.
         </button>
       )}
       {pending && live && (
-        <div className="flex flex-col gap-2.5 border-t border-[var(--color-border)] px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-g2 border-t border-[var(--color-hairline)] px-g4 py-g3">
+          <div className="flex flex-wrap items-center gap-g2">
             {choices.map((c) => (
               <Button
                 key={c.intent}
-                variant={c.tone}
+                variant={c.tone === 'danger' ? 'destructive' : c.tone}
                 size="sm"
                 disabled={disabled}
                 title={c.optionLabel}
@@ -152,7 +142,7 @@ export function PlanCard({
               >
                 {armed === c.intent ? 'Confirmar bypass: sem mais prompts nesta sessão' : c.label}
                 {c.highlighted && (
-                  <span className="rounded-full border border-current/40 px-1.5 text-[9px] font-normal opacity-80">
+                  <span className="rounded-full border border-current/40 px-g1 text-caption font-normal opacity-80">
                     destaque no terminal
                   </span>
                 )}
@@ -173,13 +163,13 @@ export function PlanCard({
             <FeedbackField disabled={disabled} onSend={(t) => onDecide?.('feedback', t)} />
           )}
           {noOptions && (
-            <p className="text-xs text-[var(--color-text-dim)]">
+            <p className="text-caption text-[var(--color-text-dim)]">
               Nenhuma opção de aprovação reconhecida neste diálogo.
             </p>
           )}
           <span
             data-testid="plan-shortcuts"
-            className="inline-flex items-center gap-1 text-[11px] text-[var(--color-text-dim)]"
+            className="inline-flex items-center gap-g1 text-caption text-[var(--color-text-dim)]"
           >
             {sent ? (
               'Decisão enviada…'
@@ -193,13 +183,13 @@ export function PlanCard({
             <p
               role="alert"
               data-testid="plan-notice"
-              className="text-xs text-[var(--color-warning)]"
+              className="text-caption text-[var(--color-warning)]"
             >
               {notice}
             </p>
           )}
         </div>
       )}
-    </GradientBorder>
+    </DecisionCard>
   )
 }

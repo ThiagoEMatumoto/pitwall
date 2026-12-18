@@ -182,10 +182,20 @@ describe('buildChatRows (casos de borda)', () => {
 describe('ritmo vertical', () => {
   it('turno novo do humano ganha o maior respiro; partes da resposta ficam juntas', () => {
     expect(rowSpacing(null, 'turn')).toBe('')
-    expect(rowSpacing('assistant', 'turn')).toBe('mt-8')
-    expect(rowSpacing('turn', 'tools')).toBe('mt-5')
-    expect(rowSpacing('tools', 'assistant')).toBe('mt-3')
-    expect(rowSpacing('tools', 'aside')).toBe('mt-1.5')
+    expect(rowSpacing('assistant', 'turn')).toBe('mt-g10')
+    expect(rowSpacing('turn', 'tools')).toBe('mt-g7')
+    expect(rowSpacing('turn', 'assistant')).toBe('mt-g7')
+    expect(rowSpacing('tools', 'assistant')).toBe('mt-g6')
+    expect(rowSpacing('assistant', 'aside')).toBe('mt-g6')
+    expect(rowSpacing('tools', 'aside')).toBe('mt-g4')
+    expect(rowSpacing('aside', 'tools')).toBe('mt-g4')
+  })
+
+  it('todo espaçamento cai na grade de 4 (gN), nunca na escala numérica do Tailwind', () => {
+    const kinds = ['turn', 'tools', 'assistant', 'aside'] as const
+    for (const prev of kinds) {
+      for (const cur of kinds) expect(rowSpacing(prev, cur)).toMatch(/^mt-g\d+$/)
+    }
   })
 
   it('classifica as linhas pelo papel', () => {

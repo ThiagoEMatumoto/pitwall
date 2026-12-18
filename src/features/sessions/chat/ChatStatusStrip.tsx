@@ -32,12 +32,12 @@ function stateLabel(status: Props['status']): { text: string; turn: boolean } {
 export function ChatStatusStrip({ status, subagentName, subagentError }: Props) {
   const { text, turn } = stateLabel(status)
   return (
-    <div className="flex h-[26px] flex-shrink-0 items-center gap-2.5 border-t border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_60%,transparent)] px-3.5 font-mono text-[10px] text-[var(--color-text-dim)]">
+    <div className="flex h-[26px] flex-shrink-0 items-center gap-g2 border-t border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-surface)_60%,transparent)] px-g3 font-mono text-caption text-[var(--color-text-dim)]">
       <span
-        className={`flex items-center gap-1.5 ${turn ? 'text-[var(--color-accent)]' : ''}`}
+        className={`flex items-center gap-g1 ${turn ? 'text-[var(--color-accent)]' : ''}`}
       >
         <span
-          className="h-1.5 w-1.5 rounded-full"
+          className="h-[6px] w-[6px] rounded-full"
           style={{ background: turn ? 'var(--color-accent)' : 'var(--color-text-dim)' }}
         />
         {text}
@@ -45,7 +45,7 @@ export function ChatStatusStrip({ status, subagentName, subagentError }: Props) 
       {subagentName && (
         <>
           <span className="text-[var(--color-border)]">|</span>
-          <span className="flex items-center gap-1 truncate">
+          <span className="flex items-center gap-g1 truncate">
             {subagentName}
             <span
               className={subagentError ? 'text-[var(--color-danger)]' : 'text-[var(--color-success)]'}

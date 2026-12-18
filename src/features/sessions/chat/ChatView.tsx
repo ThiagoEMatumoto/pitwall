@@ -955,10 +955,10 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
   const rewindNoticeNode = rewind.notice ? (
     <div
       data-testid="rewind-notice"
-      className="flex items-start gap-2 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-dim)]"
+      className="flex items-start gap-g2 rounded-control border border-[var(--color-border)] px-g3 py-g2 text-caption text-[var(--color-text-dim)]"
     >
       <span className="flex-1">{rewind.notice}</span>
-      <button type="button" onClick={rewind.dismiss} className="text-[var(--color-text-dim)] hover:text-[var(--color-text)]">
+      <button type="button" onClick={rewind.dismiss} className="text-[var(--color-text-dim)] hover:text-[var(--color-text)] focus-ring">
         Ok
       </button>
     </div>
@@ -1278,7 +1278,7 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
         <div
           ref={scrollRef}
           onScroll={onScroll}
-          className="min-h-0 flex-1 overflow-y-auto py-[18px]"
+          className="min-h-0 flex-1 overflow-y-auto py-g4"
           style={{
             background:
               'radial-gradient(90% 40% at 50% 0%, color-mix(in srgb, var(--color-accent) 5%, transparent), transparent 60%)',
@@ -1286,13 +1286,13 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
         >
           <div
             ref={contentRef}
-            className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-3.5 px-6 @container/chat"
+            className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g6 px-g5 @container/chat"
           >
             {windowStart != null && windowStart > 0 && (
               <button
                 type="button"
                 onClick={showEarlierRows}
-                className="self-center rounded px-2 py-1 text-xs text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+                className="self-center rounded-control px-g2 py-g1 text-caption text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)] focus-ring"
               >
                 Mostrar mensagens anteriores
               </button>

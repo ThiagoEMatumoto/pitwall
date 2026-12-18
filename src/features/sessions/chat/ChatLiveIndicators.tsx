@@ -22,12 +22,12 @@ export function WorkingIndicator({ since, thinking }: { since: number; thinking:
     return () => window.clearInterval(id)
   }, [])
   return (
-    <div className="chat-row-in flex items-center gap-2.5 px-2 text-xs text-[var(--color-text-dim)]">
-      <span aria-hidden className="flex h-3 items-end gap-[2px]">
+    <div className="chat-row-in flex items-center gap-g2 px-g2 text-caption text-[var(--color-text-dim)]">
+      <span aria-hidden className="flex h-g3 items-end gap-g0h">
         {EQ_DELAYS.map((d) => (
           <span
             key={d}
-            className="pw-eq-bar block h-3 w-[3px] rounded-full bg-[var(--color-accent)]"
+            className="pw-eq-bar block h-g3 w-[3px] rounded-full bg-[var(--color-accent)]"
             style={{ '--pw-eq-delay': `${d}ms` } as React.CSSProperties}
           />
         ))}
@@ -35,7 +35,7 @@ export function WorkingIndicator({ since, thinking }: { since: number; thinking:
       <span role="status" className="text-[var(--color-text)]/80">
         {thinking ? 'Pensando…' : 'Trabalhando…'}
       </span>
-      <span aria-hidden className="tabular-nums">
+      <span aria-hidden className="numeric-tabular">
         {formatElapsed(now - since)}
       </span>
     </div>
@@ -49,9 +49,9 @@ export function JumpToLatest({ unseen, onClick }: { unseen: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className="chat-row-in absolute bottom-10 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--color-text)] shadow-[0_6px_20px_rgba(0,0,0,0.35)] transition-colors hover:border-[var(--color-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+      className="chat-row-in absolute bottom-g8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-g1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g1 text-caption font-medium text-[var(--color-text)] shadow-elevation-2 transition-colors hover:border-[var(--color-accent)] focus-ring"
     >
-      {unseen && <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" />}
+      {unseen && <span className="h-[6px] w-[6px] rounded-full bg-[var(--color-accent)]" />}
       {unseen ? 'Novas mensagens' : 'Ir para o fim'}
       <Icon as={ArrowDown} size={12} />
     </button>

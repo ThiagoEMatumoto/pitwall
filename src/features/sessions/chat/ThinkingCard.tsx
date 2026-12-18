@@ -34,7 +34,7 @@ export function ThinkingCard({ text }: Props) {
         )}
       </button>
       {open && (
-        <div className="chat-reveal mb-2 ml-6 mt-1 max-w-[68ch] text-[13px] italic leading-relaxed text-[var(--color-text-dim)]">
+        <div className="chat-reveal mb-g2 ml-g5 mt-g1 max-w-[68ch] text-ui italic leading-relaxed text-[var(--color-text-dim)]">
           <MarkdownViewer content={text} />
         </div>
       )}

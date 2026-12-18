@@ -57,7 +57,7 @@
   }
 }
 .chat-skeleton {
-  animation: chat-skeleton 1.4s ease-in-out infinite;
+  animation: chat-skeleton 1.4s var(--ease-standard) infinite;
 }
 
 /* Boas-vindas do chat: entrada em stagger + pulso lento no ícone. O pulso é bem
@@ -74,7 +74,7 @@
   }
 }
 .chat-welcome-rise {
-  animation: chat-welcome-rise 0.4s ease-out both;
+  animation: chat-welcome-rise var(--duration-slow) var(--ease-enter) both;
   animation-delay: calc(var(--i, 0) * 90ms);
 }
 
@@ -91,8 +91,8 @@
 }
 .chat-welcome-glow {
   animation:
-    chat-welcome-rise 0.4s ease-out both,
-    chat-welcome-glow 3s ease-in-out 0.4s infinite;
+    chat-welcome-rise var(--duration-slow) var(--ease-enter) both,
+    chat-welcome-glow 3s var(--ease-standard) var(--duration-slow) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -16,11 +16,11 @@ export function MetaCard({ text, label }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <div className="flex justify-center">
-      <div className="max-w-[85%] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-xs">
+      <div className="max-w-[85%] rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-caption">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-1.5 px-2 py-1 text-left text-[var(--color-text-dim)]"
+          className="flex w-full items-center gap-g1 px-g2 py-g1 text-left text-[var(--color-text-dim)] focus-ring"
         >
           <Icon
             as={ChevronRight}
@@ -33,7 +33,7 @@ export function MetaCard({ text, label }: Props) {
           </span>
         </button>
         {open && (
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-[var(--color-border)] px-2 py-1.5 text-[var(--color-text-dim)]">
+          <pre className="max-h-g64 overflow-auto whitespace-pre-wrap break-words border-t border-[var(--color-border)] px-g2 py-g1 text-[var(--color-text-dim)]">
             {text}
           </pre>
         )}

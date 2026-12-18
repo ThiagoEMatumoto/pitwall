@@ -13,11 +13,11 @@ interface Props {
 export function CompactSummaryCard({ text }: Props) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-xs">
+    <div className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-caption">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-[var(--color-text-dim)]"
+        className="flex w-full items-center gap-g1 px-g2 py-g1 text-left text-[var(--color-text-dim)] focus-ring"
       >
         <Icon
           as={ChevronRight}
@@ -28,7 +28,7 @@ export function CompactSummaryCard({ text }: Props) {
         <span className="font-medium">Resumo da conversa anterior</span>
       </button>
       {open && (
-        <div className="border-t border-[var(--color-border)] px-3 py-2 text-[var(--color-text-dim)]">
+        <div className="border-t border-[var(--color-border)] px-g3 py-g2 text-[var(--color-text-dim)]">
           <MarkdownViewer content={text} />
         </div>
       )}

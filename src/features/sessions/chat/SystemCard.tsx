@@ -36,11 +36,11 @@ export function SystemCard({ label, detail, level, trigger, preTokens, postToken
     .join(' · ')
   return (
     <div className="flex justify-center">
-      <div className="max-w-[85%] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-xs">
+      <div className="max-w-[85%] rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-caption">
         <button
           type="button"
           onClick={() => showsMore && setOpen((o) => !o)}
-          className={`flex w-full items-center gap-1.5 px-2 py-1 text-left ${color} ${
+          className={`focus-ring flex w-full items-center gap-g1 px-g2 py-g1 text-left ${color} ${
             showsMore ? '' : 'cursor-default'
           }`}
         >
@@ -56,7 +56,7 @@ export function SystemCard({ label, detail, level, trigger, preTokens, postToken
           {suffix && <span className="text-[var(--color-text-dim)]">· {suffix}</span>}
         </button>
         {open && showsMore && (
-          <div className="whitespace-pre-wrap break-words border-t border-[var(--color-border)] px-2 py-1.5 text-[var(--color-text-dim)]">
+          <div className="whitespace-pre-wrap break-words border-t border-[var(--color-border)] px-g2 py-g1 text-[var(--color-text-dim)]">
             {detail}
           </div>
         )}
