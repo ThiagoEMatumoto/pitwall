@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSessionGraphStore } from '@/features/sessions/session-graph-store'
 import {
   groupStatusUnderMother,
@@ -13,6 +13,7 @@ import {
   Folder,
   MessageSquareText,
   Mic,
+  Palette,
   Rocket,
   ScrollText,
   Settings,
@@ -56,6 +57,9 @@ import {
   taskSearchText,
 } from './entity-results'
 import type { Feature, LauncherItem, LiveSessionInfo, Project, Repo, Task } from '../../../shared/types/ipc'
+
+// Galeria interna de design: lazy para não entrar no chunk principal.
+const DesignGallery = lazy(() => import('@/features/design-gallery/DesignGallery'))
 
 interface Props {
   open: boolean
@@ -145,6 +149,8 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
   const [features, setFeatures] = useState<Feature[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [chosenItem, setChosenItem] = useState<LauncherItem | null>(null)
+  // A galeria vive aqui (a palette segue montada fechada) para não tocar no AppShell.
+  const [galleryOpen, setGalleryOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -154,6 +160,7 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
     setActive(0)
     setMode('root')
     setChosenItem(null)
+    setGalleryOpen(false)
     inputRef.current?.focus()
 
     let cancelled = false
@@ -270,6 +277,13 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
         icon: <Icon as={Settings} />,
         group: 'Ações',
         run: () => onOpenSettings(),
+      },
+      {
+        id: 'open-design-gallery',
+        label: 'Design system: galeria de tokens e primitivos',
+        icon: <Icon as={Palette} />,
+        group: 'Ações',
+        run: () => setGalleryOpen(true),
       },
     ]
 
@@ -472,7 +486,13 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
     el?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
-  if (!open) return null
+  const gallery = galleryOpen ? (
+    <Suspense fallback={null}>
+      <DesignGallery onClose={() => setGalleryOpen(false)} />
+    </Suspense>
+  ) : null
+
+  if (!open) return gallery
 
   function runAt(idx: number) {
     const cmd = filtered[idx]

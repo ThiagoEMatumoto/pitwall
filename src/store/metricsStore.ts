@@ -43,7 +43,7 @@ export const useMetricsStore = create<MetricsState>((set, get) => ({
   refresh: async () => {
     set({ loading: true, error: null, progress: null })
     try {
-      // refresh() força rescan no main e devolve o snapshot da janela corrente.
+      // refresh() só força o rescan no main; o snapshot vem do get da janela corrente.
       await metricsApi.refresh()
       const snapshot = await metricsApi.get(get().window)
       set({ snapshot, loading: false, progress: null })

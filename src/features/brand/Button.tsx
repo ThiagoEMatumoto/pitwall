@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { buttonClasses, type ButtonVariant } from '@/components/ui/primitives/button-classes'
 import { cx } from './cx'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -11,55 +12,50 @@ interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className
   className?: string
 }
 
-const SIZE: Record<Size, string> = {
-  sm: 'px-3 py-1 text-xs gap-1.5',
-  md: 'px-4 py-2 text-sm gap-2',
+const VARIANT: Record<Variant, ButtonVariant> = {
+  primary: 'primary',
+  secondary: 'secondary',
+  ghost: 'ghost',
+  danger: 'destructive',
 }
 
-const VARIANT: Record<Variant, string> = {
-  // gradiente da marca, texto escuro (contraste sobre o gradiente claro), lift no hover.
-  primary:
-    'text-[var(--color-bg)] font-medium border border-transparent transition-transform hover:-translate-y-px active:translate-y-0',
-  secondary:
-    'border border-[var(--color-border)] text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]/60',
-  ghost:
-    'border border-transparent text-[var(--color-text-dim)] transition-colors hover:text-[var(--color-text)] hover:bg-[var(--color-surface-2)]',
-  // coral translúcido — ações de parada ("Encerrar" / "Interromper").
-  danger:
-    'border text-[var(--color-danger)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-danger)_16%,transparent)]',
+// Métricas do botão legado, mantidas no mesmo layer `utilities` de antes para que os
+// overrides de quem chama se comportem igual; a Wave 2 migra o call site direto para o primitivo.
+const LEGACY_SIZE: Record<Size, string> = {
+  sm: 'gap-1.5 px-3 py-1 text-xs',
+  md: 'gap-2 px-4 py-2 text-sm',
 }
 
-// Botão da marca. primary usa o gradiente; danger é a linguagem de "bandeira".
+// O ghost legado clareava para surface-2 no hover; o primitivo usa fill-hover.
+const LEGACY_GHOST_HOVER = 'enabled:hover:bg-surface-2'
+
+// Compõe as classes do primitivo em vez de renderizá-lo: o legado não leva
+// pw-btn-intrinsic (encolhia e herdava white-space).
 export function Button({
   variant = 'secondary',
   size = 'md',
-  children,
-  className,
+  type = 'button',
   disabled,
+  className,
   ...rest
 }: Props) {
-  const style =
-    variant === 'primary'
-      ? { background: 'var(--gradient-brand)' }
-      : variant === 'danger'
-        ? { borderColor: 'color-mix(in srgb, var(--color-danger) 45%, transparent)' }
-        : undefined
-
+  const primitiveVariant = VARIANT[variant]
   return (
     <button
-      type="button"
+      type={type}
+      {...rest}
       disabled={disabled}
+      data-variant={primitiveVariant}
+      data-size={size}
       className={cx(
-        'inline-flex items-center justify-center rounded-full',
-        SIZE[size],
-        VARIANT[variant],
-        disabled && 'pointer-events-none opacity-50',
+        buttonClasses(primitiveVariant, size),
+        LEGACY_SIZE[size],
+        // Antes só o primary era medium; o primitivo põe 500 em todas as variantes.
+        variant !== 'primary' && 'font-normal',
+        variant === 'ghost' && LEGACY_GHOST_HOVER,
+        disabled && 'pointer-events-none',
         className,
       )}
-      style={style}
-      {...rest}
-    >
-      {children}
-    </button>
+    />
   )
 }

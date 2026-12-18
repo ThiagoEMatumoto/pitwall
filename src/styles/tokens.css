@@ -1,0 +1,285 @@
+/* =============================================================================
+   Pitwall — tokens de design (fonte única).
+
+   Por que px e nomes próprios: o <html> usa font-size 14px, então 1rem = 14px e
+   a escala numérica padrão do Tailwind (p-4, text-sm, rounded-lg…) não cai na
+   grade de 4. Os nomes abaixo não colidem com os defaults do Tailwind, então as
+   telas atuais não mudam; a Wave 2 migra para estes nomes. Lint:
+   scripts/lint-design-tokens.mjs. Galeria: Command Palette → "Design system".
+
+   `static`: todas as vars são emitidas em :root mesmo sem utilitário que as use,
+   para que var(--…) funcione em style={} e em CSS escrito à mão.
+   ========================================================================== */
+
+@theme static {
+  /* --- Cor -------------------------------------------------------------------
+     Default = tema Vácuo, para o primeiro paint. src/lib/themes.ts define os 4
+     temas e src/app/useTheme.ts sobrescreve estas vars no <html> em runtime.
+     Contraste WCAG medido nos 4 temas (src/styles/tokens.contrast.test.ts
+     falha abaixo de AA 4.5:1). Mínimos sobre bg/surface/surface-2: text 14.5,
+     text-dim 6.5, accent/accent2/semânticas 6.6, on-accent sobre accent 7.2.
+     Sobre o material floating no pior caso (só texto claro atrás do vidro):
+     text-dim 4.7 (Gelo) — por isso o floating é 88% opaco, não menos. */
+  --color-bg: #08080b;
+  --color-surface: #0f0e15;
+  --color-surface-2: #16141f;
+  --color-border: #282534;
+  --color-text: #f1f0f6;
+  --color-text-dim: #a5a1bd;
+  --color-accent: #9d8cff;
+  --color-accent-dim: #7a6dc7;
+  --color-accent2: #7fd6f2;
+  --color-success: #6fd695;
+  --color-warning: #ffb057;
+  --color-danger: #ff8d75;
+  --color-info: #7fa7e8;
+  --color-violet: #a855f7;
+
+  /* Bandeiras de pista (src/lib/themes.ts FLAGS): attention = "sua vez",
+     running = "andando", error = erro. Separadas das cores de estado e longe do
+     acento laranja; iguais nos 4 temas. Regra do flag-error: como TEXTO, só
+     em superfícies opacas (AA ≥4.5); no material floating, só como elemento
+     não textual (ponto, ícone, borda; ≥3:1 non-text, WCAG 1.4.11), sempre com
+     rótulo em cor de texto ao lado. */
+  --color-flag-attention: #ffd23f;
+  --color-flag-running: #2fe38b;
+  --color-flag-error: #ff3d5a;
+
+  /* Derivadas do tema (seguem a troca de tema sozinhas). hairline = borda de 1px
+     semitransparente dos materiais; fill-* = fundo de hover/pressed de controles
+     sem preenchimento; on-accent = texto sobre fundo accent/gradiente. */
+  --color-hairline: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --color-fill-hover: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --color-fill-active: color-mix(in srgb, var(--color-text) 10%, transparent);
+  --color-on-accent: var(--color-bg);
+  --color-focus-ring: color-mix(in srgb, var(--color-accent) 80%, transparent);
+  --color-scrim: rgb(0 0 0 / 0.5);
+  /* text-hero-dim: só no hero (texto ≥40px); AA de texto grande, ≥3:1; tom do
+     mockup aprovado. Fica abaixo do text-dim (teste de contraste trava os dois). */
+  --color-text-hero-dim: color-mix(in srgb, var(--color-text-dim) 65%, var(--color-bg));
+
+  /* --- Tipografia --------------------------------------------------------------
+     Escala 11/12/13/15/17/22/28. ui (13) é a base de controles e listas; body
+     (15) é o corpo de leitura (chat, markdown). Tracking positivo nos tamanhos
+     pequenos e negativo nos grandes, como em SF. Uso: text-ui, text-body… */
+  --text-caption: 11px;
+  --text-caption--line-height: 14px;
+  --text-caption--letter-spacing: 0.01em;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-label--letter-spacing: 0.005em;
+  --text-ui: 13px;
+  --text-ui--line-height: 18px;
+  --text-ui--letter-spacing: 0em;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-body--letter-spacing: -0.005em;
+  --text-headline: 17px;
+  --text-headline--line-height: 22px;
+  --text-headline--letter-spacing: -0.01em;
+  --text-headline--font-weight: 600;
+  --text-title: 22px;
+  --text-title--line-height: 28px;
+  --text-title--letter-spacing: -0.015em;
+  --text-title--font-weight: 600;
+  --text-display: 28px;
+  --text-display--line-height: 34px;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 700;
+
+  /* Hero: SÓ no hero, fora da escala de UI. A utility text-hero (abaixo)
+     aplica também a família display expandida (Archivo wdth 125). */
+  --font-display: "Archivo", "Schibsted Grotesk", system-ui, sans-serif;
+  --text-hero: 52px;
+  --text-hero--line-height: 53px;
+  --text-hero--letter-spacing: -0.02em;
+  --text-hero--font-weight: 750;
+
+  /* --- Espaçamento: grade de 4 --------------------------------------------------
+     gN = N × 4px. Vale para p/m/gap/inset/w/h/size: p-g4 = 16px, gap-g2 = 8px. */
+  --spacing-g1: 4px;
+  --spacing-g2: 8px;
+  --spacing-g3: 12px;
+  --spacing-g4: 16px;
+  --spacing-g5: 20px;
+  --spacing-g6: 24px;
+  --spacing-g7: 28px;
+  --spacing-g8: 32px;
+  --spacing-g10: 40px;
+  --spacing-g12: 48px;
+  --spacing-g16: 64px;
+
+  /* --- Raio ---------------------------------------------------------------------
+     control: botão, input, chip · card: card, linha de lista, popover ·
+     panel: painel, card grande · sheet: sheet/modal. */
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-panel: 14px;
+  --radius-sheet: 20px;
+
+  /* --- Elevação: 3 níveis --------------------------------------------------------
+     Sombra curta (key) + difusa (ambient) + realce interno de 1px no topo, que é
+     o que separa camadas no escuro (sombra quase some sobre fundo ~preto). As
+     cores vêm de --elevation-* (:root abaixo), calibradas para o esquema escuro.
+     1: controle/card em repouso · 2: hover/drag/menu · 3: popover/sheet. */
+  --shadow-elevation-1:
+    inset 0 1px 0 var(--elevation-highlight), 0 1px 2px var(--elevation-key),
+    0 2px 6px -1px var(--elevation-ambient);
+  --shadow-elevation-2:
+    inset 0 1px 0 var(--elevation-highlight), 0 2px 4px -1px var(--elevation-key),
+    0 8px 20px -4px var(--elevation-ambient);
+  --shadow-elevation-3:
+    inset 0 1px 0 var(--elevation-highlight), 0 4px 10px -2px var(--elevation-key),
+    0 24px 56px -12px var(--elevation-ambient);
+
+  /* --- Motion: curvas -------------------------------------------------------------
+     standard: movimento dentro da tela · enter: algo aparece (desacelera) ·
+     exit: algo some (acelera). Springs em linear() (resposta de mola amortecida
+     amostrada até assentar): snappy ζ0.8 (~1.5% overshoot) com --duration-base;
+     smooth ζ1 (sem overshoot) com --duration-slow; bouncy ζ0.7 (~4.6%, sutil)
+     com --duration-slow. Uso: ease-spring-smooth duration-(--duration-slow). */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring-snappy: linear(
+    0, 0.043, 0.143, 0.271, 0.405, 0.532, 0.646, 0.742, 0.82, 0.881, 0.927, 0.96,
+    0.983, 0.999, 1.008, 1.013, 1.015, 1.015, 1.014, 1.012, 1
+  );
+  --ease-spring-smooth: linear(
+    0, 0.044, 0.143, 0.263, 0.383, 0.494, 0.592, 0.674, 0.743, 0.799, 0.844, 0.879,
+    0.907, 0.929, 0.946, 0.959, 0.969, 0.976, 0.982, 0.987, 1
+  );
+  --ease-spring-bouncy: linear(
+    0, 0.037, 0.128, 0.249, 0.381, 0.512, 0.633, 0.739, 0.827, 0.898, 0.952, 0.991,
+    1.018, 1.035, 1.043, 1.046, 1.045, 1.041, 1.035, 1.029, 1.023, 1.017, 1.012,
+    1.008, 1
+  );
+
+  /* Entradas prontas dos primitivos (Sheet, Popover, scrim). */
+  --animate-sheet-in: pw-sheet-in var(--duration-slow) var(--ease-spring-smooth) both;
+  --animate-popover-in: pw-popover-in var(--duration-base) var(--ease-spring-snappy) both;
+  --animate-fade-in: pw-fade-in var(--duration-base) var(--ease-standard) both;
+}
+
+:root {
+  /* --- Motion: durações ---------------------------------------------------------
+     fast: hover/press/toggle · base: popover, menu, troca de estado ·
+     slow: sheet, painel, transição de layout. Uso: duration-(--duration-base). */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+
+  /* Cores da elevação — esquema escuro (os 4 temas atuais são escuros). Um tema
+     claro sobrescreve só estas três: key ~0.12, ambient ~0.08, highlight 0.
+     Override por tema (vale também para --material-*): setar inline no <html>,
+     como useTheme.applyTheme faz com --color-*, ou num seletor :root[data-…]
+     FORA de @layer — este bloco não tem layer, então um override em layer perde. */
+  --elevation-key: rgb(0 0 0 / 0.5);
+  --elevation-ambient: rgb(0 0 0 / 0.36);
+  --elevation-highlight: rgb(255 255 255 / 0.05);
+
+  /* --- Materiais -----------------------------------------------------------------
+     base: painel sobre o fundo da janela · elevated: card/menu dentro de um
+     painel · floating: popover/sheet, translúcido com blur. Blur só no floating;
+     sem GPU (html.gpu-off, ver src/app/gpu-class.ts) ou sem suporte, vira sólido.
+     Grão opcional: classe material-grain, textura estática em data-URI. */
+  --material-base: var(--color-surface);
+  --material-elevated: var(--color-surface-2);
+  --material-floating: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
+  --material-floating-solid: var(--color-surface-2);
+  --material-floating-blur: blur(24px) saturate(1.5);
+  --material-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.6 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
+}
+
+:root {
+  /* --- Tokens de componente ------------------------------------------------------
+     Forma e preenchimento do Button num lugar só, para a Wave 2 trocar depois dos
+     mockups sem tocar nos call sites. Hoje = telas atuais (pílula + gradiente da
+     marca); a versão Apple-like seria var(--radius-control) e var(--color-accent).
+     --gradient-brand vem de useTheme.applyTheme. */
+  --button-radius: 9999px;
+  --button-primary-fill: var(--gradient-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+@utility material-base {
+  background-color: var(--material-base);
+  border: 1px solid var(--color-hairline);
+}
+
+@utility material-elevated {
+  background-color: var(--material-elevated);
+  border: 1px solid var(--color-hairline);
+}
+
+@utility material-floating {
+  background-color: var(--material-floating);
+  border: 1px solid var(--color-hairline);
+  backdrop-filter: var(--material-floating-blur);
+
+  :root.gpu-off & {
+    background-color: var(--material-floating-solid);
+    backdrop-filter: none;
+  }
+
+  @supports not (backdrop-filter: blur(1px)) {
+    background-color: var(--material-floating-solid);
+  }
+}
+
+@utility material-grain {
+  background-image: var(--material-grain);
+  background-size: 160px 160px;
+}
+
+/* Completa o text-hero do @theme (tamanho, entrelinha, tracking, peso) com a
+   família display e a largura expandida. */
+@utility text-hero {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+}
+
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes pw-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pw-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--popover-offset-y, -4px)) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pw-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
