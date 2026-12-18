@@ -63,7 +63,7 @@
 
   .pw-btn-primary {
     border-color: transparent;
-    color: var(--color-on-accent);
+    color: var(--button-primary-text);
     background: var(--button-primary-fill);
   }
 

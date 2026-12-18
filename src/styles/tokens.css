@@ -13,31 +13,39 @@
 
 @theme static {
   /* --- Cor -------------------------------------------------------------------
-     Default = tema Vácuo, para o primeiro paint. src/lib/themes.ts define os 4
-     temas e src/app/useTheme.ts sobrescreve estas vars no <html> em runtime.
-     Contraste WCAG medido nos 4 temas (src/styles/tokens.contrast.test.ts
-     falha abaixo de AA 4.5:1). Mínimos sobre bg/surface/surface-2: text 14.5,
-     text-dim 6.5, accent/accent2/semânticas 6.6, on-accent sobre accent 7.2.
-     Sobre o material floating no pior caso (só texto claro atrás do vidro):
-     text-dim 4.7 (Gelo) — por isso o floating é 88% opaco, não menos. */
-  --color-bg: #08080b;
-  --color-surface: #0f0e15;
-  --color-surface-2: #16141f;
-  --color-border: #282534;
-  --color-text: #f1f0f6;
-  --color-text-dim: #a5a1bd;
-  --color-accent: #9d8cff;
-  --color-accent-dim: #7a6dc7;
-  --color-accent2: #7fd6f2;
+     Default = tema Vácuo, para o primeiro paint. src/lib/themes.ts define os 5
+     temas (4 escuros + Claro) e src/app/useTheme.ts sobrescreve estas vars no
+     <html> em runtime. Contraste WCAG medido em todos
+     (src/styles/tokens.contrast.test.ts falha abaixo de AA 4.5:1). Mínimos sobre
+     bg/surface/surface-2: text 14.5, text-dim 6.6, accent/accent2/semânticas 5.3
+     (warning no Claro), on-accent-solid sobre accent-solid 6.2. Sobre o material
+     floating no pior caso (atrás do vidro só texto na cor do tema): 4.55
+     (warning no Claro) e 4.7 (accent #ff5a1f no Vácuo) — por isso o floating é
+     92% opaco, não menos. */
+  --color-bg: #07070a;
+  --color-surface: #0f0f14;
+  --color-surface-2: #16161d;
+  --color-border: #26252e;
+  --color-text: #f4f3ef;
+  --color-text-dim: #a6a4b0;
+  --color-accent: #ff5a1f;
+  --color-accent-dim: #c74618;
+  --color-accent2: #b47cff;
+  /* accent = destaque seguro como texto/ícone/borda/foco (AA); accent-solid =
+     preenchimento do controle primário, sempre com texto on-accent-solid. Só
+     diferem no Claro, onde o laranja da marca não passa AA como texto. */
+  --color-accent-solid: #ff5a1f;
+  --color-on-accent-solid: #1a0a03;
   --color-success: #6fd695;
   --color-warning: #ffb057;
   --color-danger: #ff8d75;
   --color-info: #7fa7e8;
   --color-violet: #a855f7;
 
-  /* Bandeiras de pista (src/lib/themes.ts FLAGS): attention = "sua vez",
+  /* Bandeiras de pista (src/lib/themes.ts FLAGS_DARK): attention = "sua vez",
      running = "andando", error = erro. Separadas das cores de estado e longe do
-     acento laranja; iguais nos 4 temas. Regra do flag-error: como TEXTO, só
+     acento laranja; iguais nos 4 temas escuros (o Claro tem variantes escuras
+     próprias). Regra do flag-error: como TEXTO, só
      em superfícies opacas (AA ≥4.5); no material floating, só como elemento
      não textual (ponto, ícone, borda; ≥3:1 non-text, WCAG 1.4.11), sempre com
      rótulo em cor de texto ao lado. */
@@ -159,6 +167,8 @@
   --animate-sheet-in: pw-sheet-in var(--duration-slow) var(--ease-spring-smooth) both;
   --animate-popover-in: pw-popover-in var(--duration-base) var(--ease-spring-snappy) both;
   --animate-fade-in: pw-fade-in var(--duration-base) var(--ease-standard) both;
+  /* Troca de área do shell (conteúdo novo entra subindo 6px). */
+  --animate-area-in: pw-area-in var(--duration-base) var(--ease-spring-snappy) both;
 }
 
 :root {
@@ -169,11 +179,11 @@
   --duration-base: 200ms;
   --duration-slow: 320ms;
 
-  /* Cores da elevação — esquema escuro (os 4 temas atuais são escuros). Um tema
-     claro sobrescreve só estas três: key ~0.12, ambient ~0.08, highlight 0.
-     Override por tema (vale também para --material-*): setar inline no <html>,
-     como useTheme.applyTheme faz com --color-*, ou num seletor :root[data-…]
-     FORA de @layer — este bloco não tem layer, então um override em layer perde. */
+  /* Cores da elevação — esquema escuro. O Claro sobrescreve em
+     :root[data-scheme='light'] (abaixo). Override por tema (vale também para
+     --material-*): setar inline no <html>, como useTheme.applyTheme faz com
+     --color-*, ou num seletor :root[data-…] FORA de @layer — este bloco não tem
+     layer, então um override em layer perde. */
   --elevation-key: rgb(0 0 0 / 0.5);
   --elevation-ambient: rgb(0 0 0 / 0.36);
   --elevation-highlight: rgb(255 255 255 / 0.05);
@@ -185,20 +195,32 @@
      Grão opcional: classe material-grain, textura estática em data-URI. */
   --material-base: var(--color-surface);
   --material-elevated: var(--color-surface-2);
-  --material-floating: color-mix(in srgb, var(--color-surface-2) 88%, transparent);
+  --material-floating: color-mix(in srgb, var(--color-surface-2) 92%, transparent);
   --material-floating-solid: var(--color-surface-2);
   --material-floating-blur: blur(24px) saturate(1.5);
   --material-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.6 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E");
 }
 
+/* Esquema claro (tema Claro; data-scheme vem de useTheme.applyTheme). Fora de
+   @layer pelo mesmo motivo do bloco acima. No claro a sombra é o que separa as
+   camadas, então o realce interno some e key/ambient ficam bem mais leves. */
+:root[data-scheme='light'] {
+  --elevation-key: rgb(0 0 0 / 0.12);
+  --elevation-ambient: rgb(0 0 0 / 0.08);
+  --elevation-highlight: rgb(255 255 255 / 0);
+  --color-scrim: rgb(0 0 0 / 0.25);
+}
+
 :root {
   /* --- Tokens de componente ------------------------------------------------------
-     Forma e preenchimento do Button num lugar só, para a Wave 2 trocar depois dos
-     mockups sem tocar nos call sites. Hoje = telas atuais (pílula + gradiente da
-     marca); a versão Apple-like seria var(--radius-control) e var(--color-accent).
-     --gradient-brand vem de useTheme.applyTheme. */
-  --button-radius: 9999px;
-  --button-primary-fill: var(--gradient-brand);
+     Forma e cores do Button num lugar só (src/styles/components.css lê daqui).
+     Primário = accent-solid com texto on-accent-solid, que passa AA em todos os
+     temas (o texto em bg não passaria sobre o laranja no Claro).
+     --gradient-brand (useTheme.applyTheme) segue definido para GradientBorder,
+     ApexDot e o composer do Design Studio. */
+  --button-radius: var(--radius-control);
+  --button-primary-fill: var(--color-accent-solid);
+  --button-primary-text: var(--color-on-accent-solid);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -268,6 +290,17 @@
   from {
     opacity: 0;
     transform: translateY(var(--popover-offset-y, -4px)) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pw-area-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
