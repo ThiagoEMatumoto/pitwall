@@ -778,7 +778,7 @@ describe('childrenMissedToast', () => {
   })
 })
 
-describe('crewEntryFocus — Ctrl+J pousa em quem precisa de você', () => {
+describe('crewEntryFocus — Ctrl+Shift+J pousa em quem precisa de você', () => {
   it('cursor lembrado numa filha pronta cede à que espera', () => {
     expect(crewEntryFocus(['wait', 'ready'], new Set(['wait']), 'ready')).toBe('wait')
   })

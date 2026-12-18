@@ -23,6 +23,8 @@ export const COLOR_TOKENS = [
   'accent',
   'accent-dim',
   'accent2',
+  'accent-solid',
+  'on-accent-solid',
   'success',
   'warning',
   'danger',

@@ -280,8 +280,8 @@ export function SessionSwitcher({ open, onClose }: Props) {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="flex max-h-[70vh] w-[40rem] max-w-[90vw] flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
-        <div className="border-b border-[var(--color-border)] px-3">
+      <div className="flex max-h-[70vh] w-[40rem] max-w-[90vw] flex-col overflow-hidden rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
+        <div className="border-b border-[var(--color-border)] px-g3">
           <input
             ref={inputRef}
             autoFocus
@@ -289,11 +289,11 @@ export function SessionSwitcher({ open, onClose }: Props) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="Buscar sessões por título ou projeto…"
-            className="w-full bg-transparent py-3 text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+            className="w-full bg-transparent py-g3 text-label text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
           />
         </div>
 
-        <div className="flex items-center gap-1 border-b border-[var(--color-border)] px-3 py-2">
+        <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
           {(
             [
               { id: 'active', label: 'Ativas' },
@@ -304,7 +304,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`rounded-md px-2 py-1 text-xs transition ${
+              className={`rounded-control px-g2 py-g1 text-caption transition ${
                 tab === t.id
                   ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
                   : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]'
@@ -315,16 +315,16 @@ export function SessionSwitcher({ open, onClose }: Props) {
           ))}
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-g2 py-g2">
           {tab === 'ended' ? (
             <>
               {endedSessions === null && (
-                <div className="px-4 py-10 text-center text-xs text-[var(--color-text-dim)]">
+                <div className="px-g4 py-g8 text-center text-caption text-[var(--color-text-dim)]">
                   carregando…
                 </div>
               )}
               {endedSessions !== null && filteredEnded.length === 0 && (
-                <div className="px-4 py-10 text-center text-xs text-[var(--color-text-dim)]">
+                <div className="px-g4 py-g8 text-center text-caption text-[var(--color-text-dim)]">
                   {endedSessions.length === 0
                     ? 'Nenhuma sessão encerrada com transcript.'
                     : 'Nenhum resultado.'}
@@ -350,12 +350,12 @@ export function SessionSwitcher({ open, onClose }: Props) {
           ) : (
             <>
               {grouped.length === 0 && (
-                <div className="px-4 py-10 text-center text-xs text-[var(--color-text-dim)]">
+                <div className="px-g4 py-g8 text-center text-caption text-[var(--color-text-dim)]">
                   {liveSessions.length === 0 ? 'Nenhuma sessão viva.' : 'Nenhum resultado.'}
                 </div>
               )}
 
-              <div className="mb-2 flex justify-end px-2">
+              <div className="mb-g2 flex justify-end px-g2">
                 <button
                   type="button"
                   data-testid="switcher-focus-toggle"
@@ -365,7 +365,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                     inputRef.current?.focus()
                   }}
                   title="Mostrar só mães + filhas que precisam de você"
-                  className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] transition ${
+                  className={`flex items-center gap-g1 rounded-full border px-g1 py-px text-caption transition ${
                     focusOnly
                       ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
                       : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -382,10 +382,10 @@ export function SessionSwitcher({ open, onClose }: Props) {
               </div>
 
               {grouped.map(({ def, items, childOf }) => (
-                <div key={def.id} className="mb-4">
-                  <div className="mb-1 flex items-center gap-2 px-2">
+                <div key={def.id} className="mb-g4">
+                  <div className="mb-g1 flex items-center gap-g2 px-g2">
                     <span
-                      className={`text-[10px] font-medium uppercase tracking-wide ${
+                      className={`text-caption font-medium uppercase tracking-wide ${
                         def.accent ? 'text-[var(--color-warning)]' : 'text-[var(--color-text-dim)]'
                       }`}
                     >
@@ -393,7 +393,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                     </span>
                     <span
                       data-testid={`switcher-count-${def.id}`}
-                      className="text-[10px] text-[var(--color-text-dim)] opacity-70"
+                      className="text-caption text-[var(--color-text-dim)] opacity-70 numeric-tabular"
                     >
                       {/* As linhas que estão no grupo: o chip ao lado diz quantas filhas ficam fora. */}
                       {items.length}
@@ -411,7 +411,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                         // Rótulo fixo (é a contagem); o estado do toggle é o preenchimento e o
                         // check. Trocar o texto ("Equipe na lista") o fazia ora contador, ora botão.
                         title="Mostrar/ocultar sessões da equipe na lista"
-                        className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] transition ${
+                        className={`flex items-center gap-g1 rounded-full border px-g1 py-px text-caption transition ${
                           showCrew
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
                             : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -454,29 +454,29 @@ export function SessionSwitcher({ open, onClose }: Props) {
         </div>
 
         {selectedItems.length > 0 ? (
-          <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2">
-            <span className="text-xs text-[var(--color-text-dim)]">
+          <div className="flex items-center justify-between gap-g3 border-t border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2">
+            <span className="text-caption text-[var(--color-text-dim)] numeric-tabular">
               {selectedItems.length} selecionada{selectedItems.length === 1 ? '' : 's'}
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-g2">
               <button
                 type="button"
                 onClick={() => setSelected(new Set())}
-                className="rounded-md px-2 py-1 text-xs text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+                className="rounded-control px-g2 py-g1 text-caption text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
               >
                 Limpar
               </button>
               <button
                 type="button"
                 onClick={openGrid}
-                className="rounded-md bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-black transition hover:opacity-90"
+                className="rounded-control bg-[var(--color-accent)] px-g3 py-g1 text-caption font-medium text-black transition hover:opacity-90"
               >
                 Abrir {selectedItems.length} em paralelo
               </button>
             </div>
           </div>
         ) : (
-          <div className="border-t border-[var(--color-border)] px-3 py-2">
+          <div className="border-t border-[var(--color-border)] px-g3 py-g2">
             <ShortcutHints hints={SWITCHER_HINTS} />
           </div>
         )}
@@ -538,7 +538,7 @@ function SessionRow({
   return (
     <li
       data-idx={dataIdx}
-      className={`group flex items-center gap-3 rounded-md border-l-2 px-2 py-2 transition ${
+      className={`group flex items-center gap-g3 rounded-control border-l-2 px-g2 py-g2 transition ${
         accent
           ? 'bg-[var(--color-warning)]/5 hover:bg-[var(--color-warning)]/10'
           : 'border-transparent hover:bg-[var(--color-surface-2)]/60'
@@ -561,24 +561,24 @@ function SessionRow({
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
+        className="flex min-w-0 flex-1 flex-col gap-g0h text-left"
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-g2">
           {nested && (
             <span
               data-testid="switcher-row-nested"
               aria-hidden
-              className="shrink-0 text-sm text-[var(--color-text-dim)]"
+              className="shrink-0 text-label text-[var(--color-text-dim)]"
               title="Filha da sessão acima"
             >
               ↳
             </span>
           )}
-          <span className="truncate text-sm text-[var(--color-text)]">{name}</span>
+          <span className="truncate text-label text-[var(--color-text)]">{name}</span>
           {motherTitle && !nested && (
             <span
               data-testid="switcher-row-mother-of-child"
-              className="max-w-32 shrink-0 truncate rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-[9px] text-[var(--color-text-dim)]"
+              className="max-w-g32 shrink-0 truncate rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]"
               title={`Filha de ${motherTitle}`}
             >
               ↳ {motherTitle}
@@ -587,7 +587,7 @@ function SessionRow({
           {motherOf !== null && (
             <span
               data-testid="switcher-row-mother"
-              className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--color-accent)] px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-[var(--color-bg)]"
+              className="flex shrink-0 items-center gap-g0h rounded-full bg-[var(--color-accent)] px-g1 py-px text-caption font-semibold uppercase tracking-wide text-[var(--color-bg)]"
               title={`Mãe: lidera ${motherOf} ${motherOf === 1 ? 'filha' : 'filhas'} de handoff`}
             >
               <Icon as={Crown} size={10} />
@@ -597,8 +597,8 @@ function SessionRow({
           {crew && (
             <span
               data-testid="switcher-row-crew"
-              className="flex shrink-0 items-center gap-0.5 rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-[9px] text-[var(--color-text-dim)]"
-              title="Filha de handoff: fica na Equipe (Ctrl+J)"
+              className="flex shrink-0 items-center gap-g0h rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]"
+              title="Filha de handoff: fica na Equipe (Ctrl+Shift+J)"
             >
               <Icon as={Users} size={10} />
               equipe
@@ -606,7 +606,7 @@ function SessionRow({
           )}
           {onScreen && (
             <span
-              className="flex shrink-0 items-center gap-0.5 rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-[9px] text-[var(--color-text-dim)]"
+              className="flex shrink-0 items-center gap-g0h rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]"
               title="Já exibida no split"
             >
               <Icon as={MonitorCheck} size={10} />
@@ -615,33 +615,33 @@ function SessionRow({
           )}
         </div>
 
-        <div className="flex min-w-0 items-center gap-2 text-[10px] text-[var(--color-text-dim)]">
-          <span className="flex shrink-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-g2 text-caption text-[var(--color-text-dim)]">
+          <span className="flex shrink-0 items-center gap-g1">
             {/* Projeto uma vez só: ícone na cor dele + nome (o ponto colorido
                 ao lado do ícone repetia a mesma informação). */}
             <span className="shrink-0" style={{ color: item.projectColor ?? undefined }}>
               {renderProjectIcon(item.projectIcon)}
             </span>
-            <span className="max-w-32 truncate">
+            <span className="max-w-g32 truncate">
               {item.projectName || (item.repo?.label ?? 'Avulsa')}
             </span>
           </span>
           {showStatus && (
             <span
               data-testid="switcher-row-status"
-              className={`flex shrink-0 items-center gap-1 ${view.className}`}
+              className={`flex shrink-0 items-center gap-g1 ${view.className}`}
             >
               <Icon as={view.icon} size={11} className={view.spin ? 'animate-spin' : undefined} />
               {view.label}
             </span>
           )}
-          <span className="shrink-0">{relativeTime(item.lastActivityAt)}</span>
-          {item.tokens && <span className="shrink-0">{item.tokens.output} tok</span>}
+          <span className="shrink-0 numeric-tabular">{relativeTime(item.lastActivityAt)}</span>
+          {item.tokens && <span className="shrink-0 numeric-tabular">{item.tokens.output} tok</span>}
           <SessionFeatureChip sessionId={item.id} featureId={featureId} density="chip" />
         </div>
 
         {preview && (
-          <div className="truncate text-[11px] text-[var(--color-text-dim)] opacity-80">
+          <div className="truncate text-caption text-[var(--color-text-dim)] opacity-80">
             {preview}
           </div>
         )}

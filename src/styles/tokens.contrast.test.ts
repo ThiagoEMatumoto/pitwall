@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { contrastRatio, deltaE2000, mixHex } from '@/lib/contrast'
 import { PRESETS, getPreset, type ThemeTokenKey } from '@/lib/themes'
 
-// Contraste AA (4.5:1, texto normal) de todos os tokens de texto nos 4 temas.
+// Contraste AA (4.5:1, texto normal) de todos os tokens de texto em todos os
+// temas, escuros e Claro.
 // A opacidade do material floating vem do próprio tokens.css, para que baixar o
 // valor lá quebre este teste em vez de passar despercebido.
 
@@ -61,7 +62,8 @@ describe('text token contrast (WCAG AA)', () => {
       }
     })
 
-    // Pior caso do vidro: atrás dele só há texto claro (o blur não escurece nada).
+    // Pior caso do vidro: atrás dele só há texto na cor do tema (claro nos
+    // escuros, escuro no Claro), que puxa o fundo para o lado do texto.
     it(`${preset.label}: text tokens on floating material, worst-case backdrop`, () => {
       const floating = mixHex(t['surface-2'], t.text, opacity)
       for (const fg of FLOATING_TEXT_TOKENS) {
@@ -74,8 +76,14 @@ describe('text token contrast (WCAG AA)', () => {
       expect(contrastRatio(t['flag-error'], floating)).toBeGreaterThanOrEqual(NON_TEXT)
     })
 
-    // Primário: texto --color-on-accent (= bg) sobre o gradiente accent → accent2.
-    it(`${preset.label}: on-accent text over the primary fill`, () => {
+    // Button primário (--button-primary-fill/-text em tokens.css).
+    it(`${preset.label}: on-accent-solid text over the accent-solid fill`, () => {
+      expect(contrastRatio(t['on-accent-solid'], t['accent-solid'])).toBeGreaterThanOrEqual(AA)
+    })
+
+    // --color-on-accent (= bg) sobre accent e sobre o gradiente da marca
+    // (accent → accent2), que segue em uso fora do Button.
+    it(`${preset.label}: on-accent text over accent and the brand gradient`, () => {
       for (const fill of ['accent', 'accent2'] as const) {
         expect(contrastRatio(t.bg, t[fill]), `bg on ${fill}`).toBeGreaterThanOrEqual(AA)
       }

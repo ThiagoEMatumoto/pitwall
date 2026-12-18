@@ -296,7 +296,7 @@ try {
   await fit()
   await shot('enquadrar-equipe-fechada')
   const ids = [M.id, C1, C2, X.id, Y.id]
-  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+Shift+j')
   await page.waitForTimeout(800)
   await page
     .locator('[data-testid="session-map"]')
@@ -329,7 +329,7 @@ try {
     underPanel.length === 0 || hints2.includes('map-overflow-right'),
     `painel aberto: Enquadrar desconta o painel ou avisa o transbordo (sob o painel: ${underPanel.length}, dicas: ${hints2.join(',') || 'nenhuma'})`,
   )
-  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+Shift+j')
   await page.waitForTimeout(600)
   check(
     (await page.getByTestId('feature-panel').count()) === 0,

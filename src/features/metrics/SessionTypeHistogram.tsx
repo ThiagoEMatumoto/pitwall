@@ -1,7 +1,6 @@
 import {
   Bar,
   BarChart,
-  Cell,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -33,14 +32,14 @@ export function SessionTypeHistogram({ buckets }: { buckets: MetricsTypeBucket[]
   const hasData = data.some((d) => d.sessions > 0)
   if (!hasData) {
     return (
-      <p className="text-sm" style={{ color: 'var(--color-text-dim)' }}>
+      <p className="text-label" style={{ color: 'var(--color-text-dim)' }}>
         Sem sessões classificadas na janela.
       </p>
     )
   }
 
   return (
-    <div style={{ width: '100%', height: 240 }}>
+    <div className="numeric-tabular" style={{ width: '100%', height: 240 }}>
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
@@ -63,16 +62,7 @@ export function SessionTypeHistogram({ buckets }: { buckets: MetricsTypeBucket[]
             labelStyle={{ color: 'var(--color-text-dim)' }}
             formatter={(value) => [Number(value).toLocaleString('pt-BR'), 'Sessões']}
           />
-          <Bar dataKey="sessions" radius={[4, 4, 0, 0]}>
-            {data.map((d) => (
-              <Cell
-                key={d.type}
-                fill={
-                  d.type === 'agent_orchestration' ? 'var(--color-accent)' : 'var(--color-info)'
-                }
-              />
-            ))}
-          </Bar>
+          <Bar dataKey="sessions" radius={[4, 4, 0, 0]} fill="var(--color-accent-solid)" />
         </BarChart>
       </ResponsiveContainer>
     </div>

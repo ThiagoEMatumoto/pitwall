@@ -294,7 +294,7 @@ try {
   // ---------- teclado: Ctrl+J → ↑/↓ → Espaço ----------
   const focusBefore = await activeElement()
   console.log('[peek] FOCO antes do Ctrl+J:', focusBefore)
-  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+Shift+j')
   await page.waitForTimeout(700)
   const focusAfterCtrlJ = await activeElement()
   console.log('[peek] FOCO após Ctrl+J:', focusAfterCtrlJ)

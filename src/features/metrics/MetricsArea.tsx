@@ -4,6 +4,7 @@ import { Icon } from '@/components/ui/Icon'
 import { useMetricsStore } from '@/store/metricsStore'
 import type { MetricsWindow } from '../../../shared/types/ipc'
 import { AgentOrchestrationMetrics } from './AgentOrchestrationMetrics'
+import { ModelDistribution } from './ModelDistribution'
 import { PerSessionTable } from './PerSessionTable'
 import { ProjectBreakdown } from './ProjectBreakdown'
 import { SessionTypeHistogram } from './SessionTypeHistogram'
@@ -17,13 +18,33 @@ const WINDOWS: { id: MetricsWindow; label: string }[] = [
   { id: 'all', label: 'Tudo' },
 ]
 
+// Aviso da página: cartão elevado com o ícone na cor do tom; o texto fica na cor
+// normal para não pintar uma faixa colorida de ponta a ponta.
+function Notice({ tone, children }: { tone: 'warning' | 'danger'; children: React.ReactNode }) {
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className="material-elevated flex items-start gap-g2 rounded-card px-g3 py-g2 text-label"
+      style={{ color: 'var(--color-text)' }}
+    >
+      <Icon
+        as={AlertTriangle}
+        size={16}
+        className="mt-g0h shrink-0"
+        style={{ color: `var(--color-${tone})` }}
+      />
+      <span>{children}</span>
+    </div>
+  )
+}
+
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section
-      className="flex flex-col gap-3 rounded-[14px] border p-4"
+      className="flex flex-col gap-g3 rounded-panel border p-g4"
       style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}
     >
-      <h2 className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+      <h2 className="text-label font-medium" style={{ color: 'var(--color-text)' }}>
         {title}
       </h2>
       {children}
@@ -54,18 +75,16 @@ export function MetricsArea() {
   const progressPct =
     progress && progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0
 
+  // O breadcrumb da toolbar já nomeia a área; o cabeçalho guarda só os controles.
   return (
-    <main className="flex flex-1 flex-col overflow-hidden">
+    <main aria-label="Métricas" className="flex flex-1 flex-col overflow-hidden">
       <header
-        className="flex items-center justify-between border-b px-5 py-3"
+        className="flex items-center justify-end border-b px-g4 py-g3"
         style={{ borderColor: 'var(--color-border)' }}
       >
-        <h1 className="text-base font-semibold" style={{ color: 'var(--color-text)' }}>
-          Métricas
-        </h1>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-g3">
           <div
-            className="flex items-center gap-1 rounded-md p-0.5"
+            className="flex items-center gap-g1 rounded-control p-g0h"
             style={{ background: 'var(--color-surface-2)' }}
           >
             {WINDOWS.map((w) => {
@@ -75,7 +94,7 @@ export function MetricsArea() {
                   key={w.id}
                   type="button"
                   onClick={() => void load(w.id)}
-                  className={`rounded px-3 py-1 text-xs font-medium transition ${
+                  className={`rounded-control px-g3 py-g1 text-caption font-medium transition ${
                     active ? '' : 'hover:opacity-80'
                   }`}
                   style={{
@@ -93,7 +112,7 @@ export function MetricsArea() {
             onClick={() => void refresh()}
             disabled={loading}
             title="Re-escanear transcripts"
-            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition hover:opacity-80 disabled:opacity-50"
+            className="flex items-center gap-g1 rounded-control border px-g3 py-g1 text-caption font-medium transition hover:opacity-80 disabled:opacity-50"
             style={{ borderColor: 'var(--color-border)', color: 'var(--color-text)' }}
           >
             <Icon as={RefreshCw} size={14} className={loading ? 'animate-spin' : undefined} />
@@ -103,64 +122,68 @@ export function MetricsArea() {
       </header>
 
       {progress && (
-        <div className="px-5 pt-3">
-          <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--color-text-dim)' }}>
+        <div className="px-g4 pt-g3">
+          <div
+            className="flex items-center justify-between text-caption"
+            style={{ color: 'var(--color-text-dim)' }}
+          >
             <span>
-              Escaneando transcripts… {progress.processed}/{progress.total}
+              Escaneando transcripts…{' '}
+              <span className="numeric-tabular">
+                {progress.processed}/{progress.total}
+              </span>
             </span>
-            <span>{progressPct}%</span>
+            <span className="numeric-tabular">{progressPct}%</span>
           </div>
           <span
-            className="mt-1 block h-1 w-full overflow-hidden rounded-full"
+            className="mt-g1 block h-g1 w-full overflow-hidden rounded-full"
             style={{ background: 'var(--color-surface-2)' }}
           >
             <span
               className="block h-full rounded-full transition-all"
-              style={{ width: `${progressPct}%`, background: 'var(--color-accent)' }}
+              style={{ width: `${progressPct}%`, background: 'var(--color-accent-solid)' }}
             />
           </span>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-5">
+      <div className="flex-1 overflow-y-auto p-g4">
         {error && (
-          <div
-            className="mb-4 flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
-            style={{ borderColor: 'var(--color-danger)', color: 'var(--color-danger)' }}
-          >
-            <Icon as={AlertTriangle} size={16} />
-            <span>Falha ao carregar métricas: {error}</span>
+          <div className="mb-g4">
+            <Notice tone="danger">Falha ao carregar métricas: {error}</Notice>
           </div>
         )}
 
         {!snapshot && loading && (
-          <p className="text-sm" style={{ color: 'var(--color-text-dim)' }}>
+          <p className="text-label" style={{ color: 'var(--color-text-dim)' }}>
             Carregando métricas…
           </p>
         )}
 
         {snapshot && (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-g4">
             {snapshot.unknownModels.length > 0 && (
-              <div
-                className="flex items-start gap-2 rounded-md border px-3 py-2 text-sm"
-                style={{ borderColor: 'var(--color-warning)', color: 'var(--color-warning)' }}
-              >
-                <Icon as={AlertTriangle} size={16} className="mt-0.5 shrink-0" />
-                <span>
-                  Custo parcial: {snapshot.unknownModels.length} modelo(s) sem preço (
-                  {snapshot.unknownModels.join(', ')}). O custo exibido pode estar subestimado.
-                </span>
-              </div>
+              <Notice tone="warning">
+                Custo parcial: {snapshot.unknownModels.length} modelo(s) sem preço (
+                {snapshot.unknownModels.join(', ')}). O custo exibido pode estar subestimado.
+              </Notice>
             )}
 
-            <TotalsCards totals={snapshot.totals} />
+            <div className="flex flex-col gap-g3 lg:flex-row">
+              <div className="min-w-0 flex-1">
+                <TotalsCards totals={snapshot.totals} />
+              </div>
+              <ModelDistribution
+                models={snapshot.modelDistribution}
+                totalSessions={snapshot.totals.sessions}
+              />
+            </div>
 
             <Panel title="Tendência diária (tokens + custo)">
               <TrendChart perDay={snapshot.perDay} />
             </Panel>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-g4 lg:grid-cols-2">
               <Panel title="Tipos de sessão">
                 <SessionTypeHistogram buckets={snapshot.sessionTypeDistribution} />
               </Panel>

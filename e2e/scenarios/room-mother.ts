@@ -12,7 +12,7 @@ import { PERMISSION_FIXTURE } from './attention-reason'
 
 // B1 (feat/room-mother-ui): a mãe no centro da Room, no app buildado, HOME fake +
 // stub do claude, cópia do perfil (CM_DRIVE_SAFE=1), feature e repos descartáveis.
-//   a iniciar a mãe pela Room (feature vazia) · b composer → PTY → resposta no chat ·
+//   a iniciar a mãe pela barra lateral (feature vazia → Todas as mães → tile) · b composer → PTY → resposta no chat ·
 //   c menu de permissão inline (clique pelo 1) · d fila da filha ao lado ·
 //   e Chat⇄Terminal (botão e Ctrl+.) · f as 3 entradas da Room com a mãe no centro.
 // Rodar: npm run rebuild:native && npm run build, então
@@ -160,27 +160,27 @@ try {
     .click({ timeout: 3000 })
     .catch(() => {})
 
-  // ---- (a) feature vazia → Room pelo "Abrir Room" da Home → card → iniciar
-  await goToArea(page, 'overview')
-  const homeBtn = page.locator(`[data-testid="home-feature-open-room"][data-feature-id="${ids.F}"]`)
-  await waitFor(
-    page,
-    'botão Abrir Room da feature',
-    async () => (await homeBtn.count()) > 0,
-    10_000,
+  // ---- (a) feature vazia → "Todas as mães" pela barra lateral → "Iniciar sessão-mãe"
+  // → tile da mãe → Room. Feature sem sessão não tem raia (nem Ctrl+`, nem tile, nem
+  // painel do mapa): o atalho da Home saiu e o start global é a entrada que sobrou.
+  await page.getByTestId('rail-room').click()
+  check(
+    await waitFor(page, 'Todas as mães', () => page.getByTestId('all-mothers').isVisible()),
+    'a: item "Room" da barra lateral abre Todas as mães',
   )
-  await homeBtn.first().click()
-  await waitFor(page, 'Room aberta', async () => room().isVisible())
+  const fTile = page.locator('[data-testid="mother-tile"][aria-label*="B1 Room mãe e2e"]')
+  check((await fTile.count()) === 0, 'a: feature vazia sem tile de mãe antes do start')
+  await page.getByTestId('all-mothers-start').click()
+  const pick = page.getByTestId('all-mothers-start-feature')
+  await waitFor(page, 'seletor de feature', () => pick.isVisible())
+  await pick.selectOption(ids.F)
+  check((await pick.inputValue()) === ids.F, 'a: a feature vazia aparece no seletor do start')
   const card = page.getByTestId('start-mother')
   check(
     await waitFor(page, 'card start-mother', () => card.isVisible()),
     'a: feature vazia mostra o card "Iniciar sessão-mãe"',
   )
   check((await mother().count()) === 0, 'a: sem mãe no centro antes do start')
-  check(
-    await room().getByText('Esta feature ainda não tem uma mãe').isVisible(),
-    'a: título "Esta feature ainda não tem uma mãe"',
-  )
   const purpose = page.getByTestId('start-mother-purpose')
   check((await purpose.inputValue()) === 'Objetivo descartável do B1', 'a: objetivo vem da feature')
   const repoBtns = page.getByTestId('start-mother-repo')
@@ -210,6 +210,23 @@ try {
   )
   note(`passos visíveis: ${sawSteps}`)
   if (sawSteps) await shot(page, 'a2-steps')
+  await waitFor(
+    page,
+    'sessão nova',
+    async () => (await liveGlobal(page)).some((s) => !live0.has(s.id)),
+    30_000,
+  )
+  const fresh = (await liveGlobal(page)).find((s) => !live0.has(s.id))
+  ids.M = fresh?.id ?? ''
+  ids.cc = fresh?.ccSessionId ?? ''
+  // O start global fecha o diálogo e fica em Todas as mães: a sala vem pelo tile.
+  const mTile = page.locator(`[data-testid="mother-tile"][data-tile="${ids.M}"]`)
+  check(
+    !!ids.M && (await waitFor(page, 'tile da mãe nova', () => mTile.isVisible(), 30_000)),
+    'a: a mãe nova vira tile em Todas as mães',
+  )
+  await mTile.getByTestId('mother-tile-open').click()
+  await waitFor(page, 'Room aberta', async () => room().isVisible())
   check(
     await waitFor(page, 'mãe no centro', () => mother().isVisible(), 30_000),
     'a: a mãe aparece no centro da Room',
@@ -218,9 +235,6 @@ try {
     await waitFor(page, 'card some', async () => (await card.count()) === 0, 15_000),
     'a: card de start some (passos concluídos)',
   )
-  const fresh = (await liveGlobal(page)).find((s) => !live0.has(s.id))
-  ids.M = fresh?.id ?? ''
-  ids.cc = fresh?.ccSessionId ?? ''
   check(
     !!ids.M && (await mother().getAttribute('data-session-id')) === ids.M,
     'a: centro = a sessão recém-criada',

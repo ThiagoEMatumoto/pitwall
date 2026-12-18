@@ -250,17 +250,20 @@ try {
   )
   await shot('loop34-08-wall-after-mcp-pin')
 
-  // Home ('overview' no IconRail) lista as features em foco
-  await page.getByTitle(/^Home($| ·)/).first().click()
-  await page.waitForTimeout(2000)
-  const home = page.locator('[data-testid="home-pinned-features"]')
-  const homeVisible = await home.isVisible().catch(() => false)
+  // A Home não lista mais features em foco: a entrada é a área Features, cuja vista
+  // default abre com "Em foco". Sai para a Home e volta, para a parede remontar do zero.
+  await goToArea(page, 'overview')
+  await page.waitForTimeout(1000)
+  const viaFocus = await backToWall()
+  log(`voltar da Home para a parede exigiu: ${viaFocus}`)
+  const focus = page.locator(`[data-testid="feature-wall-card"][data-feature-id="${FEAT_A_ID}"]`)
+  const focusVisible = await focus.isVisible().catch(() => false)
   check(
-    'Home mostra as features em foco',
-    homeVisible && (await home.innerText()).includes('Comunicação pós-protocolização'),
-    homeVisible ? (await home.innerText()).replace(/\n/g, ' | ').slice(0, 180) : 'bloco não renderizou',
+    'Features mostra a feature fixada em "Em foco"',
+    focusVisible && (await focus.innerText()).includes('Comunicação pós-protocolização'),
+    focusVisible ? (await focus.innerText()).replace(/\n/g, ' | ').slice(0, 180) : 'card não renderizou',
   )
-  await shot('loop34-09-home-pinned')
+  await shot('loop34-09-features-focus')
 } catch (err) {
   ok = false
   log(`ERRO: ${(err as Error).stack ?? (err as Error).message}`)

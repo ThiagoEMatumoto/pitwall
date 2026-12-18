@@ -1,5 +1,5 @@
 import { prefsApi } from '@/lib/ipc'
-import { resolveTokens, type ThemePref, type ThemeTokens } from '@/lib/themes'
+import { resolveTokens, schemeOf, type ThemePref, type ThemeTokens } from '@/lib/themes'
 import { THEME_PREF_KEY } from '../../shared/boot-prefs'
 
 // Sinal de mudança de tema: consumidores que não leem CSS vars (ex: o tema do
@@ -25,6 +25,11 @@ export function applyTheme(tokens: ThemeTokens) {
   for (const [key, value] of Object.entries(tokens)) {
     root.style.setProperty(`--color-${key}`, value)
   }
+  // data-scheme liga os overrides do esquema claro em tokens.css (elevação,
+  // scrim); color-scheme faz scrollbar, controles nativos e autofill seguirem.
+  const scheme = schemeOf(tokens)
+  root.dataset.scheme = scheme
+  root.style.colorScheme = scheme
   // Gradiente da marca Pitwall (accent → accent2). Derivado das vars já setadas
   // acima para que troque junto com o tema sem recalcular aqui.
   root.style.setProperty(

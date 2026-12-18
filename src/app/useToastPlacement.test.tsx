@@ -228,3 +228,38 @@ describe('useToastPlacement — janela maximizada fora do mapa', () => {
     expect(1000 - bottom! - TOAST_EST_H).toBeGreaterThanOrEqual(0)
   })
 })
+
+describe('useToastPlacement — rodapé do Pista', () => {
+  const H = 900
+  const PISTA = 72
+
+  beforeEach(() => {
+    useFeaturePanelStore.setState({ openFeatureId: null })
+    useProjectsViewStore.setState({ view: 'terminals' })
+    Object.defineProperty(window, 'innerHeight', { value: H, configurable: true })
+  })
+
+  it('sem obstáculos, a pilha fica logo acima do Pista', () => {
+    const { result, rerender } = renderHook(({ inset }) => useToastPlacement(0, inset), {
+      initialProps: { inset: 0 },
+    })
+    settle()
+    expect(result.current.bottom).toBe(TOAST_MARGIN)
+    rerender({ inset: PISTA })
+    settle()
+    expect(result.current.bottom).toBe(PISTA + TOAST_MARGIN)
+  })
+
+  it('obstáculos seguem em coordenadas da janela: o cartão da mãe manda, não o recuo', () => {
+    useProjectsViewStore.setState({ view: 'map' })
+    const el = document.createElement('div')
+    el.setAttribute('data-variant', 'mother')
+    el.getBoundingClientRect = () =>
+      ({ left: W - 600, top: 400, width: 580, height: 420 }) as DOMRect
+    document.body.appendChild(el)
+    const { result } = renderHook(() => useToastPlacement(0, PISTA))
+    act(() => void showToast({ title: 'filha despachada → web' }))
+    settle()
+    expect(result.current.bottom).toBe(H - 400 + TOAST_MARGIN)
+  })
+})

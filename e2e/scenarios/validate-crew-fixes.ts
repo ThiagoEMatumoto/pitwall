@@ -158,7 +158,7 @@ try {
 
     // 1c) Delete no dock dispensa o card sob o cursor
     dock = await dockState();
-    await page.keyboard.press("Control+j");
+    await page.keyboard.press("Control+Shift+j");
     await page.waitForTimeout(700);
     await page.keyboard.press("Delete");
     await page.waitForTimeout(1200);

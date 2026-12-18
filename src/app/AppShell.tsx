@@ -11,8 +11,14 @@ import {
   type IDockviewPanelProps,
 } from 'dockview'
 import { FolderTree, Moon, PanelLeftOpen } from 'lucide-react'
-import { IconRail } from './IconRail'
+import { Sidebar } from './Sidebar'
+import { startAreaHistory } from './area-history'
+import { handleDockKeys } from './dock-keys'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { activePaneIdOf } from './active-pane'
 import { Icon } from '@/components/ui/Icon'
+import { TitleBar, type ProjectFocus } from '@/features/titlebar/TitleBar'
+import { PistaDock, togglePista } from '@/features/pista'
 import { ProjectsSidebar } from '@/features/projects/ProjectsSidebar'
 import {
   ArchitectureArea,
@@ -36,7 +42,6 @@ import { noteActivePane } from '@/features/sessions/pane-activity'
 import { SessionFeatureChip } from '@/features/sessions/SessionFeatureChip'
 import { SettingsDialog } from '@/features/settings/SettingsDialog'
 import { CommandPalette } from '@/features/command-palette/CommandPalette'
-import { SessionStrip } from '@/features/session-switcher/SessionStrip'
 import { SessionSwitcher } from '@/features/session-switcher/SessionSwitcher'
 import { FeatureSwitcher } from '@/features/session-canvas/FeatureSwitcher'
 import { QuickComposer } from '@/features/quick-composer/QuickComposer'
@@ -49,7 +54,12 @@ import {
 } from '@/features/updates/UpdateToast'
 import { NotificationToast } from '@/features/notifications/NotificationToast'
 import { useMaybeUndeliveredToasts } from '@/features/quick-composer/maybe-undelivered-toasts'
-import { useAppStore, setDefaultPaneModeFallback, type ActivePane } from '@/store/appStore'
+import {
+  useAppStore,
+  setDefaultPaneModeFallback,
+  type ActivePane,
+  type Area,
+} from '@/store/appStore'
 import { useSessionPrefsStore } from '@/lib/session-prefs-store'
 import { batonApi, projectsApi, sessionsApi, workspaceApi } from '@/lib/ipc'
 import { showToast } from '@/features/notifications/toast-store'
@@ -76,7 +86,8 @@ import { useMotherDockStore } from '@/features/session-canvas/mother-dock'
 import { focusActiveTerminal } from '@/features/session-canvas/focus-active-terminal'
 import { useLeaveMapOnSessionFocus } from '@/features/session-canvas/useLeaveMapOnSessionFocus'
 import { useCrewDockStore } from '@/features/handoffs/crew-dock-store'
-import { useToastPlacement } from './useToastPlacement'
+import { useElementHeight, useToastPlacement } from './useToastPlacement'
+import { useCrewDockAutoCollapse } from './useCrewDockAutoCollapse'
 import { useAttentionListStore } from '@/store/attentionStore'
 import { useHandoffs } from '@/features/handoffs/useHandoffs'
 import { AttentionHud } from '@/features/session-switcher/AttentionHud'
@@ -193,11 +204,11 @@ function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
   return (
     <div className="flex items-center">
       <span
-        className="ml-2 mr-1.5 h-2 w-2 shrink-0 rounded-full"
+        className="ml-g2 mr-g1 size-g2 shrink-0 rounded-full"
         style={{ background: color ?? 'var(--color-border)' }}
       />
       {/* Antes do título: depois dele o badge ficava do lado de fora do X. */}
-      <ProviderBadge provider={pane?.session.provider} className="mr-0.5" />
+      <ProviderBadge provider={pane?.session.provider} className="mr-g0h" />
       <DockviewDefaultTab
         {...props}
         title={
@@ -212,7 +223,7 @@ function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
           role="img"
           title={pane.dormantReason === 'hibernated' ? 'Hibernada' : 'Dormindo'}
           aria-label={pane.dormantReason === 'hibernated' ? 'Hibernada' : 'Dormindo'}
-          className="mr-1 flex"
+          className="mr-g1 flex"
         >
           <Icon as={Moon} size={11} className="text-[var(--color-text-dim)]" />
         </span>
@@ -221,7 +232,7 @@ function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
         sessionId={pane?.session.id}
         ccSessionId={pane?.dormant ? pane.session.ccSessionId : null}
         density="dot"
-        className="mr-1.5"
+        className="mr-g1"
       />
     </div>
   )
@@ -285,8 +296,14 @@ export function AppShell() {
   // largura dele pra não cobrir os cards das filhas (e o input de resposta).
   const crewDockWidth = useCrewDockWidth()
   const hasCrew = useHasCrew()
+  // O Pista ocupa o rodapé em todas as áreas: a pilha sobe para cima dele.
+  const [pistaSlot, setPistaSlot] = useState<HTMLDivElement | null>(null)
+  const pistaHeight = useElementHeight(pistaSlot)
+  // Linha de conteúdo (área + Equipe): estreita demais, a Equipe recolhe sozinha.
+  const [contentRow, setContentRow] = useState<HTMLDivElement | null>(null)
+  useCrewDockAutoCollapse(contentRow)
   // Com o peek aberto a pilha sai de cima do input de resposta (ver toast-placement).
-  const toastPlacement = useToastPlacement(crewDockWidth)
+  const toastPlacement = useToastPlacement(crewDockWidth, pistaHeight)
   useUpdateStatusFeed()
   const updateShown = useUpdateToastShown()
   const toastStyle = {
@@ -389,7 +406,7 @@ export function AppShell() {
         // sem IPC síncrono (o renderer não espera o main para trocar).
         void flushAllDrafts()
         syncFilesRepoToActivePane()
-        const id = event.api.activePanel?.id ?? null
+        const id = activePaneIdOf(event.api)
         setActivePanelId(id)
         noteActivePane(id)
         const userChoice = !applyingLayout.current && !reconciling.current
@@ -430,6 +447,8 @@ export function AppShell() {
   )
 
   useEffect(() => listenSessionFeatureChanges(), [])
+
+  useEffect(() => startAreaHistory(), [])
 
   // Mensagem da mãe para filha sem aba: marca não lida e avisa, sem roubar o foco.
   useEffect(() => listenChildActivity(), [])
@@ -774,17 +793,16 @@ export function AppShell() {
         setNewSessionOpen(true)
         return
       }
-      // Ctrl+J: leva o foco pro Crew Dock (expandindo se estiver colapsado). É a
-      // porta de entrada do quick look — com o foco DENTRO do dock, ↑/↓ navegam
-      // os cards e Espaço abre o peek. Sem equipe não há o que focar: a tecla
-      // segue pro xterm em vez de abrir um painel vazio.
-      if (matchCombo(e, resolveCombo('crew.focus', overrides))) {
-        if (!hasCrew) return
-        e.preventDefault()
-        e.stopPropagation()
-        useCrewDockStore.getState().requestFocus()
-        return
+      // Ctrl+J mostra/esconde o Pista; Ctrl+Shift+J leva o foco pro Crew Dock
+      // (expandindo se estiver colapsado), a porta de entrada do quick look: com o
+      // foco DENTRO do dock, ↑/↓ navegam os cards e Espaço abre o peek. Os dois só
+      // fora do terminal: com o foco no xterm a tecla é do PTY (^J).
+      const dockActions = {
+        togglePista: () =>
+          togglePista(useAppStore.getState().area === 'projects' ? 'projects' : 'other'),
+        focusCrew: hasCrew ? () => useCrewDockStore.getState().requestFocus() : undefined,
       }
+      if (handleDockKeys(e, overrides, dockActions)) return
       // Ctrl+Shift+O fora do mapa: sem isto o xterm recebia ^O (Ctrl+O do claude
       // alterna o transcript). Abre o mapa e deixa o pedido para ele resolver a mãe
       // da aba em foco; com o mapa na tela, quem atende é o SessionMap.
@@ -852,6 +870,15 @@ export function AppShell() {
   // (sem id nativo) é o sessions.id — com o cc puro a aba Codex nunca seria a atual.
   const activeLiveKey = activePane
     ? liveKeyOf(activePane.session.id, activeCcSessionId, activePane.session.provider)
+    : null
+  // Breadcrumb da toolbar: projeto e sessão da aba ativa. Dormindo, a sessão é
+  // sintética (fora das vivas) e o título vem do store.
+  const projectFocus: ProjectFocus | null = activePane
+    ? {
+        projectName: activePane.projectName ?? activePane.repo?.label ?? null,
+        sessionId: activePane.dormant ? null : activePane.session.id,
+        sessionTitle: activePane.session.title ?? null,
+      }
     : null
 
   useEffect(() => {
@@ -954,7 +981,14 @@ export function AppShell() {
 
       // Ctrl+1..9 (pane.focusN): foca o n-ésimo pane diretamente (fallback caso
       // Ctrl+Tab seja interceptado pelo SO/Electron). Combo fixo (não editável).
-      if (!inDesign && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key >= '1' && e.key <= '9') {
+      if (
+        !inDesign &&
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key >= '1' &&
+        e.key <= '9'
+      ) {
         const panels = api?.panels ?? []
         const target = panels[Number(e.key) - 1]
         if (target) {
@@ -1031,113 +1065,137 @@ export function AppShell() {
 
   return (
     <div className="flex h-full w-full overflow-hidden">
-      <IconRail onOpenSettings={() => setSettingsOpen(true)} />
+      <Sidebar onOpenSettings={() => setSettingsOpen(true)} />
 
-      {area === 'features' && <FeaturesArea />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TitleBar onOpenPalette={() => setPaletteOpen(true)} projectFocus={projectFocus} />
 
-      {area === 'overview' && <OverviewArea />}
-
-
-      {area === 'objectives' && <ObjectivesArea />}
-
-      {area === 'architecture' && <ArchitectureArea />}
-
-      {area === 'handoffs' && <HandoffsPanel />}
-
-      {area === 'diagrams' && <DiagramsArea />}
-      {area === 'design' && <DesignArea />}
-
-      {area === 'tasks' && <TasksArea />}
-
-      {area === 'cc-configs' && <CcConfigsArea />}
-
-      {area === 'metrics' && <MetricsArea />}
-
-      {area === 'room' && <FeatureRoom />}
-
-      {/* O bloco de projetos fica sempre montado (dockview/xterm vivo), apenas
-          escondido quando outra área está ativa. Colapsado: a sidebar some e um
-          botão estreito encostado no IconRail a reabre. */}
-      {area === 'projects' &&
-        (sidebarCollapsed ? (
-          <div className="flex w-9 shrink-0 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-surface)] py-3">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              title="Expandir barra lateral"
-              className="rounded-md p-1.5 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]"
+        {/* pb: o quanto o Pista expandido em repouso cobre (--pista-overlap, que o
+            PistaDock publica nesta coluna). Num lugar só: toda área, e o que nela
+            ancora em bottom-0, termina acima do painel. Em Projetos é zero. */}
+        <div
+          ref={setContentRow}
+          data-content-row
+          className="flex min-h-0 flex-1 pb-[var(--pista-overlap,0px)]"
+        >
+          {/* key={area}: cada troca remonta o invólucro e a entrada toca de novo. O
+              boundary daqui segura a área que quebra sem levar junto a toolbar
+              (controles da janela) nem os terminais. */}
+          {area !== 'projects' && (
+            <div
+              key={area}
+              data-testid="area-view"
+              className="flex min-h-0 min-w-0 flex-1 overflow-hidden animate-area-in"
             >
-              <Icon as={PanelLeftOpen} size={18} />
-            </button>
-          </div>
-        ) : (
-          <ProjectsSidebar />
-        ))}
+              <ErrorBoundary>
+                <AreaView area={area} />
+              </ErrorBoundary>
+            </div>
+          )}
 
-      <main
-        className={`flex flex-1 flex-col overflow-hidden ${area === 'projects' ? '' : 'hidden'}`}
-      >
-        {restoreBlocked && (
-          <div
-            className="flex items-center justify-between gap-3 border-b px-4 py-2 text-sm"
-            style={{
-              borderColor: 'var(--color-border)',
-              background: 'var(--color-bg-elevated, var(--color-bg))',
-              color: 'var(--color-text-dim)',
-            }}
+          {/* O bloco de projetos fica sempre montado (dockview/xterm vivo), apenas
+              escondido quando outra área está ativa. Colapsado: a lista de projetos
+              some e um botão estreito encostado na Sidebar a reabre. */}
+          {area === 'projects' &&
+            (sidebarCollapsed ? (
+              <div className="flex w-g10 shrink-0 flex-col items-center border-r border-[var(--color-border)] bg-[var(--color-surface)] py-g3">
+                <button
+                  type="button"
+                  onClick={toggleSidebar}
+                  title="Expandir barra lateral"
+                  aria-label="Expandir barra lateral"
+                  className="flex size-g7 items-center justify-center rounded-control text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring"
+                >
+                  <Icon as={PanelLeftOpen} size={16} />
+                </button>
+              </div>
+            ) : (
+              <ProjectsSidebar />
+            ))}
+
+          {/* Só opacidade: o fade reinicia quando o `hidden` sai, sem remontar nada. */}
+          <main
+            className={`flex min-w-0 flex-1 flex-col overflow-hidden ${area === 'projects' ? 'animate-fade-in' : 'hidden'}`}
           >
-            <span>Houve um problema ao restaurar as sessões anteriores.</span>
-            <button
-              onClick={() => void retryRestore()}
-              className="rounded px-2 py-1 text-xs"
-              style={{ background: 'var(--color-border)', color: 'var(--color-text)' }}
-            >
-              Restaurar sessões
-            </button>
-          </div>
-        )}
-        <div className="flex shrink-0 items-center border-b border-[var(--color-border)]">
-          <button
-            type="button"
-            onClick={toggleFiles}
-            title="Alternar painel de arquivos (Ctrl+B)"
-            className={`m-1 rounded-md p-1.5 transition hover:bg-[var(--color-surface-2)] ${
-              filesOpen ? 'text-[var(--color-text)]' : 'text-[var(--color-text-dim)]'
-            }`}
-          >
-            <Icon as={FolderTree} size={16} />
-          </button>
-          <div className="min-w-0 flex-1">
-            <SessionStrip onOpenSwitcher={() => setSwitcherOpen(true)} />
-          </div>
-          <ProjectsViewToggle />
-        </div>
-        <div className="flex min-h-0 flex-1">
-          {filesOpen && <FilesPanel />}
-          <div className="relative min-h-0 flex-1">
-            {panes.length === 0 && projectsView === 'terminals' && <EmptyMain overrides={overrides} />}
-            {/* Por cima do dockview, que segue montado (xterm/PTY vivos por trás). */}
-            {area === 'projects' && projectsView === 'map' && (
-              <div id={MAP_DOCK_HOST_ID} className="absolute inset-0 z-20 bg-[var(--color-bg)]">
-                <SessionMap />
+            {restoreBlocked && (
+              <div
+                className="flex items-center justify-between gap-g3 border-b px-g4 py-g2 text-ui"
+                style={{
+                  borderColor: 'var(--color-border)',
+                  background: 'var(--color-bg-elevated, var(--color-bg))',
+                  color: 'var(--color-text-dim)',
+                }}
+              >
+                <span>Houve um problema ao restaurar as sessões anteriores.</span>
+                <button
+                  type="button"
+                  onClick={() => void retryRestore()}
+                  className="rounded-control px-g2 py-g1 text-label focus-ring"
+                  style={{ background: 'var(--color-border)', color: 'var(--color-text)' }}
+                >
+                  Restaurar sessões
+                </button>
               </div>
             )}
-            <DockviewReact
-              className="absolute inset-0"
-              theme={themeAbyss}
-              components={components}
-              tabComponents={tabComponents}
-              defaultRenderer="always"
-              onReady={onReady}
-            />
-          </div>
-        </div>
-      </main>
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--color-border)]">
+              <button
+                type="button"
+                onClick={toggleFiles}
+                title="Alternar painel de arquivos (Ctrl+B)"
+                aria-label="Alternar painel de arquivos (Ctrl+B)"
+                className={`m-g1 flex size-g7 items-center justify-center rounded-control transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring ${
+                  filesOpen ? 'text-[var(--color-text)]' : 'text-[var(--color-text-dim)]'
+                }`}
+              >
+                <Icon as={FolderTree} size={16} />
+              </button>
+              <ProjectsViewToggle />
+            </div>
+            <div className="flex min-h-0 flex-1">
+              {filesOpen && <FilesPanel />}
+              <div className="relative min-h-0 flex-1">
+                {panes.length === 0 && projectsView === 'terminals' && (
+                  <EmptyMain overrides={overrides} />
+                )}
+                {/* Por cima do dockview, que segue montado (xterm/PTY vivos por trás). */}
+                {area === 'projects' && projectsView === 'map' && (
+                  <div id={MAP_DOCK_HOST_ID} className="absolute inset-0 z-20 bg-[var(--color-bg)]">
+                    <SessionMap />
+                  </div>
+                )}
+                <DockviewReact
+                  className="absolute inset-0"
+                  theme={themeAbyss}
+                  components={components}
+                  tabComponents={tabComponents}
+                  defaultRenderer="always"
+                  onReady={onReady}
+                />
+              </div>
+            </div>
+          </main>
 
-      {/* Irmão de <main>, não filho: o bloco de projetos fica `hidden` fora da
-          área projects, e o dock precisa continuar visível em qualquer área (as
-          filhas seguem trabalhando enquanto você olha métricas/features). */}
-      <CrewDock />
+          {/* Irmão de <main>, não filho: o bloco de projetos fica `hidden` fora da
+              área projects, e o dock precisa continuar visível em qualquer área (as
+              filhas seguem trabalhando enquanto você olha métricas/features). Fica
+              na linha do conteúdo: acima do Pista e sem empurrar os controles da
+              janela para longe do canto. */}
+          <CrewDock />
+        </div>
+
+        {/* Rodapé em todas as áreas. A altura medida daqui recua a pilha de toasts. */}
+        <div ref={setPistaSlot} data-pista-slot className="shrink-0">
+          {/* Boundary próprio: um card que quebra não leva junto o shell. */}
+          <ErrorBoundary fallback={<PistaFallback />}>
+            <PistaDock
+              context={area === 'projects' ? 'projects' : 'other'}
+              onOpenSwitcher={() => setSwitcherOpen(true)}
+              onNewSession={() => setNewSessionOpen(true)}
+              activePaneId={activePanelId}
+            />
+          </ErrorBoundary>
+        </div>
+      </div>
 
       {/* Quick look da filha em foco: overlay por cima de tudo, no padrão do
           SessionSwitcher (o dockview segue montado por trás, nenhuma pane nasce). */}
@@ -1159,7 +1217,7 @@ export function AppShell() {
       <NewSessionFlow open={newSessionOpen} onClose={() => setNewSessionOpen(false)} />
       <div
         data-testid="toast-stack"
-        className="pointer-events-none fixed flex flex-col items-end gap-2"
+        className="pointer-events-none fixed flex flex-col items-end gap-g2"
         style={toastStyle}
         hidden={toastPlacement.hidden}
       >
@@ -1175,9 +1233,58 @@ export function AppShell() {
   )
 }
 
+// As áreas lazy fora de projetos: uma por vez, cada uma com o próprio <Suspense>.
+function AreaView({ area }: { area: Area }) {
+  switch (area) {
+    case 'overview':
+      return <OverviewArea />
+    case 'room':
+      return <FeatureRoom />
+    case 'features':
+      return <FeaturesArea />
+    case 'objectives':
+      return <ObjectivesArea />
+    case 'tasks':
+      return <TasksArea />
+    case 'handoffs':
+      return <HandoffsPanel />
+    case 'design':
+      return <DesignArea />
+    case 'diagrams':
+      return <DiagramsArea />
+    case 'architecture':
+      return <ArchitectureArea />
+    case 'cc-configs':
+      return <CcConfigsArea />
+    case 'metrics':
+      return <MetricsArea />
+    case 'projects':
+      return null
+  }
+}
+
+// Uma linha no lugar do Pista quebrado: o fallback padrão é uma tela cheia.
+function PistaFallback() {
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-g3 border-t border-[var(--color-border)] px-g4 py-g2 text-label text-[var(--color-text-dim)]"
+    >
+      <span>O Pista falhou ao renderizar.</span>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="focus-ring rounded-control px-g2 py-g1 text-[var(--color-text)] hover:bg-[var(--color-fill-hover)]"
+      >
+        Recarregar
+      </button>
+    </div>
+  )
+}
+
 function EmptyKbd({ combo }: { combo: Combo }) {
   return (
-    <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-text)]">
+    <kbd className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g1 py-g0h font-mono text-caption text-[var(--color-text)]">
       {formatCombo(combo)}
     </kbd>
   )
@@ -1186,16 +1293,14 @@ function EmptyKbd({ combo }: { combo: Combo }) {
 function EmptyMain({ overrides }: { overrides: Parameters<typeof resolveCombo>[1] }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex h-full items-center justify-center">
-      <div className="max-w-sm text-center text-[var(--color-text-dim)]">
-        <div className="mb-4 text-4xl opacity-60">⌨</div>
-        <div className="mb-2 text-lg font-medium text-[var(--color-text)]">
-          Nenhuma sessão aberta
+      <div className="max-w-g80 text-center text-ui text-[var(--color-text-dim)]">
+        <div className="mb-g4 text-display opacity-60">⌨</div>
+        <div className="mb-g2 text-headline text-[var(--color-text)]">Nenhuma sessão aberta</div>
+        <div>
+          <EmptyKbd combo={resolveCombo('session.new', overrides)} /> abre uma sessão nova; ou
+          escolha um repo na barra lateral.
         </div>
-        <div className="text-sm">
-          <EmptyKbd combo={resolveCombo('session.new', overrides)} /> abre uma sessão nova; ou escolha
-          um repo na barra lateral.
-        </div>
-        <div className="mt-3 text-xs">
+        <div className="mt-g3 text-label">
           <EmptyKbd combo={resolveCombo('palette.toggle', overrides)} /> busca sessões, features e
           tarefas
         </div>

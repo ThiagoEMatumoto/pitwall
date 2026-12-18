@@ -57,7 +57,7 @@ try {
     'Próxima sessão que precisa de você',
     'Sessão anterior na fila de atenção',
     'Voltar à sessão onde você estava',
-    'Focar a equipe (sessões-filhas)',
+    'Focar a equipe (sessões-filhas), fora do terminal',
   ]) {
     const listed = await page.getByText(label, { exact: true }).count()
     if (listed === 0) throw new Error(`atalho ausente na aba Atalhos: ${label}`)

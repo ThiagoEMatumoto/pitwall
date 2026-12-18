@@ -91,7 +91,8 @@ html, body, #root {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font-family: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
+  font-variant-numeric: lining-nums;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -203,6 +204,36 @@ html, body, #root {
   box-shadow:
     inset 2px 0 0 var(--color-accent),
     inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+/* Tema Claro no dockview: o abyss fixa cores escuras (barra e abas continuavam
+   escuras). Só no esquema claro, cada cor do abyss vira token; os temas escuros
+   seguem com o abyss como está. Texto das abas em text/text-dim sobre bg e
+   surface-2, que passam AA (src/styles/dockview-light.contrast.test.ts). */
+:root[data-scheme='light'] .dockview-theme-abyss {
+  /* Paleta: dela o abyss deriva o fundo do grupo e da aba visível (dark), da aba
+     oculta (abyss), da barra de abas (light) e divisores/bordas (lighter). */
+  --dv-color-abyss-dark: var(--color-bg);
+  --dv-color-abyss: var(--color-surface-2);
+  --dv-color-abyss-light: var(--color-surface-2);
+  --dv-color-abyss-lighter: var(--color-border);
+  --dv-color-abyss-accent: var(--color-accent);
+  --dv-color-abyss-primary-text: var(--color-text);
+  --dv-color-abyss-secondary-text: var(--color-text-dim);
+  /* Cores que o abyss fixa sem passar pela paleta. */
+  --dv-activegroup-visiblepanel-tab-color: var(--color-text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-text-dim);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-text-dim);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-dim);
+  --dv-paneview-active-outline-color: var(--color-accent);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  --dv-tabs-container-scrollbar-color: var(--color-text-dim);
+  --dv-icon-hover-background-color: var(--color-fill-hover);
+  --dv-floating-box-shadow: var(--shadow-elevation-3);
+  --dv-floating-border: 1px solid var(--color-hairline);
+  /* O abyss não define esta; sem ela o dockview cai num branco translúcido,
+     invisível sobre o claro. */
+  --dv-scrollbar-background-color: color-mix(in srgb, var(--color-text) 25%, transparent);
 }
 
 /* Design Studio — presença do agente no lugar da edição (AgentOverlay): véu
@@ -371,4 +402,81 @@ html, body, #root {
   .chat-skeleton {
     animation: none;
   }
+}
+
+/* Pista (src/features/pista). Durações e curvas só de token: o reduced-motion
+   zera as durações e tudo isto vira instantâneo. Sem animação contínua: o único
+   pulso é o da virada para "Sua vez". */
+
+/* Expandir e recolher: o slot do AppShell guarda só a altura do recolhido e o
+   painel, absoluto e ancorado embaixo, cresce por cima do conteúdo. Nada de
+   height animado (re-mediria os terminais): a superfície (material, borda e
+   sombra) escala de baixo para cima a partir da altura de antes, e ao expandir o
+   conteúdo é revelado por um recorte de cima. Os pontos de partida
+   (--pista-from-scale, --pista-rise) vêm medidos do PistaDock, que marca
+   data-motion. Um nome de keyframes por sentido: trocar o nome reinicia a animação. */
+@keyframes pista-surface-grow {
+  from {
+    scale: 1 var(--pista-from-scale, 1);
+  }
+}
+@keyframes pista-surface-shrink {
+  from {
+    scale: 1 var(--pista-from-scale, 1);
+  }
+}
+@keyframes pista-reveal {
+  from {
+    clip-path: inset(var(--pista-rise, 0) 0 0 0);
+  }
+}
+[data-pista-dock][data-motion='grow'] > [data-pista-surface] {
+  animation: pista-surface-grow var(--duration-slow) var(--ease-spring-smooth);
+}
+[data-pista-dock][data-motion='grow'] > [data-pista-content] {
+  animation: pista-reveal var(--duration-slow) var(--ease-spring-smooth);
+}
+[data-pista-dock][data-motion='shrink'] > [data-pista-surface] {
+  animation: pista-surface-shrink var(--duration-base) var(--ease-exit);
+}
+
+/* Expandir: cada card entra subindo 4px, em cascata (--pista-i já vem limitado
+   do componente). `backwards`, não `both`: acabada a entrada, o card volta a
+   mandar no próprio transform/scale (o press). */
+@keyframes pista-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--spacing-g1));
+  }
+}
+.pista-card-in {
+  animation: pista-card-in var(--duration-base) var(--ease-enter) backwards;
+  animation-delay: calc(var(--pista-i, 0) * var(--duration-stagger));
+}
+
+/* Apertar o card afunda o card; apertar uma ação dele (fixar, mãe, encerrar,
+   feature) não. A curva (spring snappy) e a duração vêm das classes do card. */
+.pista-card:active:not(:has(button:not([data-pista-card-main]):active)) {
+  background-color: var(--color-fill-active);
+  scale: 0.98;
+}
+
+/* Um pulso só quando o card vira "Sua vez" (o span reinicia por key). */
+@keyframes pista-turn {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  30% {
+    background-color: color-mix(in srgb, var(--color-flag-attention) 18%, transparent);
+  }
+}
+.pista-turn {
+  animation: pista-turn calc(var(--duration-slow) * 3) var(--ease-standard) both;
+}
+
+/* Claro: a superfície do dock com sombra 2 (a 3 pesa sobre o fundo claro). Fora
+   de @layer: vence os utilitários. */
+:root[data-scheme='light'] [data-pista-surface] {
+  box-shadow: var(--shadow-elevation-2);
 }

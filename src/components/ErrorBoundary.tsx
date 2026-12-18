@@ -2,6 +2,12 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface Props {
   children: ReactNode
+  // Moldura acima do fallback, só no erro: quem envolve o shell inteiro passa os
+  // controles da janela, que moravam dentro do que quebrou.
+  header?: ReactNode
+  // Fallback próprio, para quem mora numa faixa estreita (o Pista no rodapé):
+  // o padrão é uma tela cheia.
+  fallback?: ReactNode
 }
 
 interface State {
@@ -24,6 +30,18 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state
     if (!error) return this.props.children
+    const { header, fallback } = this.props
+    if (fallback !== undefined) return fallback
+    if (!header) return this.renderFallback(error)
+    return (
+      <div className="flex h-full flex-col">
+        {header}
+        <div className="min-h-0 flex-1">{this.renderFallback(error)}</div>
+      </div>
+    )
+  }
+
+  private renderFallback(error: Error): ReactNode {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
         <div className="text-sm font-medium text-[var(--color-text)]">

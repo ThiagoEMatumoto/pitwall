@@ -4,6 +4,8 @@ import { ChevronRight, Users } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { ApexDot } from '@/features/brand'
 import { usePanelTier } from '@/features/sessions/use-panel-tier'
+import { formatCombo, resolveCombo } from '@/lib/keybindings'
+import { useKeybindingsStore } from '@/lib/keybindings-store'
 import {
   useCrewAttentionIds,
   useCrewWaitingCount,
@@ -34,7 +36,7 @@ import type { Handoff, LiveSessionInfo } from '../../../shared/types/ipc'
 
 // Crew Dock: as sessões-filhas de handoff, na periferia da janela. Fica colapsado
 // numa trilha de dots (presente, sem ocupar área) e SÓ ABRE quando você manda —
-// clique ou Ctrl+J. Quando alguma filha passa a esperar, quem avisa é a trilha:
+// clique ou Ctrl+Shift+J. Quando alguma filha passa a esperar, quem avisa é a trilha:
 // O Ápice pulsa e o contador acende em âmbar, dentro dos 40px. Peek in-place: dá
 // pra ler e responder daqui, sem abrir pane (o cap de contextos WebGL é 8;
 // "Abrir na aba" continua sendo ação explícita, dentro do card).
@@ -67,7 +69,7 @@ function useDockOverMap(): boolean {
   return area === 'projects' && view === 'map'
 }
 
-// Há card de filha pra focar? O Ctrl+J só é do dock quando há.
+// Há card de filha pra focar? O Ctrl+Shift+J só é do dock quando há.
 export function useHasCrew(): boolean {
   const handoffs = useHandoffsStore((s) => s.handoffs)
   return useMemo(() => dockCrew(handoffs).length > 0, [handoffs])
@@ -110,6 +112,10 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
   const dismissHandoff = useHandoffsStore((s) => s.dismiss)
   const unread = useChildActivityStore((s) => s.unread)
   const ttlHours = useHeartbeatTtl()
+  // O tooltip mostra o combo de verdade: o usuário pode ter remapeado o atalho.
+  const crewKeys = formatCombo(
+    resolveCombo('crew.focus', useKeybindingsStore((s) => s.overrides)),
+  )
   const { ref, tier } = usePanelTier<HTMLDivElement>()
 
   // Largura durante o arrasto fica local — só o commit no pointerup persiste.
@@ -127,12 +133,12 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
     setOverMapHost(overMap ? document.getElementById(MAP_DOCK_HOST_ID) : null)
   }, [overMap])
 
-  // ── Teclado: Ctrl+J entra, ↑/↓ andam, Espaço/Enter espiam, Esc sai ─────────
+  // ── Teclado: Ctrl+Shift+J entra, ↑/↓ andam, Espaço/Enter espiam, Esc sai ───
   const listRef = useRef<HTMLDivElement>(null)
   // Anel de foco só quando o dock REALMENTE tem o foco — senão o card 0 ficaria
   // marcado o tempo todo, prometendo um teclado que não está ali.
   const [dockFocused, setDockFocused] = useState(false)
-  // Quem tinha o foco antes do Ctrl+J (tipicamente o textarea do xterm). O Esc
+  // Quem tinha o foco antes do Ctrl+Shift+J (tipicamente o textarea do xterm). O Esc
   // no dock devolve pra lá: sair rápido é metade do valor de entrar rápido.
   const originRef = useRef<HTMLElement | null>(null)
 
@@ -167,12 +173,12 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
     requestAnimationFrame(() => focusCard(handoff.id))
   }
 
-  // Pedido de foco do AppShell (Ctrl+J). Nonce, não booleano: pedir duas vezes
+  // Pedido de foco do AppShell (Ctrl+Shift+J). Nonce, não booleano: pedir duas vezes
   // seguidas tem que disparar duas vezes.
   useEffect(() => {
     if (focusNonce === 0) return
     const active = document.activeElement
-    // Ctrl+J com o foco já no dock não pode sobrescrever a origem real.
+    // Ctrl+Shift+J com o foco já no dock não pode sobrescrever a origem real.
     if (!(active instanceof HTMLElement) || !listRef.current?.contains(active)) {
       originRef.current = active instanceof HTMLElement ? active : null
     }
@@ -186,7 +192,7 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
     requestAnimationFrame(() => focusCard(target))
   }, [focusNonce])
 
-  // Sem origem focável (Ctrl+J com o foco no body: body.focus() não faz nada)
+  // Sem origem focável (Ctrl+Shift+J com o foco no body: body.focus() não faz nada)
   // o foco ficava no card e o 2º Esc depois do peek não saía do dock.
   function leaveDock(card: HTMLElement) {
     const origin = originRef.current
@@ -302,7 +308,7 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
         {crew.map((h) => (
           // Wrapper focável de verdade: sem um elemento que receba foco, o
           // Espaço vazaria pro xterm em vez de abrir o peek. tabIndex -1
-          // porque a entrada é pelo Ctrl+J — os botões/textarea de dentro do
+          // porque a entrada é pelo Ctrl+Shift+J — os botões/textarea de dentro do
           // card já ocupam a ordem natural do Tab.
           <div
             key={h.id}
@@ -345,14 +351,14 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
       {/* Aviso de espera cabe nos 40px: O Ápice pulsa na filha que espera
               (abaixo) e o contador acende em âmbar aqui. Abrir 340px por cima da
               leitura, sozinho, era interrupção maior que o aviso — agora é
-              clique ou Ctrl+J. */}
+              clique ou Ctrl+Shift+J. */}
       <button
         type="button"
         onClick={expand}
         title={
           attention > 0
-            ? `${attention} filha(s) esperando você — clique ou Ctrl+J para abrir`
-            : `Equipe: ${crew.length} sessão(ões) delegada(s) — clique ou Ctrl+J para abrir`
+            ? `${attention} filha(s) esperando você — clique ou ${crewKeys} para abrir`
+            : `Equipe: ${crew.length} sessão(ões) delegada(s) — clique ou ${crewKeys} para abrir`
         }
         aria-label={railLabel}
         className="flex flex-col items-center gap-0.5 rounded p-1 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"

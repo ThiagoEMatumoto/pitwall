@@ -114,7 +114,7 @@ export function AttentionHud() {
         data-active-cc={activeCc ?? ''}
         // z acima do peek (1000) para aparecer sobre o backdrop dele; os modais que
         // bloqueiam o Alt+A nunca coexistem com o HUD visível.
-        className="pointer-events-none fixed left-1/2 z-[1100] flex max-w-[min(560px,80vw)] -translate-x-1/2 items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs shadow-lg transition-opacity duration-150 motion-reduce:transition-none"
+        className="pointer-events-none fixed left-1/2 z-[1100] flex max-w-[min(560px,80vw)] -translate-x-1/2 items-center gap-g2 rounded-full border px-g3 py-g1 text-caption shadow-lg transition-opacity duration-150 motion-reduce:transition-none"
         style={{
           top,
           opacity: visible ? 1 : 0,
@@ -128,10 +128,10 @@ export function AttentionHud() {
             <>
               <span
                 aria-hidden
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                className="h-g1 w-g1 shrink-0 rounded-full"
                 style={{ background: dotColor(item) }}
               />
-              <span className="truncate">{hudText(item, flash.position, flash.total)}</span>
+              <span className="truncate numeric-tabular">{hudText(item, flash.position, flash.total)}</span>
             </>
           ) : (
             <span className="text-[var(--color-text-dim)]">Nada esperando</span>
