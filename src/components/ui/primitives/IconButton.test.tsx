@@ -29,6 +29,14 @@ describe('IconButton', () => {
     )
   })
 
+  it('primary reusa o preenchimento do Button primário', () => {
+    render(<IconButton label="Enviar" icon={<svg />} variant="primary" />)
+    const btn = screen.getByRole('button', { name: 'Enviar' })
+    expect(btn).toHaveAttribute('data-variant', 'primary')
+    expect(btn).toHaveClass('pw-icon-btn', 'pw-btn-primary')
+    expect(btn).not.toHaveClass('pw-btn-ghost')
+  })
+
   it('className do caller vai por último e a ref chega ao <button>', () => {
     const ref = createRef<HTMLButtonElement>()
     render(<IconButton ref={ref} label="X" icon={<svg />} className="caller" />)
