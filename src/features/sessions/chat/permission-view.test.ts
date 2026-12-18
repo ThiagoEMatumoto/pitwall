@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { parseTuiMenu } from '../../../../shared/tui/tui-menu-parser'
 import type { AttentionMenuSnapshot } from '../../../../shared/types/ipc'
-import { pendingElsewhereLabel, permissionView } from './permission-view'
+import { alwaysHintText, contextLines, pendingElsewhereLabel, permissionView } from './permission-view'
 import { respondGuarded, sameDecision } from './permission-respond'
 
 function menuOf(name: string) {
@@ -114,4 +114,27 @@ describe('respondGuarded', () => {
 it('chip: singular e plural', () => {
   expect(pendingElsewhereLabel(1)).toBe('1 sessão aguardando você')
   expect(pendingElsewhereLabel(2)).toBe('2 sessões aguardando você')
+})
+
+describe('texto da TUI num pane estreito', () => {
+  it('a dica quebrada em várias linhas some inteira; a descrição fica', () => {
+    const context = [
+      'Bash command',
+      'Tip: auto mode handles these prompts for you',
+      '/',
+      '— choose "switch to auto mode"',
+      'below',
+      'Create empty fixture file',
+    ].join('\n')
+    expect(contextLines(context)).toEqual(['Create empty fixture file'])
+  })
+
+  it('o caminho do "Sempre" cortado pela TUI ainda vira frase em português', () => {
+    expect(alwaysHintText('Yes, and always allow access to /tmp/cl')).toBe(
+      'permitir acesso a /tmp/cl',
+    )
+    expect(alwaysHintText('Yes, and always allow access to /srv/demo/faturas/src')).toBe(
+      'permitir acesso a …/faturas/src',
+    )
+  })
 })

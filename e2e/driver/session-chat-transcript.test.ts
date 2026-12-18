@@ -37,6 +37,7 @@ import {
   SESSION_CHAT_MARKER,
   SESSION_CHAT_PROMPT,
   SESSION_CHAT_TOOL_IDS,
+  narrowQuestionScreen,
   sessionChatJsonl,
 } from './session-chat-transcript'
 
@@ -137,13 +138,40 @@ describe('transcript sintético da visão Chat (parser real)', () => {
     expect(rows.getByText('Aprovado')).toBeTruthy()
     const answered = rows.getByText('Pergunta respondida')
     expect(answered.closest('[data-pending]')).toBeNull()
-    expect(rows.getByText('Plano pronto — sua decisão').closest('[data-pending]')).toBeNull()
+    expect(rows.getByTestId('plan-decided').closest('[data-pending]')).toBeNull()
 
     // Permissão viva (menu da TUI): card pendente com a borda de "sua vez".
     const perm = screen.getByTestId('permission-card')
     expect(perm.getAttribute('data-pending')).toBe('true')
     expect(perm.getAttribute('style') ?? '').toContain('--color-flag-attention')
     expect(within(perm).getByTestId('permission-approve')).toBeTruthy()
+  })
+
+  it('a tela estreita da pergunta (a que o stub desenha) cabe em 36 colunas e é uma pergunta', () => {
+    const screen36 = narrowQuestionScreen(
+      readFileSync(join(FIXTURES, 'claude-2.1.317-question-multi-other.txt'), 'utf8'),
+    )
+    const lines = screen36.split('\r\n')
+    expect(Math.max(...lines.map((l) => [...l].length))).toBeLessThanOrEqual(36)
+    const menu = parseTuiMenu(lines.join('\n'))
+    expect(menu?.kind).toBe('question')
+    expect(menu?.multiSelect).toBe(true)
+    expect(menu?.options.map((o) => o.label)).toEqual(
+      expect.arrayContaining(['Azul', 'Verde', 'Vermelho']),
+    )
+
+    transcript.messages = parseChatMessages(sessionChatJsonl())
+    render(
+      createElement(ChatView, {
+        sessionId: 'demo-chat',
+        status: 'waiting',
+        tuiMenu: menu,
+        reparseMenu: () => menu,
+        onRespond: vi.fn(),
+        onToggleMode: vi.fn(),
+      }),
+    )
+    expect(screen.getByText('Claude perguntou').closest('[data-pending]')).not.toBeNull()
   })
 
   it('com a pergunta viva da TUI, o QuestionCard pendente aparece ao lado do transcript', () => {

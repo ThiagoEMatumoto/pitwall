@@ -45,10 +45,13 @@ export interface PermissionView {
   canExplainDeny: boolean
 }
 
-// "Tip: … choose "switch to auto mode" below": a TUI quebra a frase e o "below"
-// sobra sozinho na linha seguinte.
+// "Tip: … choose "switch to auto mode" below": num pane estreito a TUI quebra a
+// frase em várias linhas ("/", "— choose …", "below"). Continuação é o que não
+// abre frase nova: minúscula, travessão, barra ou aspas. A dica acaba no ponto
+// final ou no "below".
 const TIP_LINE_RE = /^Tip:/
-const TIP_TAIL_RE = /^[a-z][^A-Z]{0,30}$/
+const TIP_CONTINUATION_RE = /^[a-z—–\-/"“'(]/
+const TIP_END_RE = /(?:[.!?]|\bbelow)$/
 // Cabeçalhos da caixa da TUI: o título do card já diz o que é.
 const TOOL_HEADER_RE =
   /^(Bash command|Edit file|Create file|Write file|Read file|Fetch|Web fetch|Web search|Tool use)$/i
@@ -59,11 +62,11 @@ export function contextLines(context: string): string[] {
   for (const raw of stripUnsafeDisplay(context).split('\n')) {
     const line = raw.trim()
     if (TIP_LINE_RE.test(line)) {
-      afterTip = !/[.!?]$/.test(line)
+      afterTip = !TIP_END_RE.test(line)
       continue
     }
-    if (afterTip && TIP_TAIL_RE.test(line)) {
-      afterTip = false
+    if (afterTip && TIP_CONTINUATION_RE.test(line)) {
+      afterTip = !TIP_END_RE.test(line)
       continue
     }
     afterTip = false
@@ -84,6 +87,9 @@ export function alwaysHintText(label: string, description?: string): string {
   const full = `${label}${description ? ` ${description}` : ''}`
   const access = /always allow access to (.+?) from this project/i.exec(full)
   if (access) return `permitir acesso a ${shortPath(access[1])} em todo o projeto`
+  // Num pane estreito a TUI corta o rótulo antes do "from this project".
+  const cut = /always allow access to (\S+)/i.exec(full)
+  if (cut) return `permitir acesso a ${shortPath(cut[1])}`
   const forCmd = /don[’']t ask again for:\s*(.+)$/i.exec(full)
   if (forCmd) return `não perguntar de novo para ${forCmd[1].trim()}`
   const mcp = /don[’']t ask again for (.+?) commands in/i.exec(full)

@@ -6,7 +6,8 @@ import { Kbd } from '@/components/ui/ShortcutHints'
 import { Button } from '@/components/ui/primitives'
 import type { PlanIntent } from '../tui-menu-parser'
 import type { PlanChoice } from './plan-choices'
-import { DecisionCard } from './DecisionCard'
+import { Chevron } from './chat-row-ui'
+import { DecisionActions, DecisionCard } from './DecisionCard'
 import { useChatFallback } from './useChatFallback'
 
 export type PlanDecision = Exclude<PlanIntent, 'feedback'> | 'feedback' | 'reject'
@@ -83,9 +84,9 @@ export function PlanCard({
   canFeedback = false,
   notice,
 }: Props) {
-  const [open, setOpen] = useState(plan.length <= COLLAPSE_THRESHOLD)
-  const [armed, setArmed] = useState<PlanChoice['intent'] | null>(null)
   const pending = decision === undefined
+  const [open, setOpen] = useState(pending && plan.length <= COLLAPSE_THRESHOLD)
+  const [armed, setArmed] = useState<PlanChoice['intent'] | null>(null)
   const live = onDecide != null || sent === true
   const disabled = sent === true || onDecide == null
   const noOptions = pending && onDecide != null && choices.length === 0 && !canFeedback
@@ -97,6 +98,34 @@ export function PlanCard({
       : decision === false
         ? { icon: XCircle, label: 'Rejeitado', cls: 'text-[var(--color-danger)]' }
         : { icon: Clock, label: 'Aguardando decisão', cls: 'text-[var(--color-text-dim)]' }
+
+  // Decidido, o plano recolhe numa linha, como a permissão enviada: o estado à
+  // vista e o texto só para quem abrir.
+  if (!pending) {
+    return (
+      <DecisionCard pending={false} radius="card" className="w-full text-ui">
+        <button
+          type="button"
+          data-testid="plan-decided"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full min-w-0 items-center gap-g2 rounded-card px-g4 py-g2 text-left transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring"
+        >
+          <Chevron open={open} />
+          <span className="font-semibold text-[var(--color-text)]">Plano</span>
+          <span className={`flex items-center gap-g1 text-caption ${status.cls}`}>
+            <Icon as={status.icon} size={12} />
+            {status.label}
+          </span>
+        </button>
+        {open && (
+          <div className="border-t border-[var(--color-hairline)] px-g4 py-g3">
+            <MarkdownViewer content={plan} />
+          </div>
+        )}
+      </DecisionCard>
+    )
+  }
 
   return (
     // Card de decisão: a borda de "sua vez" enquanto pende é o único sinal de
@@ -124,7 +153,7 @@ export function PlanCard({
       )}
       {pending && live && (
         <div className="flex flex-col gap-g2 border-t border-[var(--color-hairline)] px-g4 py-g3">
-          <div className="flex flex-wrap items-center gap-g2">
+          <DecisionActions>
             {choices.map((c) => (
               <Button
                 key={c.intent}
@@ -158,7 +187,7 @@ export function PlanCard({
             >
               Descartar
             </Button>
-          </div>
+          </DecisionActions>
           {canFeedback && (
             <FeedbackField disabled={disabled} onSend={(t) => onDecide?.('feedback', t)} />
           )}

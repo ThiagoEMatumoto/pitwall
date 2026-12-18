@@ -34,3 +34,22 @@ describe('PlanCard — bypass', () => {
     expect(onDecide).toHaveBeenCalledWith('approve-manual')
   })
 })
+
+describe('PlanCard — decidido', () => {
+  it('recolhe numa linha com o estado; o plano só aparece ao expandir', () => {
+    render(<PlanCard plan={'# Passos\n\nInjetar a data.'} decision />)
+    const row = screen.getByTestId('plan-decided')
+    expect(row).toHaveTextContent('Plano')
+    expect(row).toHaveTextContent('Aprovado')
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Injetar a data.')).toBeNull()
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Injetar a data.')).toBeInTheDocument()
+  })
+
+  it('rejeitado também recolhe, com o estado em vermelho', () => {
+    render(<PlanCard plan="# p" decision={false} />)
+    expect(screen.getByTestId('plan-decided')).toHaveTextContent('Rejeitado')
+  })
+})

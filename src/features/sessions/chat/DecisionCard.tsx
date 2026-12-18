@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, type ReactNode } from 'react'
 import { Surface, type SurfaceProps } from '@/components/ui/primitives'
 
 // Cor só na borda: tingir o fundo deixava o card oliva no Claro (ver YourTurnCard).
@@ -10,6 +10,22 @@ const ATTENTION_BORDER = { borderColor: 'var(--color-flag-attention)' } as const
 // estreito as ações passavam da borda do card. Aqui elas ficam limitadas à largura
 // do card e o rótulo quebra linha, como fazia o botão legado.
 export const DECISION_ACTIONS_FIT = '[&_.pw-btn]:max-w-full [&_.pw-btn]:whitespace-normal'
+
+// Fileira de ações de um card de decisão: em linha, quebrando quando falta
+// espaço. Num card estreito (menos de 20rem) vira coluna de botões de largura
+// cheia, e as dicas de teclado (DECISION_KBD) somem: lá elas só empurravam o
+// rótulo para fora.
+export function DecisionActions({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container/actions">
+      <div className="flex flex-col items-stretch gap-g2 @xs/actions:flex-row @xs/actions:flex-wrap @xs/actions:items-center">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export const DECISION_KBD = 'hidden @xs/actions:inline-flex'
 
 interface DecisionCardProps extends Omit<SurfaceProps, 'material' | 'elevation'> {
   // Esperando o humano: elevação 2 e a borda de "sua vez". Decidido: elevação 1.

@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/primitives'
 import { Icon } from '@/components/ui/Icon'
 import { ApexDot } from '@/features/brand'
 import { menuFingerprint, type TuiMenu } from '../tui-menu-parser'
-import { DecisionCard } from './DecisionCard'
+import { DECISION_KBD, DecisionActions, DecisionCard } from './DecisionCard'
 import { permissionView, type DiffLine, type PermissionView } from './permission-view'
 
 export type PermissionDecision =
@@ -64,7 +64,7 @@ function isEditable(el: Element | null): boolean {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex items-center gap-g0h rounded-control border border-current/30 px-g1 font-mono text-caption opacity-75">
+    <kbd className={`${DECISION_KBD} items-center gap-g0h rounded-control border border-current/30 px-g1 font-mono text-caption opacity-75`}>
       {children}
     </kbd>
   )
@@ -145,7 +145,7 @@ function Preview({ view }: { view: PermissionView }) {
       {view.command && (
         <pre
           data-testid="permission-command"
-          className="max-h-g64 overflow-auto whitespace-pre-wrap break-all rounded-card border border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2 font-mono text-caption leading-relaxed text-[var(--color-text)]"
+          className="max-h-g64 overflow-auto whitespace-pre-wrap break-all rounded-control bg-[var(--color-surface-2)] px-g3 py-g2 font-mono text-caption leading-relaxed text-[var(--color-text)]"
         >
           <span className="select-none text-[var(--color-text-dim)]">$ </span>
           {view.command}
@@ -310,7 +310,7 @@ export function PermissionCard({
 
       {live ? (
         <div className="flex flex-col gap-g2">
-          <div className="flex flex-wrap items-center gap-g2">
+          <DecisionActions>
             {view.approve && (
               <Button
                 variant="primary"
@@ -327,7 +327,7 @@ export function PermissionCard({
             )}
             {always && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 data-testid="permission-always"
                 data-permission-option={always.optionIndex + 1}
                 title={always.optionLabel}
@@ -357,11 +357,11 @@ export function PermissionCard({
                 {isTrust ? 'Sair' : 'Negar'} <Kbd>esc</Kbd>
               </Button>
             )}
-          </div>
+          </DecisionActions>
           {always && (
             <p
               data-testid="permission-always-scope"
-              className="text-caption text-[var(--color-text-dim)]"
+              className="break-words text-caption text-[var(--color-text-dim)]"
             >
               Sempre permitir: {always.scope}.
             </p>
