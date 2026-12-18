@@ -8,7 +8,13 @@ import { liveSessionStates } from '../services/live-session-states'
 import { projectAndCount, readAttentionInputFrom } from '../services/attention/attention-service'
 import * as handoffStore from '../services/handoff-store'
 import { buildSessionGraph, readSessionGraphInput } from '../services/session-graph'
-import { readFirstPrompt, readLastPrompt, summarizeSessionTitle } from '../services/session-purpose'
+import {
+  onColdReadsDeferred,
+  readFirstPrompt,
+  readLastPrompt,
+  summarizeSessionTitle,
+  withColdReadBudget,
+} from '../services/session-purpose'
 import { createAutoTitler } from '../services/session-auto-title'
 import { setSessionAutoTitle } from '../services/canvas-store'
 import { transcriptIndex } from '../services/transcript-index'
@@ -56,11 +62,15 @@ export function loadSessionGraph(
 ): SessionGraph {
   const db = getDb()
   const states = liveSessionStates(index)
-  return buildSessionGraph({
-    ...readSessionGraphInput(db, states, Date.now(), readFirstPrompt, readLastPrompt),
-    // Mesmos estados vivos da fila única: o nó e o HUD não podem discordar.
-    attention: projectAndCount(readAttentionInputFrom(db, states)),
-  })
+  // Leituras frias de prompt com orçamento: o que não coube volta na construção
+  // seguinte, que o watchSessionGraph agenda (onColdReadsDeferred).
+  return withColdReadBudget(() =>
+    buildSessionGraph({
+      ...readSessionGraphInput(db, states, Date.now(), readFirstPrompt, readLastPrompt),
+      // Mesmos estados vivos da fila única: o nó e o HUD não podem discordar.
+      attention: projectAndCount(readAttentionInputFrom(db, states)),
+    }),
+  ).value
 }
 
 // Coalesce em vez de debounce puro: o 1º evento arma o timer e os seguintes na
@@ -78,6 +88,8 @@ export function watchSessionGraph(push: () => void, delayMs = GRAPH_PUSH_DELAY_M
   const offs = GRAPH_CHANNEL_PREFIXES.map((prefix) => onBroadcast(prefix, schedule))
   // Transcript novo no índice = 1º prompt que agora dá pra ler.
   offs.push(transcriptIndex.onGrow(schedule))
+  // A construção estourou o orçamento de leituras frias: o resto vem na próxima.
+  offs.push(onColdReadsDeferred(schedule))
   // O batch global só sai quando muda, e o status de uma PTY sem session file
   // (trust, subindo) não entra nele: o menu da TUI chega direto, como na atenção.
   tuiMenuWatch.on('change', schedule)
