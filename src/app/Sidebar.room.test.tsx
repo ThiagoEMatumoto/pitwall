@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Item "Room" da navegação. O badge vem da projeção real (handoffStore sobre banco
-// migrado + projectAttention) e é comparado com o "N no box" da TitleBar montada
+// migrado + projectAttention) e é comparado com o "N sua vez" da toolbar montada
 // sobre o MESMO estado — não com um número montado à mão.
 let testDb: Database.Database
 vi.mock('../../electron/main/services/db', () => ({ getDb: () => testDb }))
@@ -15,6 +15,7 @@ vi.mock('@/lib/ipc', () => ({
   gpuApi: { status: () => new Promise(() => {}) },
   sessionGraphApi: { onUpdated: () => () => {}, get: () => new Promise(() => {}) },
   sessionsApi: {},
+  prefsApi: { get: () => Promise.resolve(null), set: () => Promise.resolve() },
   windowApi: {
     isMaximized: () => new Promise(() => {}),
     onMaximizeChange: () => () => {},
@@ -27,7 +28,7 @@ const { readRequestInput, readTransitions, toAttentionLive } =
   await import('../../electron/main/services/attention/attention-service')
 const harness = await import('../../electron/main/services/attention/attention-test-harness')
 const { projectAttention } = await import('../../shared/attention/project-attention')
-const { IconRail } = await import('./IconRail')
+const { Sidebar } = await import('./Sidebar')
 const { TitleBar } = await import('@/features/titlebar/TitleBar')
 const { FeatureSwitcher, openFeatureSwitcher } =
   await import('@/features/session-canvas/FeatureSwitcher')
@@ -120,7 +121,7 @@ const titleBarCount = () =>
   screen.queryByTestId('titlebar-attention-badge')?.textContent?.match(/^(\d+)/)?.[1] ?? '0'
 const railCount = () => screen.queryByTestId('rail-room-badge')?.textContent ?? '0'
 
-describe('IconRail → Room', () => {
+describe('Sidebar → Room', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     Element.prototype.scrollIntoView = vi.fn()
@@ -144,7 +145,7 @@ describe('IconRail → Room', () => {
 
   it('abre Todas as mães e guarda a última feature (o "Abrir sala" reabre rápido)', () => {
     useFeatureRoomStore.setState({ level: 'feature', featureId: 'f9' })
-    render(<IconRail onOpenSettings={() => {}} />)
+    render(<Sidebar onOpenSettings={() => {}} />)
     fireEvent.click(screen.getByTestId('rail-room'))
     expect(useAppStore.getState().area).toBe('room')
     expect(useFeatureRoomStore.getState().level).toBe('all')
@@ -154,7 +155,7 @@ describe('IconRail → Room', () => {
   it('sem nenhuma feature conhecida também abre Todas as mães; o seletor leva à sala', () => {
     render(
       <>
-        <IconRail onOpenSettings={() => {}} />
+        <Sidebar onOpenSettings={() => {}} />
         <FeatureSwitcher />
       </>,
     )
@@ -168,12 +169,12 @@ describe('IconRail → Room', () => {
     expect(useFeatureRoomStore.getState().featureId).toBe('f1')
   })
 
-  it('badge "precisa de você" é o mesmo número da TitleBar, para o mesmo estado', () => {
+  it('badge "precisa de você" é o mesmo número da toolbar, para o mesmo estado', () => {
     const items = seedFailures()
     render(
       <>
-        <TitleBar />
-        <IconRail onOpenSettings={() => {}} />
+        <TitleBar onOpenPalette={() => {}} />
+        <Sidebar onOpenSettings={() => {}} />
       </>,
     )
     expect(railCount()).toBe('0')
@@ -190,7 +191,7 @@ describe('IconRail → Room', () => {
     expect(computeAccessibleName(roomButton)).toBe('Room · 2 precisa de você')
 
     // Corrida attention:changed antes do handoff:updated: a TitleBar some com o
-    // item, e a rail junto (mesma fonte, não uma regra própria).
+    // item, e a Sidebar junto (mesma fonte, não uma regra própria).
     act(() => useHandoffsStore.setState({ handoffs: store.list().slice(0, 1) }))
     expect(titleBarCount()).toBe('1')
     expect(railCount()).toBe(titleBarCount())

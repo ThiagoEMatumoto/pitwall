@@ -10,7 +10,13 @@ import { isLintTarget, lintContent, parseAddedLines } from './lib/design-token-l
 
 // Pastas que já usam só tokens (ex.: 'src/components/session/'). A Wave 2
 // adiciona aqui a pasta que migrou.
-export const MIGRATED_DIRS = []
+export const MIGRATED_DIRS = [
+  'src/app/',
+  'src/features/titlebar/',
+  'src/features/overview/',
+  'src/features/session-switcher/',
+  'src/features/pista/',
+]
 
 function git(root, args) {
   return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {

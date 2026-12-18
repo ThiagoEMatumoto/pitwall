@@ -63,7 +63,7 @@ const {
 } = await import('../../../electron/main/services/gpu-state')
 const { GpuSoftwareIndicator } = await import('./GpuSoftwareIndicator')
 const { TerminalSection } = await import('./TerminalSection')
-const { IconRail } = await import('@/app/IconRail')
+const { Sidebar } = await import('@/app/Sidebar')
 const { useGpuStatusStore, GPU_STATUS_RETRY_MS } = await import('./gpu-status-store')
 
 const HOUR_MS = 60 * 60 * 1000
@@ -290,12 +290,12 @@ describe('GpuSoftwareIndicator', () => {
     expect(screen.getByRole('button', { name: 'Reiniciar agora' })).toBeInTheDocument()
   })
 
-  it('fica no rail, logo acima do botão de Configurações', async () => {
+  it('fica na Sidebar, logo acima do botão de Configurações', async () => {
     crashTwice()
     boot()
-    render(<IconRail onOpenSettings={() => {}} />)
+    render(<Sidebar onOpenSettings={() => {}} />)
     await waitFor(() => expect(indicator()).not.toBeNull())
-    const settings = screen.getByTitle('Configurações')
+    const settings = screen.getByRole('button', { name: 'Configurações' })
     expect(indicator()!.nextElementSibling).toBe(settings)
   })
 

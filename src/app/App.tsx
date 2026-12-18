@@ -3,7 +3,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { AppShell } from './AppShell'
 import { useProjects } from '@/features/projects/useProjects'
 import { WelcomeDialog } from '@/features/settings/WelcomeDialog'
-import { TitleBar } from '@/features/titlebar/TitleBar'
+import { MinimalTitleBar } from '@/features/titlebar/TitleBar'
 import { BootSplashGate, whenBootIdle } from '@/features/splash'
 import { vaultApi } from '@/lib/ipc'
 import { perfMark } from '@/lib/perf-probe'
@@ -52,8 +52,10 @@ export default function App() {
 
   return (
     <BootSplashGate>
+      {/* A toolbar mora no AppShell (coluna à direita da sidebar); sem o shell,
+          a janela sem moldura ainda precisa de arrastar e dos controles. */}
       <div className="flex h-full flex-col">
-        <TitleBar />
+        {vaultConfigured === false && <MinimalTitleBar />}
         <div className="min-h-0 flex-1">
           <ErrorBoundary>
             {vaultConfigured === false ? (

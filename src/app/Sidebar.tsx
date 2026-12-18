@@ -1,0 +1,204 @@
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
+import { Icon } from '@/components/ui/Icon'
+import { ApexDot, PitwallLogo, activeMarker, type PitwallLogoState } from '@/features/brand'
+import { cx } from '@/features/brand/cx'
+import { openRoomFromNav } from '@/features/feature-room/open-room-entry'
+import { GpuSoftwareIndicator } from '@/features/settings/GpuSoftwareIndicator'
+import { attentionCount } from '@/features/session-switcher/attention-queue'
+import { useAttentionQueue } from '@/features/session-switcher/useAttentionQueue'
+import { useWaitingCount } from '@/features/session-switcher/useWaitingCount'
+import { useAppStore } from '@/store/appStore'
+import { AREA_SECTIONS, type AreaDef } from './areas'
+import { useShellSidebarStore } from './sidebar-store'
+
+const drag = { WebkitAppRegion: 'drag' } as CSSProperties
+const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
+
+// Estado do símbolo reflete a fila de "sua vez": 3+ vira fila, 1-2 box aberto,
+// 0 mostra o muro em pista (sem parada).
+export function logoState(waiting: number): PitwallLogoState {
+  if (waiting >= 3) return 'fila'
+  if (waiting >= 1) return 'box-aberto'
+  return 'em-pista'
+}
+
+// A bandeira de atenção é a mesma nos temas claro e escuro: o texto escuro sobre
+// ela não segue o tema.
+const ON_FLAG = 'color-mix(in srgb, var(--color-flag-attention) 12%, black)'
+
+interface Props {
+  onOpenSettings: () => void
+}
+
+export function Sidebar({ onOpenSettings }: Props) {
+  const area = useAppStore((s) => s.area)
+  const setArea = useAppStore((s) => s.setArea)
+  const collapsed = useShellSidebarStore((s) => s.collapsed)
+  const toggle = useShellSidebarStore((s) => s.toggle)
+  const waitingCount = useWaitingCount()
+  // O mesmo "N sua vez" da toolbar (a fila do Alt+A inteira): a Room é onde ele se resolve.
+  const needsYou = attentionCount(useAttentionQueue())
+
+  useEffect(() => {
+    void useShellSidebarStore.getState().load()
+  }, [])
+
+  const itemLabel = (a: AreaDef): string =>
+    a.id === 'projects' && waitingCount > 0
+      ? `${a.label} · ${waitingCount} aguardando você`
+      : a.id === 'room' && needsYou > 0
+        ? `${a.label} · ${needsYou} precisa de você`
+        : a.label
+
+  const badgeFor = (a: AreaDef): ReactNode => {
+    if (a.id === 'projects' && waitingCount > 0)
+      return (
+        <ApexDot
+          size={7}
+          active
+          className={collapsed ? 'absolute right-g1 top-g1' : 'ml-auto'}
+          color="var(--color-accent)"
+          title={`${waitingCount} aguardando você`}
+        />
+      )
+    if (a.id === 'room' && needsYou > 0)
+      return (
+        <span
+          data-testid="rail-room-badge"
+          aria-hidden="true"
+          className={cx(
+            'flex h-g4 min-w-g4 items-center justify-center rounded-full px-g1 text-caption font-bold tabular-nums',
+            collapsed ? 'absolute -right-g1 -top-g1' : 'ml-auto',
+          )}
+          style={{ background: 'var(--color-flag-attention)', color: ON_FLAG }}
+        >
+          {needsYou}
+        </span>
+      )
+    return null
+  }
+
+  return (
+    <nav
+      aria-label="Navegação"
+      data-testid="shell-sidebar"
+      data-collapsed={collapsed || undefined}
+      className={cx(
+        'flex h-full shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)] px-g2 pb-g3',
+        collapsed ? 'w-g16' : 'w-[232px]',
+      )}
+    >
+      {/* Faixa do logo: alinhada com a toolbar e região de arrastar a janela. */}
+      <div
+        // Recolhida sobram 48px: logo 16 + vão 4 + botão 28, sem padding.
+        className={cx('flex h-g12 shrink-0 items-center', collapsed ? 'gap-g1' : 'gap-g2 px-g1')}
+        style={drag}
+      >
+        <PitwallLogo state={logoState(needsYou)} size={16} title="Pitwall" />
+        {!collapsed && (
+          <span className="font-display text-ui font-extrabold tracking-[0.16em] [font-stretch:125%]">
+            PITWALL
+          </span>
+        )}
+        <button
+          type="button"
+          data-testid="sidebar-collapse"
+          onClick={() => void toggle()}
+          aria-label={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+          style={noDrag}
+          className="ml-auto flex h-g7 w-g7 shrink-0 items-center justify-center rounded-control text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring"
+        >
+          <Icon as={collapsed ? PanelLeftOpen : PanelLeftClose} size={16} />
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {AREA_SECTIONS.map((section, i) => (
+          <section
+            key={section.id}
+            aria-label={section.label}
+            data-testid={`sidebar-section-${section.id}`}
+          >
+            {collapsed ? (
+              i > 0 && (
+                <div role="separator" className="mx-g2 my-g2 h-px bg-[var(--color-border)]" />
+              )
+            ) : (
+              <p
+                className={cx(
+                  'px-g2 pb-g1 font-display text-caption font-bold uppercase tracking-[0.16em] text-[var(--color-text-dim)] [font-stretch:125%]',
+                  i === 0 ? 'pt-g2' : 'pt-g4',
+                )}
+              >
+                {section.label}
+              </p>
+            )}
+            <ul className="flex flex-col">
+              {section.areas.map((a) => {
+                const active = a.id === area
+                const label = itemLabel(a)
+                return (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      data-testid={`rail-${a.id}`}
+                      onClick={() => (a.id === 'room' ? openRoomFromNav() : setArea(a.id))}
+                      // Sem isto, o texto do badge vira o nome do botão e o "Room" some.
+                      aria-label={label}
+                      aria-current={active ? 'page' : undefined}
+                      // Sempre presente: além do tooltip recolhida, o driver de e2e acha a área pelo title.
+                      title={label}
+                      className={cx(
+                        'relative flex h-g8 w-full items-center gap-g2 rounded-control text-ui transition-colors duration-(--duration-fast) focus-ring',
+                        collapsed ? 'justify-center' : 'px-g2',
+                        active
+                          ? cx(
+                              'bg-[var(--color-fill-active)] font-semibold text-[var(--color-text)]',
+                              activeMarker,
+                            )
+                          : 'font-medium text-[var(--color-text-dim)] hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)]',
+                      )}
+                    >
+                      <Icon
+                        as={a.icon}
+                        size={16}
+                        className={cx('shrink-0', active && 'text-[var(--color-accent)]')}
+                      />
+                      {!collapsed && <span className="min-w-0 truncate">{a.label}</span>}
+                      {badgeFor(a)}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <div
+        className={cx(
+          'flex shrink-0 flex-col gap-g1 border-t border-[var(--color-border)] pt-g2',
+          collapsed ? 'items-center' : 'items-start',
+        )}
+      >
+        <GpuSoftwareIndicator />
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Configurações"
+          title="Configurações"
+          className={cx(
+            'flex h-g8 w-full items-center gap-g2 rounded-control text-ui font-medium text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring',
+            collapsed ? 'justify-center' : 'px-g2',
+          )}
+        >
+          <Icon as={Settings} size={16} className="shrink-0" />
+          {!collapsed && <span>Configurações</span>}
+        </button>
+      </div>
+    </nav>
+  )
+}

@@ -234,7 +234,29 @@ function useMapObstacles(onMap: boolean, narrow: boolean): MapObstacles {
   return onMap ? state : NO_OBSTACLES
 }
 
-export function useToastPlacement(dockWidth: number): ToastPlacement {
+// Altura viva de um elemento (0 sem ele). O Pista muda de altura sozinho
+// (recolher, mostrar/esconder) sem resize da janela.
+export function useElementHeight(el: HTMLElement | null): number {
+  const [height, setHeight] = useState(0)
+  useEffect(() => {
+    if (!el) {
+      setHeight(0)
+      return
+    }
+    const measure = () => setHeight(el.getBoundingClientRect().height)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return height
+}
+
+// bottomInset: faixa do rodapé que a pilha não pode cobrir (o Pista). A conta
+// roda numa janela "encurtada" até o topo dele e o `bottom` volta para a janela
+// inteira. Com o peek aberto o rodapé fica sob o backdrop e não conta.
+export function useToastPlacement(dockWidth: number, bottomInset = 0): ToastPlacement {
   const minimap = useMinimapBox()
   const viewport = useWindowSize()
   const composers = useComposerBoxes()
@@ -279,17 +301,21 @@ export function useToastPlacement(dockWidth: number): ToastPlacement {
     }
   }, [peekId])
 
-  return toastStackPlacement({
+  const inset = peekId ? 0 : Math.max(0, bottomInset)
+  const placement = toastStackPlacement({
     dockWidth,
     peek: peekId ? peek : null,
     viewportWidth: viewport.width,
     minimap,
     obstacles: [...composers, ...mapObstacles.boxes],
-    viewportHeight: viewport.height,
+    viewportHeight: viewport.height - inset,
     lift: !!peekId && lift,
     onMap,
     rightPanel: featurePanel,
     narrowMap,
     mapBar: mapObstacles.bar,
   })
+  return inset > 0 && placement.bottom !== undefined
+    ? { ...placement, bottom: placement.bottom + inset }
+    : placement
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { usageApi } from '@/lib/ipc'
-import { MeasureBlocks } from '@/features/brand'
 import type { UsageStatus, UsageWindow } from '../../../shared/types/ipc'
 
 function formatCountdown(resetsAt: string): string {
@@ -25,37 +24,21 @@ function Indicator({
   stale?: boolean
 }) {
   const util = Math.max(0, Math.min(100, window.utilization))
+  const reset = formatCountdown(window.resetsAt)
   return (
-    <div
-      className="flex items-center gap-1.5"
-      style={{ opacity: stale ? 0.55 : 1 }}
-      title={`${label}: ${util.toFixed(0)}% • reseta em ${formatCountdown(window.resetsAt)}${
-        stale ? ' • desatualizado' : ''
-      }`}
+    <span
+      data-testid={`usage-${label}`}
+      className={stale ? 'opacity-55' : undefined}
+      title={`${label}: ${util.toFixed(0)}% • reseta em ${reset}${stale ? ' • desatualizado' : ''}`}
     >
-      <MeasureBlocks
-        className="text-[10px]"
-        percent={util}
-        label={label}
-        value={`${util.toFixed(0)}%`}
-      />
-      <span
-        className="font-mono text-[10px] tabular-nums"
-        style={{ color: 'var(--color-text-dim)', opacity: 0.7 }}
-        aria-label={`reseta em ${formatCountdown(window.resetsAt)}`}
-      >
-        ↻ {formatCountdown(window.resetsAt)}
-      </span>
-    </div>
+      <span className="text-[var(--color-text-dim)]">{label}</span>{' '}
+      <span className="text-[var(--color-text)]">{util.toFixed(0)}%</span>
+    </span>
   )
 }
 
 function Note({ text }: { text: string }) {
-  return (
-    <span className="text-[10px]" style={{ color: 'var(--color-text-dim)' }}>
-      {text}
-    </span>
-  )
+  return <span className="text-label text-[var(--color-text-dim)]">{text}</span>
 }
 
 export function UsageWidget() {
@@ -89,8 +72,13 @@ export function UsageWidget() {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-g2 font-mono text-label tabular-nums">
       {status.fiveHour && <Indicator label="5h" window={status.fiveHour} stale={status.stale} />}
+      {status.fiveHour && status.sevenDay && (
+        <span aria-hidden="true" className="text-[var(--color-text-dim)]">
+          ·
+        </span>
+      )}
       {status.sevenDay && <Indicator label="7d" window={status.sevenDay} stale={status.stale} />}
     </div>
   )
