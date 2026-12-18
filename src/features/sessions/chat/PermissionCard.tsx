@@ -455,7 +455,7 @@ export function PermissionCard({
                 Aprova este pedido e liga o modo automático: daqui em diante o Claude decide os
                 próximos pedidos desta sessão sem perguntar.
               </p>
-              <div className="flex shrink-0 items-center gap-g2">
+              <div className="flex min-w-0 flex-wrap items-center gap-g2">
                 <Button variant="ghost" size="sm" onClick={() => setConfirmAuto(false)}
                 >
                   Cancelar

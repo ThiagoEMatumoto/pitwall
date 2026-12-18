@@ -10,6 +10,7 @@ vi.mock('@/lib/ipc', () => {
   const inert = new Proxy({}, { get: () => () => Promise.resolve(null) })
   return new Proxy({}, { get: () => inert })
 })
+import { DECISION_ACTIONS_FIT } from './DecisionCard'
 import { PermissionCard } from './PermissionCard'
 import { PlanCard } from './PlanCard'
 import { planChoices } from './plan-choices'
@@ -24,6 +25,23 @@ function withoutRing(root: HTMLElement): string[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)]
     .filter((el) => !el.classList.contains('focus-ring') && !el.classList.contains('pw-btn'))
     .map((el) => el.outerHTML.slice(0, 120))
+}
+
+// Num pane estreito (3 panes numa janela de 900px) os botões de ação passavam da
+// borda do card: o Button primitivo não encolhe nem quebra linha (pw-btn-intrinsic).
+// O DecisionCard limita todo .pw-btn à largura dele; um invólucro shrink-0 entre os
+// dois mede o conteúdo sem quebra e escapa desse limite.
+function actionsThatCanOverflow(root: HTMLElement): string[] {
+  const fit = DECISION_ACTIONS_FIT.split(' ')
+  return [...root.querySelectorAll<HTMLElement>('.pw-btn')]
+    .filter((btn) => {
+      for (let el = btn.parentElement; el; el = el.parentElement) {
+        if (fit.every((c) => el.classList.contains(c))) return false
+        if (el.classList.contains('shrink-0')) return true
+      }
+      return true
+    })
+    .map((btn) => btn.textContent ?? '')
 }
 
 function menuOf(name: string) {
@@ -88,5 +106,48 @@ describe('anel de foco próprio nos cards de decisão', () => {
     )
     expect(container.querySelectorAll(FOCUSABLE).length).toBeGreaterThan(4)
     expect(withoutRing(container)).toEqual([])
+  })
+})
+
+describe('ações dos cards de decisão cabem no card estreito', () => {
+  it('PermissionCard: ações, confirmação do modo automático e "Negar e enviar"', () => {
+    render(<PermissionCard menu={menuOf('permission-bash-curl')} onDecide={() => {}} />)
+    const card = screen.getByTestId('permission-card')
+    fireEvent.click(screen.getByTestId('permission-auto-mode'))
+    expect(card.querySelectorAll('.pw-btn').length).toBeGreaterThan(4)
+    expect(actionsThatCanOverflow(card)).toEqual([])
+  })
+
+  it('PlanCard e QuestionCard', () => {
+    const menu =
+      parseTuiMenu(` Claude has written up a plan and is ready to execute. Would you like to proceed?
+ ❯ 1. Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session
+   2. Yes, manually approve edits
+   3. Tell Claude what to change
+`)!
+    const plan = render(<PlanCard plan="# plano" onDecide={() => {}} choices={planChoices(menu)} />)
+    expect(plan.container.querySelectorAll('.pw-btn').length).toBeGreaterThan(1)
+    expect(actionsThatCanOverflow(plan.container)).toEqual([])
+    plan.unmount()
+
+    const question = render(
+      <QuestionCard
+        questions={[
+          {
+            question: 'Quais?',
+            header: 'Quais',
+            multiSelect: true,
+            options: [
+              { label: 'A', description: '' },
+              { label: 'B', description: '' },
+            ],
+          },
+        ]}
+        onRespond={() => {}}
+        onChat={() => {}}
+      />,
+    )
+    expect(question.container.querySelectorAll('.pw-btn').length).toBeGreaterThan(0)
+    expect(actionsThatCanOverflow(question.container)).toEqual([])
   })
 })
