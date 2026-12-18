@@ -115,7 +115,16 @@ export class TranscriptIndex {
         found.push(id)
       }
     }
-    if (found.length > 0) for (const l of this.listeners) l(found)
+    // Um listener que lança não pode pular os outros nem rejeitar a varredura (o
+    // want deixaria de se reagendar).
+    if (found.length > 0)
+      for (const l of this.listeners) {
+        try {
+          l(found)
+        } catch (err) {
+          console.error('[transcript-index] listener do onGrow falhou:', err)
+        }
+      }
     return found
   }
 }

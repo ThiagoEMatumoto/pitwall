@@ -62,15 +62,11 @@ export function loadSessionGraph(
 ): SessionGraph {
   const db = getDb()
   const states = liveSessionStates(index)
-  // Leituras frias de prompt com orçamento: o que não coube volta na construção
-  // seguinte, que o watchSessionGraph agenda (onColdReadsDeferred).
-  return withColdReadBudget(() =>
-    buildSessionGraph({
-      ...readSessionGraphInput(db, states, Date.now(), readFirstPrompt, readLastPrompt),
-      // Mesmos estados vivos da fila única: o nó e o HUD não podem discordar.
-      attention: projectAndCount(readAttentionInputFrom(db, states)),
-    }),
-  ).value
+  return buildSessionGraph({
+    ...readSessionGraphInput(db, states, Date.now(), readFirstPrompt, readLastPrompt),
+    // Mesmos estados vivos da fila única: o nó e o HUD não podem discordar.
+    attention: projectAndCount(readAttentionInputFrom(db, states)),
+  })
 }
 
 // Coalesce em vez de debounce puro: o 1º evento arma o timer e os seguintes na
@@ -130,7 +126,12 @@ function considerAutoTitles(graph: SessionGraph): void {
 const handoffEventsSchema = z.object({ handoffId: z.string().min(1) })
 
 export function registerSessionGraphIpc(): void {
-  ipcMain.handle('session-graph:get', (): SessionGraph => loadSessionGraph())
+  // O get do renderer não lê transcript frio (orçamento 0): devolve os prompts já
+  // em cache, e o adiamento agenda o push, que lê o resto com orçamento.
+  ipcMain.handle(
+    'session-graph:get',
+    (): SessionGraph => withColdReadBudget(() => loadSessionGraph(), 0).value,
+  )
   // Bolinha no fio do mapa: evento efêmero, direto pra janela (sem grafo novo).
   onSessionLinkPulse((pulse) => broadcast('session-link:pulse', pulse))
   ipcMain.handle('handoff-events:list', (_e, input: unknown): HandoffEvent[] => {
@@ -149,8 +150,13 @@ export function registerSessionGraphIpc(): void {
     // índice de session files só para os dois.
     const index = buildSessionsFileIndex()
     resolveFeaturesSafely(index)
-    const graph = loadSessionGraph(index)
-    considerAutoTitles(graph)
+    // Leituras frias de prompt com orçamento, auto-título incluído: o que não coube
+    // volta na construção seguinte, que o watchSessionGraph agenda.
+    const graph = withColdReadBudget(() => {
+      const built = loadSessionGraph(index)
+      considerAutoTitles(built)
+      return built
+    }).value
     const serialized = JSON.stringify(graph)
     if (serialized === last) return
     last = serialized

@@ -29,7 +29,7 @@ vi.mock('./db', () => ({ getDb: () => testDb }))
 
 import * as store from './handoff-store'
 import { resumeSweptChildren } from './handoff/boot-resume'
-import { REFRESH_MIN_INTERVAL_MS, transcriptIndex } from './transcript-index'
+import { REFRESH_MIN_INTERVAL_MS, WANT_TTL_MS, transcriptIndex } from './transcript-index'
 import { PROJECTS_ROOT, _resetTranscriptPathMemoForTests } from './transcript-path'
 import type { Handoff } from '../../../shared/types/ipc'
 
@@ -139,6 +139,22 @@ describe('exibição eventual × gates de ação exatos', () => {
       expect(displayed(handoff.id).resumable).toBe(true)
     } finally {
       stop()
+    }
+  })
+
+  it('interrompida antiga sem transcript não mantém o índice varrendo', () => {
+    // O transcript de uma interrupção de horas atrás não vai nascer: pedir o
+    // arquivo ao índice só manteria uma varredura a cada 30 s para sempre.
+    const { handoff } = interruptedChild()
+    testDb
+      .prepare('UPDATE handoffs SET updated_at = ? WHERE id = ?')
+      .run(Date.now() - WANT_TTL_MS - 1, handoff.id)
+    const want = vi.spyOn(transcriptIndex, 'want')
+    try {
+      expect(displayed(handoff.id).resumable).toBe(false)
+      expect(want).not.toHaveBeenCalled()
+    } finally {
+      want.mockRestore()
     }
   })
 

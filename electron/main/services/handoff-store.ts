@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDb, handoffsInterruptedAtOpen } from './db'
 import { findTranscriptPath } from './transcript-path'
-import { transcriptIndex } from './transcript-index'
+import { WANT_TTL_MS, transcriptIndex } from './transcript-index'
 import { resolveHandoffWorkDir } from './work-dir'
 import { CHILD_CONVERSATION_MATCH, childConversationParams } from './handoff/child-conversation'
 import { ENDED_BY_USER_ERROR } from './handoff/ended-by-user'
@@ -107,8 +107,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 //   o transcriptIndex (locate): um Map.get e um existsSync. É EVENTUAL: um transcript que
 //   nasce depois da última varredura do índice só aparece como "Retomar" na
 //   varredura seguinte (no máximo REFRESH_MIN_INTERVAL_MS, 30 s). Um miss responde
-//   false e pede o arquivo ao índice (want); a varredura é assíncrona, única em voo,
-//   e watchResumableGrowth emite o handoff já retomável para a UI recarregar.
+//   false; se a interrupção é recente (até WANT_TTL_MS), pede o arquivo ao índice
+//   (want), cuja varredura é assíncrona e única em voo, e watchResumableGrowth emite
+//   o handoff já retomável para a UI recarregar. Interrompida antiga sem transcript
+//   não pede: o arquivo não vai nascer, e o pedido manteria uma varredura a cada
+//   30 s enquanto o app estivesse aberto.
 //   Por quê: essas listas rodam a cada handoff:updated e a cada rebuild do grafo,
 //   e no exato pagavam, por filha interrompida sem transcript, uma varredura
 //   SÍNCRONA de ~/.claude/projects (readdir + um existsSync por subdir, ~224 num
@@ -149,16 +152,22 @@ function hasTranscript(ccSessionId: string): boolean {
 // os encontra, watchResumableGrowth sabe quais handoffs reemitir.
 const displayMisses = new Set<string>()
 
-function hasTranscriptForDisplay(ccSessionId: string): boolean {
+function hasTranscriptForDisplay(ccSessionId: string, wantIfMissing: boolean): boolean {
   if (transcriptIndex.locate(ccSessionId) !== null) return true
   displayMisses.add(ccSessionId)
-  transcriptIndex.want(ccSessionId)
+  if (wantIfMissing) transcriptIndex.want(ccSessionId)
   return false
 }
 
-function childTranscriptExists(ccSessionId: string | null, check: TranscriptCheck): boolean {
+function childTranscriptExists(
+  ccSessionId: string | null,
+  check: TranscriptCheck,
+  wantIfMissing = false,
+): boolean {
   if (!ccSessionId || !UUID_RE.test(ccSessionId)) return false
-  return check === 'display' ? hasTranscriptForDisplay(ccSessionId) : hasTranscript(ccSessionId)
+  return check === 'display'
+    ? hasTranscriptForDisplay(ccSessionId, wantIfMissing)
+    : hasTranscript(ccSessionId)
 }
 
 // Retomável = interrompido, com filha atrelada e transcript dela ainda no disco
@@ -171,7 +180,8 @@ function childTranscriptExists(ccSessionId: string | null, check: TranscriptChec
 // sai false antes.
 function isResumable(row: HandoffRow, check: TranscriptCheck): boolean {
   if (row.status !== 'interrupted' || !row.child_session_id) return false
-  return childTranscriptExists(row.child_cc_session_id, check)
+  const recent = Date.now() - row.updated_at < WANT_TTL_MS
+  return childTranscriptExists(row.child_cc_session_id, check, recent)
 }
 
 // O mesmo gate, exposto pro grafo (que lê handoffs por SQL próprio): o badge da

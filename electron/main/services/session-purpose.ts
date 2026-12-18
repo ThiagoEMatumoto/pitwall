@@ -150,15 +150,21 @@ transcriptIndex.onGrow((ids) => {
 // ~1–2 ms; na 1ª construção do boot todas são frias ao mesmo tempo (num disco
 // real, 17 leituras e 2,4 MB parseados: ~18 ms com a thread presa). Dentro de
 // withColdReadBudget as leituras param depois de COLD_READ_BUDGET_MS gastos nelas,
-// sempre com ao menos uma, para a fila andar. As que ficaram de fora não viram
-// miss: respondem o que já havia (ou null), e quem assina onColdReadsDeferred
-// agenda a construção seguinte. Fora do grafo, sem orçamento ativo, lê sempre.
+// sempre com ao menos uma, para a fila andar. Orçamento 0 não lê nada frio: é o
+// do get do renderer, que devolve o que há em cache e deixa o resto para o push.
+// As que ficaram de fora não viram miss: respondem o que já havia (ou null), e
+// quem assina onColdReadsDeferred agenda a construção seguinte. Fora do grafo,
+// sem orçamento ativo, lê sempre.
 export const COLD_READ_BUDGET_MS = 3
-let coldBudget: { spentMs: number; deferred: boolean } | null = null
+let coldBudget: { limitMs: number; spentMs: number; reads: number; deferred: boolean } | null =
+  null
 const deferredListeners = new Set<() => void>()
 
-export function withColdReadBudget<T>(fn: () => T): { value: T; deferred: boolean } {
-  const budget = { spentMs: 0, deferred: false }
+export function withColdReadBudget<T>(
+  fn: () => T,
+  limitMs = COLD_READ_BUDGET_MS,
+): { value: T; deferred: boolean } {
+  const budget = { limitMs, spentMs: 0, reads: 0, deferred: false }
   coldBudget = budget
   let value: T
   try {
@@ -176,7 +182,9 @@ export function onColdReadsDeferred(listener: () => void): () => void {
 }
 
 function coldReadDeferred(): boolean {
-  if (!coldBudget || coldBudget.spentMs < COLD_READ_BUDGET_MS) return false
+  if (!coldBudget) return false
+  const { limitMs, spentMs, reads } = coldBudget
+  if (limitMs > 0 && (reads === 0 || spentMs < limitMs)) return false
   coldBudget.deferred = true
   return true
 }
@@ -186,7 +194,10 @@ function timedColdRead<T>(read: () => T): T {
   try {
     return read()
   } finally {
-    if (coldBudget) coldBudget.spentMs += performance.now() - start
+    if (coldBudget) {
+      coldBudget.spentMs += performance.now() - start
+      coldBudget.reads++
+    }
   }
 }
 

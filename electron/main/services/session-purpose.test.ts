@@ -505,6 +505,23 @@ describe('orçamento de leituras frias por construção do grafo', () => {
     }
   })
 
+  it('orçamento zero (o get do renderer) não lê nada frio e avisa quem agenda', () => {
+    const ids = transcripts(2, 'zero')
+    const deferred = vi.fn()
+    const off = onColdReadsDeferred(deferred)
+    try {
+      const r = withColdReadBudget(() => ids.map((id) => readFirstPrompt(id, false, lookup)), 0)
+      expect(r.value).toEqual([null, null])
+      expect(r.deferred).toBe(true)
+      expect(deferred).toHaveBeenCalledTimes(1)
+      // Não virou miss: a construção seguinte, com orçamento, lê.
+      expect(withColdReadBudget(() => readFirstPrompt(ids[0], false, lookup)).value).toMatch(/^Migrar/)
+    } finally {
+      off()
+      for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+
   it('a construção que adiou leituras avisa quem agenda a próxima', () => {
     const ids = transcripts(2, 'notify')
     const deferred = vi.fn()
@@ -519,6 +536,46 @@ describe('orçamento de leituras frias por construção do grafo', () => {
       off()
       clock.mockRestore()
       for (const id of ids) forgetFirstPrompt(id)
+    }
+  })
+})
+
+describe('TranscriptIndex — listeners e locate', () => {
+  it('um listener do onGrow que lança não derruba os outros nem a varredura', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cm-index-throw-'))
+    const index = new TranscriptIndex(root)
+    const seen: string[][] = []
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    index.onGrow(() => {
+      throw new Error('boom')
+    })
+    index.onGrow((ids) => seen.push(ids))
+    mkdirSync(join(root, '-repo'))
+    writeFileSync(join(root, '-repo', 'cc-throw.jsonl'), REAL_SHAPES)
+    try {
+      await expect(index.refresh()).resolves.toEqual(['cc-throw'])
+      expect(seen).toEqual([['cc-throw']])
+      expect(error).toHaveBeenCalled()
+    } finally {
+      error.mockRestore()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('locate confere o disco e esquece o transcript apagado', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cm-index-locate-'))
+    const index = new TranscriptIndex(root)
+    const file = join(root, '-repo', 'cc-gone.jsonl')
+    mkdirSync(join(root, '-repo'))
+    writeFileSync(file, REAL_SHAPES)
+    try {
+      await index.refresh()
+      expect(index.locate('cc-gone')).toBe(file)
+      rmSync(file)
+      expect(index.locate('cc-gone')).toBeNull()
+      expect(index.lookup('cc-gone')).toBeNull()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })
