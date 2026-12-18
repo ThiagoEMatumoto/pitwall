@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { getDb, handoffsInterruptedAtOpen } from './db'
 import { findTranscriptPath } from './transcript-path'
+import { transcriptIndex } from './transcript-index'
 import { resolveHandoffWorkDir } from './work-dir'
 import { CHILD_CONVERSATION_MATCH, childConversationParams } from './handoff/child-conversation'
 import { ENDED_BY_USER_ERROR } from './handoff/ended-by-user'
@@ -53,6 +54,9 @@ interface HandoffRow {
   target_repo_label: string | null
   // sessions.hibernated_at da linha da filha (null sem filha ou acordada).
   child_hibernated_at: number | null
+  // sessions.cc_session_id da linha da filha: a conversa cujo transcript decide
+  // o `resumable`.
+  child_cc_session_id: string | null
 }
 
 // SELECT base com o label do repo-alvo resolvido. LEFT JOIN: handoff sobrevive à
@@ -60,18 +64,61 @@ interface HandoffRow {
 // child_hibernated_at lê a linha apontada pelo vínculo, por chave primária: é a
 // que o hibernador marca (a PTY viva), e o resume re-aponta o vínculo para a
 // linha nova (adoptResumedConversation) depois de limpar a marca da conversa.
-const SELECT_HANDOFF = `SELECT h.*, r.label AS target_repo_label,
-    (SELECT hs.hibernated_at FROM sessions hs WHERE hs.id = h.child_session_id) AS child_hibernated_at
-  FROM handoffs h LEFT JOIN repos r ON r.id = h.target_repo_id`
+// child_cc_session_id vem na mesma leitura: antes era uma query por linha
+// interrompida dentro do toEntity.
+const HANDOFF_EXTRAS = `r.label AS target_repo_label,
+    (SELECT hs.hibernated_at FROM sessions hs WHERE hs.id = h.child_session_id) AS child_hibernated_at,
+    (SELECT cs.cc_session_id FROM sessions cs WHERE cs.id = h.child_session_id) AS child_cc_session_id`
+const HANDOFF_FROM = 'FROM handoffs h LEFT JOIN repos r ON r.id = h.target_repo_id'
+const SELECT_HANDOFF = `SELECT h.*, ${HANDOFF_EXTRAS}
+  ${HANDOFF_FROM}`
+
+// handoffs:list da UI sem os dois campos pesados: context_json não vai (nenhuma
+// tela o lê) e composed_prompt só vai no pending, o único estado em que a UI o lê
+// (diálogo de aprovação e auto-approve). Num banco real de 377 handoffs a lista
+// tinha 4,5 M caracteres, 2,4 M só de composed_prompt, e cada recarga os
+// serializava inteiros pelo IPC. As colunas vêm do PRAGMA para que uma coluna
+// nova de migration entre aqui sem ninguém lembrar; o schema não muda com o app
+// aberto, então a lista é montada uma vez.
+let slimSelectHandoff: string | null = null
+
+function selectHandoffSlim(): string {
+  if (slimSelectHandoff) return slimSelectHandoff
+  const columns = getDb().prepare('PRAGMA table_info(handoffs)').all() as Array<{ name: string }>
+  const projected = columns.map(({ name }) => {
+    if (name === 'context_json') return 'NULL AS context_json'
+    if (name === 'composed_prompt')
+      return "CASE WHEN h.status = 'pending' THEN h.composed_prompt ELSE '' END AS composed_prompt"
+    return `h.${name}`
+  })
+  slimSelectHandoff = `SELECT ${projected.join(', ')}, ${HANDOFF_EXTRAS}
+  ${HANDOFF_FROM}`
+  return slimSelectHandoff
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Memo de existência de transcript por cc_session_id, com VALIDADE.
-// findTranscriptPath varre ~/.claude/projects/*/ com existsSync — I/O SÍNCRONO —,
-// e toEntity roda por LINHA no list(): sem memo, um dock com 10 filhas
-// interrompidas custaria 10 varreduras de diretório a cada recarga da lista. O
-// list() é recarregado a cada handoff:updated, então o ganho está justamente nas
-// RAJADAS de recarga — não em lembrar do arquivo pra sempre.
+// Duas perguntas sobre o transcript da filha, com custos e garantias diferentes:
+//
+// - 'exact', o padrão: gates de AÇÃO (get, boot-resume, bastão, ferramentas MCP).
+//   Bate no disco agora (findTranscriptPath), e um arquivo que acabou de nascer já
+//   vale.
+// - 'display': o que a UI MOSTRA (handoffs:list, fila de atenção, grafo). Consulta
+//   o transcriptIndex (locate): um Map.get e um existsSync. É EVENTUAL: um transcript que
+//   nasce depois da última varredura do índice só aparece como "Retomar" na
+//   varredura seguinte (no máximo REFRESH_MIN_INTERVAL_MS, 30 s). Um miss responde
+//   false e pede o arquivo ao índice (want); a varredura é assíncrona, única em voo,
+//   e watchResumableGrowth emite o handoff já retomável para a UI recarregar.
+//   Por quê: essas listas rodam a cada handoff:updated e a cada rebuild do grafo,
+//   e no exato pagavam, por filha interrompida sem transcript, uma varredura
+//   SÍNCRONA de ~/.claude/projects (readdir + um existsSync por subdir, ~224 num
+//   disco real) na thread principal. Só o handoffs:list do boot passava de 16 ms.
+type TranscriptCheck = 'exact' | 'display'
+
+// Memo do caminho EXATO por cc_session_id, com VALIDADE. findTranscriptPath varre
+// ~/.claude/projects/*/ com existsSync — I/O SÍNCRONO —, e toEntity roda por
+// LINHA no list(): sem memo, uma rajada de leituras pagaria uma varredura por
+// filha interrompida a cada chamada.
 //
 // Só memoizamos o `true`: a ausência é sempre rebuscada, senão uma filha que
 // ainda não escreveu o .jsonl ficaria marcada como não-retomável pra sempre.
@@ -98,31 +145,61 @@ function hasTranscript(ccSessionId: string): boolean {
   return true
 }
 
+// cc_session_ids que a exibição pediu ao índice e não achou: quando a varredura
+// os encontra, watchResumableGrowth sabe quais handoffs reemitir.
+const displayMisses = new Set<string>()
+
+function hasTranscriptForDisplay(ccSessionId: string): boolean {
+  if (transcriptIndex.locate(ccSessionId) !== null) return true
+  displayMisses.add(ccSessionId)
+  transcriptIndex.want(ccSessionId)
+  return false
+}
+
+function childTranscriptExists(ccSessionId: string | null, check: TranscriptCheck): boolean {
+  if (!ccSessionId || !UUID_RE.test(ccSessionId)) return false
+  return check === 'display' ? hasTranscriptForDisplay(ccSessionId) : hasTranscript(ccSessionId)
+}
+
 // Retomável = interrompido, com filha atrelada e transcript dela ainda no disco
 // (é de onde o `claude --resume` reconstrói o histórico). Mesmo gate do
 // handoffs:is-resumable, só que servido junto da lista — o Crew Dock precisa
 // disto pra decidir quem CONTINUA visível, e um IPC por card não escala.
 //
-// Custo: o disco só é tocado por linha 'interrupted' COM child_session_id. Todo
-// o resto (a esmagadora maioria: running, done, pending) sai false sem nenhum
-// syscall — o short-circuit vem antes da query de cc_session_id.
-function isResumable(row: HandoffRow): boolean {
-  return isResumableChild(row.status, row.child_session_id)
+// Custo: o transcript só é consultado por linha 'interrupted' COM
+// child_session_id. Todo o resto (a esmagadora maioria: running, done, pending)
+// sai false antes.
+function isResumable(row: HandoffRow, check: TranscriptCheck): boolean {
+  if (row.status !== 'interrupted' || !row.child_session_id) return false
+  return childTranscriptExists(row.child_cc_session_id, check)
 }
 
 // O mesmo gate, exposto pro grafo (que lê handoffs por SQL próprio): o badge da
-// mãe e o bastão precisam concordar sobre quem é filha retomável.
-export function isResumableChild(status: string, childSessionId: string | null): boolean {
+// mãe e o bastão precisam concordar sobre quem é filha retomável. O grafo é
+// exibição e passa 'display'.
+export function isResumableChild(
+  status: string,
+  childSessionId: string | null,
+  check: TranscriptCheck,
+): boolean {
   if (status !== 'interrupted' || !childSessionId) return false
   const child = getDb()
     .prepare('SELECT cc_session_id FROM sessions WHERE id = ?')
     .get(childSessionId) as { cc_session_id: string | null } | undefined
-  const ccSessionId = child?.cc_session_id
-  if (!ccSessionId || !UUID_RE.test(ccSessionId)) return false
-  return hasTranscript(ccSessionId)
+  return childTranscriptExists(child?.cc_session_id ?? null, check)
 }
 
+// Os gates de ação leem a entidade exata; a UI, a de exibição. Duas funções, e não
+// um parâmetro, porque toEntity vai direto para rows.map.
 function toEntity(row: HandoffRow): Handoff {
+  return buildEntity(row, 'exact')
+}
+
+function toDisplayEntity(row: HandoffRow): Handoff {
+  return buildEntity(row, 'display')
+}
+
+function buildEntity(row: HandoffRow, check: TranscriptCheck): Handoff {
   return {
     id: row.id,
     motherSessionId: row.mother_session_id,
@@ -150,7 +227,7 @@ function toEntity(row: HandoffRow): Handoff {
     predecessorSessionId: row.predecessor_session_id,
     endedByUserAt: row.ended_by_user_at,
     childAsleep: row.status === 'done' && row.child_hibernated_at != null,
-    resumable: isResumable(row),
+    resumable: isResumable(row, check),
   }
 }
 
@@ -422,17 +499,47 @@ export function listForAttention(liveSessionIds: string[]): Handoff[] {
         ORDER BY h.created_at DESC`,
     )
     .all(live, live) as HandoffRow[]
-  return rows.map(toEntity)
+  return rows.map(toDisplayEntity)
 }
 
-export function list(opts?: ListFilter & { limit?: number }): Handoff[] {
+function listRows(select: string, opts?: ListFilter & { limit?: number }): HandoffRow[] {
   const { whereSql, params } = listWhere(opts)
   const limitSql = opts?.limit !== undefined ? ' LIMIT ?' : ''
   if (opts?.limit !== undefined) params.push(opts.limit)
-  const rows = getDb()
-    .prepare(`${SELECT_HANDOFF}${whereSql} ORDER BY h.created_at DESC${limitSql}`)
+  return getDb()
+    .prepare(`${select}${whereSql} ORDER BY h.created_at DESC${limitSql}`)
     .all(...params) as HandoffRow[]
-  return rows.map(toEntity)
+}
+
+export function list(opts?: ListFilter & { limit?: number }): Handoff[] {
+  return listRows(SELECT_HANDOFF, opts).map(toEntity)
+}
+
+// A lista da UI (handoffs:list): enxuta (selectHandoffSlim) e com o `resumable`
+// de exibição. MCP e gates de ação seguem com list()/get().
+export function listForDisplay(opts?: ListFilter & { limit?: number }): Handoff[] {
+  return listRows(selectHandoffSlim(), opts).map(toDisplayEntity)
+}
+
+// Fecha o laço da exibição eventual: quando o índice acha transcripts que a
+// exibição pediu, emite cada handoff interrompido dessas filhas, já retomável.
+// Quem assina (o IPC) transforma isso em handoff:updated e a UI recarrega a lista
+// sozinha, sem esperar outro evento.
+export function watchResumableGrowth(emit: (h: Handoff) => void): () => void {
+  return transcriptIndex.onGrow((found) => {
+    const hits = found.filter((id) => displayMisses.has(id))
+    if (hits.length === 0) return
+    for (const id of hits) displayMisses.delete(id)
+    const rows = getDb()
+      .prepare(
+        `${SELECT_HANDOFF}
+          WHERE h.status = 'interrupted'
+            AND (SELECT cs.cc_session_id FROM sessions cs WHERE cs.id = h.child_session_id)
+                IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(hits)) as HandoffRow[]
+    for (const row of rows) emit(toDisplayEntity(row))
+  })
 }
 
 // Marca approved. Permite sobrescrever o composed_prompt editado pelo humano no

@@ -12,6 +12,7 @@ vi.mock('electron', () => ({
 let testDb: Database.Database
 vi.mock('../../../electron/main/services/db', () => ({ getDb: () => testDb }))
 vi.mock('../../../electron/main/services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
   findTranscriptPath: () => null,
 }))
 vi.mock('../../../electron/main/services/session-activity', () => ({

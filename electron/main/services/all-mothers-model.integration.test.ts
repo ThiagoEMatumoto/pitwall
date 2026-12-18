@@ -9,7 +9,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 // claude 2.1.286 no tuiMenuWatch, buildSessionGraph e projectAndCount.
 let testDb: Database.Database
 vi.mock('./db', () => ({ getDb: () => testDb }))
-vi.mock('./transcript-path', () => ({ findTranscriptPath: () => null }))
+vi.mock('./transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 vi.mock('./session-activity', () => ({ buildSessionsFileIndex: () => new Map() }))
 vi.mock('./live-session-states', () => ({ liveSessionStates: () => new Map() }))
 

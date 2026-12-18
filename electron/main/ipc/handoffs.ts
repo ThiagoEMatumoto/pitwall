@@ -7,6 +7,7 @@ import { deliverAnswer } from '../services/handoff/answer-delivery'
 import type { HandoffRequest } from '../../../shared/types/handoff-request'
 import { getDb } from '../services/db'
 import { broadcast } from '../services/notify'
+import { transcriptIndex } from '../services/transcript-index'
 import { ptyManager } from '../services/pty-manager'
 import { injectIntoChildGuarded } from '../services/handoff/guarded-inject'
 import { emitSessionLinkPulse } from '../services/session-link-pulse'
@@ -168,8 +169,15 @@ export function killChildIfRunning(childSessionId: string | null): void {
 export function registerHandoffsIpc(): void {
   ipcMain.handle('handoffs:list', (_e, raw: unknown): Handoff[] => {
     const opts = listSchema.parse(raw)
-    return store.list(opts as { status?: HandoffStatus | HandoffStatus[] } | undefined)
+    return store.listForDisplay(opts as { status?: HandoffStatus | HandoffStatus[] } | undefined)
   })
+  // A lista da UI tem o `resumable` eventual (listForDisplay): a filha interrompida
+  // cujo transcript o índice achou depois volta como handoff:updated, e a UI
+  // recarrega sozinha.
+  store.watchResumableGrowth((handoff) => broadcast('handoff:updated', handoff))
+  // Primeira varredura já no registro: quando a UI pede a lista, depois da intro,
+  // o índice costuma estar quente.
+  void transcriptIndex.refresh()
 
   ipcMain.handle('handoffs:get', (_e, id: string): Handoff | null => {
     return store.get(id)

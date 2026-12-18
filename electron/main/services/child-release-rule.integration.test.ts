@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Banco migrado + handoffStore real + readSessionGraphInput: o shape do produtor.
 let testDb: Database.Database
 vi.mock('./db', () => ({ getDb: () => testDb }))
-vi.mock('./transcript-path', () => ({ findTranscriptPath: () => null }))
+vi.mock('./transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 
 import * as handoffStore from './handoff-store'
 import {

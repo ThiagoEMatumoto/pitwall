@@ -8,6 +8,7 @@ let testDb: Database.Database
 vi.mock('../../electron/main/services/db', () => ({ getDb: () => testDb }))
 let transcriptPath: string | null = null
 vi.mock('../../electron/main/services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
   findTranscriptPath: () => transcriptPath,
 }))
 vi.mock('../../electron/main/services/session-activity', () => ({

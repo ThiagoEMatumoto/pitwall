@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PROJECTS_ROOT } from './transcript-path'
@@ -31,6 +32,17 @@ export class TranscriptIndex {
     const hit = this.paths.get(ccSessionId)
     if (hit) return hit
     this.refreshSoon()
+    return null
+  }
+
+  // lookup com a prova de que o arquivo ainda existe: a varredura nunca remove nada,
+  // então um transcript apagado depois de indexado continuaria aqui. Custa um
+  // existsSync por acerto; o caminho que sumiu é esquecido, e uma varredura futura
+  // pode reencontrá-lo.
+  locate(ccSessionId: string): string | null {
+    const hit = this.lookup(ccSessionId)
+    if (hit === null || existsSync(hit)) return hit
+    this.paths.delete(ccSessionId)
     return null
   }
 

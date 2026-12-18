@@ -4,7 +4,10 @@ import { migrations } from './migrations/index'
 
 let testDb: Database.Database
 vi.mock('./db', () => ({ getDb: () => testDb }))
-vi.mock('./transcript-path', () => ({ findTranscriptPath: () => null }))
+vi.mock('./transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 
 import * as store from './handoff-store'
 import * as requests from './handoff-requests'

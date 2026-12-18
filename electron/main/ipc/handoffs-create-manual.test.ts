@@ -40,7 +40,12 @@ vi.mock('../services/db', () => ({
 
 const created: CreateHandoffInput[] = []
 let activeNames: string[] = []
+vi.mock('../services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => null,
+}))
 vi.mock('../services/handoff-store', () => ({
+  watchResumableGrowth: () => () => {},
   create: (input: CreateHandoffInput): Handoff => {
     created.push(input)
     return { ...(input as unknown as Handoff), id: input.id!, status: 'pending' }

@@ -15,6 +15,7 @@ vi.mock('../../../electron/main/services/db', () => ({ getDb: () => testDb }))
 vi.mock('@/features/sessions/Terminal', () => ({ Terminal: () => null }))
 let transcriptPath: string | null = null
 vi.mock('../../../electron/main/services/transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
   findTranscriptPath: () => transcriptPath,
 }))
 const sendMessage = vi.fn()

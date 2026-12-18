@@ -21,13 +21,23 @@ import type { AttentionItem, AttentionLiveSession } from '../../../../shared/typ
 let testDb: Database.Database
 vi.mock('../db', () => ({ getDb: () => testDb }))
 let transcriptPath: string | null = null
-vi.mock('../transcript-path', () => ({ findTranscriptPath: () => transcriptPath }))
+vi.mock('../transcript-path', () => ({
+  PROJECTS_ROOT: '/nonexistent-projects-root',
+  findTranscriptPath: () => transcriptPath,
+}))
 // O serviço lê PTYs e session files só no caminho do app (readAttentionInput);
 // aqui o estado vivo entra por toAttentionLive, o mesmo mapper.
 vi.mock('../session-activity', () => ({ buildSessionsFileIndex: () => new Map() }))
 vi.mock('../live-session-states', () => ({ liveSessionStates: () => new Map() }))
 
 import * as store from '../handoff-store'
+import { transcriptIndex } from '../transcript-index'
+
+// listForAttention é exibição: o `resumable` dele vem do índice de transcripts
+// (locate), não do findTranscriptPath. Os dois enxergam o mesmo `transcriptPath`.
+beforeEach(() => {
+  vi.spyOn(transcriptIndex, 'locate').mockImplementation(() => transcriptPath)
+})
 import * as requestStore from '../handoff-requests'
 import {
   attentionCounters,

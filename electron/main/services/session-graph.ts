@@ -62,7 +62,8 @@ export interface GraphHandoffRow {
   status: HandoffStatus
   current_step: string | null
   created_at: number
-  // Só 'interrupted' com transcript da filha no disco (isResumableChild). O
+  // Só 'interrupted' com transcript da filha no disco (isResumableChild, no modo
+  // de exibição: eventual, ver TranscriptCheck em handoff-store.ts). O
   // readGraphHandoffs já tira os dispensados.
   resumable?: boolean
 }
@@ -629,7 +630,7 @@ function readGraphHandoffs(db: Database.Database, now: number): GraphHandoffRow[
     ) as GraphHandoffRow[]
   return rows.map((h) =>
     h.status === 'interrupted'
-      ? { ...h, resumable: isResumableChild(h.status, h.child_session_id) }
+      ? { ...h, resumable: isResumableChild(h.status, h.child_session_id, 'display') }
       : h,
   )
 }
