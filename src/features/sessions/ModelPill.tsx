@@ -134,7 +134,7 @@ export function ModelPill({
         onClick={() => setOpen((v) => !v)}
         title={[hiddenValue, pendingHint ?? baseTitle].filter(Boolean).join(' — ')}
         aria-label={hiddenValue ?? undefined}
-        className={`flex items-center gap-1 rounded-full border py-0.5 text-[10px] transition hover:border-[var(--color-accent)]/50 hover:text-[var(--color-accent)] ${pad} ${
+        className={`focus-ring flex items-center gap-g1 rounded-full border py-g0h text-caption transition hover:border-[var(--color-accent)]/50 hover:text-[var(--color-accent)] ${pad} ${
           pendingHint ? 'relative' : ''
         } ${hasPending ? 'border-[var(--color-accent)]/50' : 'border-[var(--color-border)]'} ${
           dim ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-text)]'
@@ -152,7 +152,7 @@ export function ModelPill({
           // Pulsa só quando a troca está sendo aplicada AGORA (sessão ociosa).
           <span
             aria-hidden
-            className={`absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] ${
+            className={`absolute -right-g0h -top-g0h h-[6px] w-[6px] rounded-full bg-[var(--color-accent)] ${
               canSwitch ? 'animate-pulse' : ''
             }`}
           />

@@ -8,7 +8,7 @@ import type { PanelTier } from './use-panel-tier'
 //            o controle fica mudo pra quem usa leitor de tela.
 export function pillDensity(tier: PanelTier) {
   return {
-    pad: tier === 'wide' ? 'px-2' : 'px-1.5',
+    pad: tier === 'wide' ? 'px-g2' : 'px-g1',
     showCaret: tier === 'wide',
     showLabel: tier !== 'narrow',
   }

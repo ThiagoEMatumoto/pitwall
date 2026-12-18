@@ -10,7 +10,7 @@ import {
 import { flushSync } from 'react-dom'
 import { ChevronRight, CornerDownLeft, Image as ImageIcon, Loader, TextCursorInput, X } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
-import { Button, GradientBorder } from '@/features/brand'
+import { IconButton, Surface } from '@/components/ui/primitives'
 import { sendToApi, sessionsApi } from '@/lib/ipc'
 import { revealChildOnUserMessage } from '@/features/handoffs/reveal-child'
 import { perfCount } from '@/lib/perf-probe'
@@ -702,9 +702,9 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
   return (
     <div
       data-composer-dock
-      className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-2 pb-1 pt-2"
+      className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-g2 pb-g1 pt-g2"
     >
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-g1">
         {collapsible && (
           <button
             type="button"
@@ -715,7 +715,7 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 : 'Recolher o compositor (mantém a barra de controles)'
             }
             aria-label={collapsed ? 'Expandir o compositor' : 'Recolher o compositor'}
-            className="flex shrink-0 items-center rounded p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-accent)]"
+            className="flex shrink-0 items-center rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-accent)] focus-ring"
           >
             <Icon
               as={ChevronRight}
@@ -727,29 +727,29 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
         <div className="min-w-0 flex-1">{toolbar}</div>
       </div>
       {!collapsed && attached.length > 0 && (
-        <div className="mb-1 flex flex-wrap gap-1.5 px-1">
+        <div className="mb-g1 flex flex-wrap gap-g1 px-g1">
           {attached.map((att, i) => (
             <span
               key={`${att.name}-${i}`}
-              className="flex items-center gap-1.5 rounded bg-[var(--color-surface-2)] py-0.5 pl-0.5 pr-1.5 text-[10px] text-[var(--color-text-dim)]"
+              className="flex items-center gap-g1 rounded-control bg-[var(--color-surface-2)] py-g0h pl-g0h pr-g1 text-caption text-[var(--color-text-dim)]"
               title="Imagem anexada — o caminho foi inserido no prompt"
             >
               {att.previewUrl ? (
                 <img
                   src={att.previewUrl}
                   alt={att.name}
-                  className="h-7 w-7 rounded border border-[var(--color-border)] object-cover"
+                  className="h-g6 w-g6 rounded-control border border-[var(--color-border)] object-cover"
                 />
               ) : (
-                <span className="flex h-7 w-7 items-center justify-center rounded border border-[var(--color-border)] text-[var(--color-text-dim)]">
+                <span className="flex h-g6 w-g6 items-center justify-center rounded-control border border-[var(--color-border)] text-[var(--color-text-dim)]">
                   <Icon as={ImageIcon} size={14} />
                 </span>
               )}
-              <span className="max-w-32 truncate">{att.name}</span>
+              <span className="max-w-g32 truncate">{att.name}</span>
               <button
                 type="button"
                 onClick={() => removeAttachment(i)}
-                className="hover:text-[var(--color-text)]"
+                className="hover:text-[var(--color-text)] focus-ring"
                 title="Remover indicador (não apaga o caminho do prompt)"
               >
                 <Icon as={X} size={10} />
@@ -761,7 +761,7 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
       {!collapsed && (routedTo || routeNotice) && (
         <div
           data-testid="composer-route"
-          className="mb-1 flex min-w-0 items-center gap-2 px-1 text-[11px] text-[var(--color-text-dim)]"
+          className="mb-g1 flex min-w-0 items-center gap-g2 px-g1 text-caption text-[var(--color-text-dim)]"
         >
           {routedTo && (
             <>
@@ -774,20 +774,20 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
       )}
       {!collapsed && (
         <>
-          {/* Anel de foco por fora da borda da marca: diz onde o teclado está sem
-              mudar a altura do dock (o xterm por baixo refaria o fit). */}
-          <div className="rounded-[12px] transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)] motion-reduce:transition-none">
-          <GradientBorder
-            radius={12}
-            innerBg="var(--color-bg)"
-            className="w-full"
-            style={{ display: 'block', width: '100%' }}
-            innerClassName="flex items-end gap-2 px-2.5 py-2"
+          {/* Anel de foco por fora do campo: diz onde o teclado está sem mudar a
+              altura do dock (o xterm por baixo refaria o fit). Fica no wrapper para
+              não trocar a sombra de elevação do Surface. */}
+          <div className="rounded-panel transition-shadow duration-(--duration-base) focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)] motion-reduce:transition-none">
+          <Surface
+            material="floating"
+            elevation={2}
+            radius="panel"
+            className="flex w-full items-end gap-g2 px-g3 py-g2"
           >
             <div className="relative min-w-0 flex-1">
               <MentionMenu
                 menu={mention}
-                className="absolute bottom-full left-0 mb-3"
+                className="absolute bottom-full left-0 mb-g3"
                 onPick={(p) => applyMention(p.token, p.replacement)}
               />
               {/* Placeholder da marca: texto + cursor piscante (pw-cursor). Overlay
@@ -796,14 +796,14 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
               {text.length === 0 && (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute left-0 top-0 flex items-center font-mono text-sm leading-[1.5] text-[var(--color-text-dim)]"
+                  className="pointer-events-none absolute left-0 top-0 flex items-center font-mono text-ui text-[var(--color-text-dim)]"
                 >
                   {hydrating ? (
                     'Recuperando rascunho…'
                   ) : (
                     <>
                       Escreva um prompt…
-                      <span className="pw-cursor ml-0.5 inline-block h-[15px] w-[7px] bg-[var(--color-accent)] align-text-bottom" />
+                      <span className="pw-cursor ml-g0h inline-block h-[15px] w-[7px] bg-[var(--color-accent)] align-text-bottom" />
                     </>
                   )}
                 </div>
@@ -842,7 +842,7 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 rows={compact ? 1 : 2}
                 placeholder=""
                 aria-label="Escreva um prompt — vai pro mesmo claude. Vazio: setas/Esc/Ctrl+C dirigem a TUI."
-                className={`max-h-48 ${compact ? 'min-h-[1.5rem]' : 'min-h-[2.5rem]'} w-full resize-none overflow-auto border-0 bg-transparent p-0 font-mono text-sm text-[var(--color-text)] outline-none`}
+                className={`max-h-g48 ${compact ? 'min-h-g5' : 'min-h-[36px]'} w-full resize-none overflow-auto border-0 bg-transparent p-0 font-mono text-ui text-[var(--color-text)] outline-none`}
                 onKeyDown={(e) => {
                   // Não deixa atalhos globais/terminal interceptarem enquanto compõe.
                   e.stopPropagation()
@@ -911,37 +911,37 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 }}
               />
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-g1">
               {/* Inserir é ação secundária: ícone com tooltip ao lado do Enviar,
                   não um rótulo solto embaixo dele. */}
               {!compact && (
-                <Button
+                <IconButton
                   variant="ghost"
                   size="sm"
                   onClick={() => void insertOnly()}
-                  aria-label="Inserir sem enviar"
+                  label="Inserir sem enviar"
                   title="Inserir sem enviar: põe o texto no prompt do claude para você revisar e apertar Enter"
-                >
-                  <Icon as={TextCursorInput} size={13} />
-                </Button>
+                  icon={<Icon as={TextCursorInput} size={13} />}
+                />
               )}
-              <Button
+              <IconButton
                 variant="primary"
                 size="sm"
                 onClick={submit}
+                label={sending ? 'Enviando' : 'Enviar'}
                 title={hint}
                 disabled={sending || text.trim().length === 0}
                 aria-busy={sending}
-              >
-                <Icon
-                  as={sending ? Loader : CornerDownLeft}
-                  size={13}
-                  className={sending ? 'animate-spin motion-reduce:animate-none' : undefined}
-                />
-                {sending ? 'Enviando' : 'Enviar'}
-              </Button>
+                icon={
+                  <Icon
+                    as={sending ? Loader : CornerDownLeft}
+                    size={13}
+                    className={sending ? 'animate-spin motion-reduce:animate-none' : undefined}
+                  />
+                }
+              />
             </div>
-          </GradientBorder>
+          </Surface>
           </div>
         </>
       )}
