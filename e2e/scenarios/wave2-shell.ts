@@ -79,6 +79,9 @@ const WIDTHS = [
 ] as const
 const PERF_MS = 30_000
 const ONLY_THEMES = process.env.W2_ONLY_THEMES === '1'
+// W2_RECAP=1: boot + sessões + as 4 telas da conferência final (Home no Claro,
+// Métricas cheia, menu do Pista, Pista a 900 px em Projetos), com as medidas de cada.
+const RECAP = process.env.W2_RECAP === '1'
 const ACT = 8000
 // As 15 funções do Pista (numeração do PistaDock.test.tsx).
 const PISTA_FNS = [
@@ -599,6 +602,158 @@ const watchdog = setTimeout(() => {
   void finish(2)
 }, 20 * 60_000)
 let finishing: Promise<void> | null = null
+// Contêiner rolável mais próximo de um elemento (o padding do Pista vai nele).
+async function scrollPadding(selector: string) {
+  return page.evaluate((selector) => {
+    let el = document.querySelector(selector) as HTMLElement | null
+    while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement
+    const dockEl = document.querySelector('[data-testid="pista-dock"]') as HTMLElement | null
+    const sizer = dockEl?.previousElementSibling as HTMLElement | null
+    return {
+      achou: !!el,
+      paddingBottom: el ? parseFloat(getComputedStyle(el).paddingBottom) : null,
+      paddingTop: el ? parseFloat(getComputedStyle(el).paddingTop) : null,
+      overlapVar: getComputedStyle(el ?? document.documentElement)
+        .getPropertyValue('--pista-overlap')
+        .trim(),
+      sobreposicao: dockEl && sizer ? dockEl.offsetHeight - sizer.offsetHeight : null,
+    }
+  }, selector)
+}
+
+async function recap() {
+  const setThemeId = async (id: string) => {
+    await page.evaluate((id) => (window as any).api.prefs.set('theme', { presetId: id }), id)
+    await page.reload()
+    await waitBoot()
+    await requireFrames(`tema ${id}`)
+    await sleep(900)
+  }
+  const temaOriginal = await page.evaluate(() => (window as any).api.prefs.get('theme'))
+
+  // 1. Home no Claro: linha 01 da Torre neutra (atenção só na barra) e nada
+  //    inalcançável sob o Pista expandido.
+  phase = 'recap-home-claro'
+  await setWin(1600, 1000)
+  await setThemeId('paper')
+  await goArea('overview')
+  await ensurePistaExpanded(true)
+  await sleep(1200)
+  const linha01 = await page.evaluate(() => {
+    const row = document.querySelector('[data-testid="tower-row"][data-state="your-turn"]')
+    if (!row) return null
+    const cs = getComputedStyle(row)
+    return { fundo: cs.backgroundImage, cor: cs.backgroundColor, barra: cs.boxShadow }
+  })
+  const padHome = await scrollPadding('[data-testid="timing-tower"]')
+  await shot('r1-home-claro')
+  item(
+    'r1-home-claro',
+    (!linha01 || linha01.fundo === 'none') &&
+      padHome.achou &&
+      (padHome.sobreposicao ?? 0) > 0 &&
+      // pb = respiro base (o mesmo do pt) + a sobreposição do Pista expandido.
+      Math.abs(
+        (padHome.paddingBottom ?? 0) - (padHome.paddingTop ?? 0) - (padHome.sobreposicao ?? 0),
+      ) <= 1
+      ? 'PASS'
+      : 'FAIL',
+    { linha01, padHome },
+  )
+
+  // 2. Métricas cheia (tema original).
+  phase = 'recap-metricas'
+  await setThemeId((temaOriginal as any)?.presetId ?? 'slate')
+  await goArea('metrics')
+  await page
+    .locator('section[aria-label="Modelos"]')
+    .waitFor({ state: 'visible', timeout: 20_000 })
+    .catch(() => notes.push('recap: bloco Modelos não apareceu em 20 s'))
+  await sleep(800)
+  const padMet = await scrollPadding('section[aria-label="Modelos"]')
+  await shot('r2-metricas-full')
+  item('r2-metricas-full', padMet.achou ? 'PASS' : 'FAIL', { padMet })
+
+  // 3. Menu do Pista parado (fim da animação de entrada): opaco o bastante para ler.
+  phase = 'recap-menu'
+  await goArea('overview')
+  await ensurePistaExpanded(true)
+  await openPistaMenu()
+  await sleep(600)
+  const menu = await page.evaluate(() => {
+    const panel = document
+      .querySelector('[data-testid="session-strip-focus-toggle"]')
+      ?.closest('[role="dialog"]') as HTMLElement | null
+    if (!panel) return null
+    const cs = getComputedStyle(panel)
+    return {
+      animacoes: panel.getAnimations().map((a) => a.playState),
+      opacidade: cs.opacity,
+      fundo: cs.backgroundColor,
+      blur: cs.backdropFilter,
+      gpuOff: document.documentElement.classList.contains('gpu-off'),
+    }
+  })
+  await shot('r3-menu-pista')
+  await closePistaMenu()
+  const alpha = (c: string | undefined) => {
+    const m = /rgba?\([^)]*?,\s*([\d.]+)\)$/.exec(c ?? '')
+    return m ? Number(m[1]) : 1
+  }
+  item(
+    'r3-menu-pista',
+    !!menu &&
+      menu.animacoes.every((p) => p === 'finished') &&
+      menu.opacidade === '1' &&
+      alpha(menu.fundo) >= 0.9 &&
+      (menu.gpuOff || menu.blur !== 'none')
+      ? 'PASS'
+      : 'FAIL',
+    { menu },
+  )
+
+  // 4. Pista a 900 px expandido em Projetos: transitório (Esc devolve o foco, clicar
+  //    fora e escolher card recolhem).
+  phase = 'recap-pista-900'
+  await setWin(900, 1000)
+  await goArea('projects')
+  await ensurePistaExpanded(false)
+  await sleep(500)
+  const composer = page.locator('textarea').first()
+  await composer.focus().catch(() => {})
+  const origem = await page.evaluate(() => document.activeElement?.tagName ?? null)
+  await page.keyboard.press('Control+j')
+  await sleep(900)
+  await shot('r4-pista-900-projetos')
+  const abriu = await dock.getAttribute('data-expanded')
+  await page.keyboard.press('Escape')
+  await sleep(700)
+  const esc = {
+    estado: await dock.getAttribute('data-expanded'),
+    foco: await page.evaluate(() => document.activeElement?.tagName ?? null),
+  }
+  await ensurePistaExpanded(true)
+  await page.mouse.click(450, 300)
+  await sleep(700)
+  const fora = await dock.getAttribute('data-expanded')
+  await ensurePistaExpanded(true)
+  await dock.locator('[data-pista-card-main]').first().click({ timeout: ACT })
+  await sleep(700)
+  const card = await dock.getAttribute('data-expanded')
+  item(
+    'r4-pista-900-transitorio',
+    abriu === 'true' &&
+      esc.estado === 'false' &&
+      esc.foco === origem &&
+      fora === 'false' &&
+      card === 'false'
+      ? 'PASS'
+      : 'FAIL',
+    { origem, abriu, esc, fora, card },
+  )
+  await setWin(1600, 1000)
+}
+
 async function finish(code: number) {
   finishing ??= (async () => {
     clearTimeout(watchdog)
@@ -608,7 +763,7 @@ async function finish(code: number) {
       ...Object.entries(items).map(([k, v]) => ({ k: `item ${k}`, s: v.status })),
       ...Object.entries(pista).map(([k, v]) => ({ k: `pista ${k}`, s: v.status })),
     ]
-    const expectedFns = ONLY_THEMES ? [] : ONLY_15 ? ['15-vazio-encerradas'] : PISTA_FNS
+    const expectedFns = ONLY_THEMES || RECAP ? [] : ONLY_15 ? ['15-vazio-encerradas'] : PISTA_FNS
     const notRun = expectedFns.filter((k) => !(k in pista))
     const summary = {
       pass: rows.filter((r) => r.s === 'PASS').length,
@@ -994,7 +1149,7 @@ try {
 
   // ================= 15. vazio; encerradas saem =================
   // W2_SKIP_15=1: roda por último, sozinho, na rodada W2_ONLY_15=1 (com a sonda de foco).
-  if (SKIP_15) fn('15-vazio-encerradas', 'N-A', { motivo: 'roda por último em W2_ONLY_15' })
+  if (SKIP_15 || RECAP) fn('15-vazio-encerradas', 'N-A', { motivo: 'roda por último em W2_ONLY_15' })
   else await step15()
   // W2_ONLY_15=1: só boot + passo 15; finish() encerra o processo.
   if (ONLY_15) {
@@ -1104,6 +1259,12 @@ try {
   // W2_ONLY_THEMES=1: refeita só dos temas (as fases 4-10 já valeram noutra rodada).
   // Sem o bloco do Pista, as extras nascem já (no fluxo completo, depois do 13).
   if (ONLY_THEMES) await spawnExtras()
+  if (RECAP) {
+    await spawnExtras()
+    await recap()
+    phase = 'fim'
+    await finish(0)
+  }
   if (!ONLY_THEMES) {
     // ================= 4. Pista =================
     phase = 'pista'

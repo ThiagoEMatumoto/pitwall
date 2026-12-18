@@ -47,11 +47,9 @@ const STATE_TEXT: Record<TowerState, string> = {
   idle: 'text-[var(--color-text-dim)]',
 }
 
-const YOUR_TURN_ROW: CSSProperties = {
-  background:
-    'linear-gradient(90deg, color-mix(in srgb, var(--color-flag-attention) 12%, transparent), color-mix(in srgb, var(--color-flag-attention) 2%, transparent) 60%)',
-  boxShadow: 'inset 3px 0 0 var(--color-flag-attention)',
-}
+// Linha neutra: a atenção fica só na barra (e no ponto/rótulo do estado). O degradê
+// de atenção no fundo ficava bege/oliva no tema Claro.
+const YOUR_TURN_ROW: CSSProperties = { boxShadow: 'inset 3px 0 0 var(--color-flag-attention)' }
 
 const ERROR_ROW: CSSProperties = { boxShadow: 'inset 3px 0 0 var(--color-flag-error)' }
 

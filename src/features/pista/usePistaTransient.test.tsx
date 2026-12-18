@@ -1,0 +1,91 @@
+import { act, fireEvent, render } from '@testing-library/react'
+import { useRef } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/lib/ipc', () => ({
+  prefsApi: { get: () => Promise.resolve(null), set: () => Promise.resolve() },
+}))
+
+const { usePistaStore } = await import('./pista-store')
+const { usePistaTransient } = await import('./usePistaTransient')
+
+function Harness({ context }: { context: 'projects' | 'other' }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const expanded = usePistaStore((s) => s.expanded[context])
+  usePistaTransient(context === 'projects' && expanded, context, rootRef)
+  return (
+    <>
+      <textarea aria-label="composer" />
+      <button type="button">fora</button>
+      <div role="menu">
+        <button type="button">item do menu</button>
+      </div>
+      <div ref={rootRef} data-pista-dock={context}>
+        <button type="button" data-pista-card-main aria-label="card">
+          card
+        </button>
+      </div>
+    </>
+  )
+}
+
+const el = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!
+const byText = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === text)!
+const expanded = (context: 'projects' | 'other') => usePistaStore.getState().expanded[context]
+
+beforeEach(() => {
+  usePistaStore.setState({
+    expanded: { projects: true, other: true },
+    loaded: true,
+    touched: [],
+    focusNonce: 0,
+  })
+})
+afterEach(() => vi.useRealTimers())
+
+describe('Pista transitório em Projetos', () => {
+  it('Esc no dock recolhe e devolve o foco para onde estava', () => {
+    render(<Harness context="projects" />)
+    el('composer').focus()
+    el('card').focus()
+    fireEvent.keyDown(el('card'), { key: 'Escape' })
+    expect(expanded('projects')).toBe(false)
+    expect(document.activeElement).toBe(el('composer'))
+  })
+
+  it('Esc fora do dock (no terminal/composer) não recolhe', () => {
+    render(<Harness context="projects" />)
+    el('composer').focus()
+    fireEvent.keyDown(el('composer'), { key: 'Escape' })
+    expect(expanded('projects')).toBe(true)
+  })
+
+  it('clicar fora recolhe; clicar num overlay (menu) não', () => {
+    render(<Harness context="projects" />)
+    fireEvent.pointerDown(byText('item do menu'))
+    expect(expanded('projects')).toBe(true)
+    fireEvent.pointerDown(byText('fora'))
+    expect(expanded('projects')).toBe(false)
+  })
+
+  it('escolher um card recolhe depois do clique', () => {
+    vi.useFakeTimers()
+    render(<Harness context="projects" />)
+    fireEvent.click(el('card'))
+    expect(expanded('projects')).toBe(true)
+    act(() => vi.runAllTimers())
+    expect(expanded('projects')).toBe(false)
+  })
+
+  it('fora de Projetos o Pista expandido fica (é o repouso da Home)', () => {
+    vi.useFakeTimers()
+    render(<Harness context="other" />)
+    el('card').focus()
+    fireEvent.keyDown(el('card'), { key: 'Escape' })
+    fireEvent.pointerDown(byText('fora'))
+    fireEvent.click(el('card'))
+    act(() => vi.runAllTimers())
+    expect(expanded('other')).toBe(true)
+  })
+})

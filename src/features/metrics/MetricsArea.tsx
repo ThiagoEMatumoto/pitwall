@@ -147,7 +147,8 @@ export function MetricsArea() {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto p-g4">
+      {/* O padding de baixo soma o quanto o Pista expandido cobre (--pista-overlap). */}
+      <div className="flex-1 overflow-y-auto px-g4 pt-g4 pb-[calc(var(--spacing-g4)_+_var(--pista-overlap,0px))]">
         {error && (
           <div className="mb-g4">
             <Notice tone="danger">Falha ao carregar métricas: {error}</Notice>

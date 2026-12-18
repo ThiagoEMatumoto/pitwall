@@ -42,10 +42,10 @@ describe('TotalsCards', () => {
     expect(value.style.color).toBe('var(--color-text)')
   })
 
-  it('números usam numeric-tabular, não font-mono', () => {
+  it('números dos cards são estáticos: sem numeric-tabular nem font-mono', () => {
     render(<TotalsCards totals={computeTotals([makeRow({ turns: 2 })])} />)
     for (const value of screen.getAllByTestId('totals-value')) {
-      expect(value.className).toContain('numeric-tabular')
+      expect(value.className).not.toContain('numeric-tabular')
       expect(value.className).not.toContain('font-mono')
     }
   })

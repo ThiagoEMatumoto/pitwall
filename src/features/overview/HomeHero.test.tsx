@@ -147,6 +147,13 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
     expect(within(kpis).getAllByText('—')).toHaveLength(3)
   })
 
+  it('data/hora e contadores do hero são estáticos: algarismos proporcionais', () => {
+    publish([])
+    hero()
+    expect(screen.getByTestId('home-stamp')).not.toHaveClass('numeric-tabular')
+    expect(screen.getByText('1 objetivo ativo').parentElement).not.toHaveClass('numeric-tabular')
+  })
+
   it('com pouca largura (container /home) o título desce um degrau e os KPIs vão a 2 colunas', () => {
     publish([])
     hero()

@@ -85,7 +85,7 @@ function HeroStamp() {
   return (
     <span
       data-testid="home-stamp"
-      className="text-caption numeric-tabular text-[var(--color-text-dim)]"
+      className="text-caption text-[var(--color-text-dim)]"
     >
       {heroStamp(new Date(now))}
     </span>
@@ -99,7 +99,7 @@ function plural(n: number, one: string, many: string): string {
 // Contadores do agregado (antes eram os chips do hero).
 function CountsLine({ counts }: { counts: OverviewCounts }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-ui numeric-tabular text-[var(--color-text-dim)]">
+    <p className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-ui text-[var(--color-text-dim)]">
       <span>{plural(counts.activeObjectives, 'objetivo ativo', 'objetivos ativos')}</span>
       <span aria-hidden>·</span>
       <span>{plural(counts.pendingTasks, 'pendência', 'pendências')}</span>

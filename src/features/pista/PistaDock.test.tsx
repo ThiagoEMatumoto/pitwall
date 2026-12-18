@@ -124,6 +124,8 @@ function setup(
     activePaneId?: string | null
     onOpenSwitcher?: () => void
     onNewSession?: () => void
+    // A forma do AppShell: a coluna é pai do slot (e da linha do conteúdo).
+    inShell?: boolean
   } = {},
 ) {
   h.all = [...h.sessions, ...h.background]
@@ -137,13 +139,22 @@ function setup(
     focusPaneId: opts.focusPaneId ?? null,
     focusOrOpenSession: openSession,
   })
-  return render(
+  const dock = (
     <PistaDock
       context={opts.context ?? 'other'}
       onOpenSwitcher={opts.onOpenSwitcher ?? (() => {})}
       onNewSession={opts.onNewSession ?? (() => {})}
       activePaneId={opts.activePaneId ?? null}
-    />,
+    />
+  )
+  return render(
+    opts.inShell ? (
+      <div data-testid="shell-column">
+        <div data-pista-slot>{dock}</div>
+      </div>
+    ) : (
+      dock
+    ),
   )
 }
 
@@ -1363,5 +1374,96 @@ describe('Pista — dock', () => {
 
     act(() => togglePista('other'))
     expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
+  })
+})
+
+// Expandido em repouso, o painel cobre o fim do conteúdo das áreas: o Pista publica
+// a sobreposição (painel menos a reserva) como --pista-overlap na coluna do shell,
+// e as áreas roláveis a somam ao padding de baixo (OverviewArea.test.tsx).
+describe('Pista — sobreposição no conteúdo', () => {
+  // jsdom não tem layout: o painel mede 120 e a reserva 54, sobreposição de 66.
+  const heights = { panel: 120, reserve: 54 }
+  let restore = () => {}
+  beforeEach(() => {
+    heights.panel = 120
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.matches('[data-pista-dock]')) return heights.panel
+        if (this.nextElementSibling?.matches('[data-pista-dock]')) return heights.reserve
+        return 0
+      })
+    restore = () => spy.mockRestore()
+  })
+  afterEach(() => restore())
+
+  const column = () => screen.getByTestId('shell-column')
+  const overlap = () => column().style.getPropertyValue('--pista-overlap')
+  const surface = () =>
+    screen.getByTestId('pista-dock').querySelector<HTMLElement>('[data-pista-surface]')!
+  // Sem o index.css no jsdom, a duração da animação vem posta na superfície.
+  const animateFor = (duration: string) =>
+    surface().style.setProperty('animation-duration', duration)
+
+  it('expandir: o painel cresce por cima e a sobreposição só entra no fim da animação; recolher a zera já no início', () => {
+    h.sessions.push(named('a'))
+    usePistaStore.setState({ expanded: { projects: false, other: false } })
+    setup({ inShell: true })
+    expect(overlap()).toBe('0px')
+
+    animateFor('320ms')
+    fireEvent.click(screen.getByTestId('pista-toggle'))
+    expect(screen.getByTestId('pista-dock').dataset.motion).toBe('grow')
+    expect(overlap()).toBe('0px')
+    fireEvent.animationEnd(surface())
+    expect(overlap()).toBe('66px')
+
+    fireEvent.click(screen.getByTestId('pista-toggle'))
+    expect(screen.getByTestId('pista-dock').dataset.motion).toBe('shrink')
+    expect(overlap()).toBe('0px')
+  })
+
+  it('reduced-motion (duração zero): a sobreposição entra logo ao expandir', () => {
+    usePistaStore.setState({ expanded: { projects: false, other: false } })
+    setup({ inShell: true })
+    animateFor('0s')
+    fireEvent.click(screen.getByTestId('pista-toggle'))
+    expect(overlap()).toBe('66px')
+  })
+
+  it('montado já expandido mede logo, e desmontar tira a variável; nos terminais fica zerada mesmo expandido', () => {
+    const { unmount } = setup({ inShell: true })
+    expect(overlap()).toBe('66px')
+    const shell = column()
+    unmount()
+    expect(shell.style.getPropertyValue('--pista-overlap')).toBe('')
+
+    usePistaStore.setState({ expanded: { projects: true, other: true } })
+    setup({ context: 'projects', inShell: true })
+    expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'true')
+    expect(overlap()).toBe('0px')
+  })
+
+  it('em repouso, a altura do expandido muda (cards entram e saem): re-mede', () => {
+    type Observer = ResizeObserver & { callback: ResizeObserverCallback }
+    const Base = globalThis.ResizeObserver as unknown as new (
+      callback: ResizeObserverCallback,
+    ) => Observer
+    const panelObservers: Observer[] = []
+    globalThis.ResizeObserver = class extends Base {
+      observe(target: Element) {
+        if (target.matches('[data-pista-dock]')) panelObservers.push(this)
+        super.observe(target)
+      }
+    } as unknown as typeof ResizeObserver
+    try {
+      setup({ inShell: true })
+      expect(overlap()).toBe('66px')
+      heights.panel = 100
+      for (const o of panelObservers) o.callback([], o)
+      expect(overlap()).toBe('46px')
+    } finally {
+      globalThis.ResizeObserver = Base as unknown as typeof ResizeObserver
+    }
   })
 })

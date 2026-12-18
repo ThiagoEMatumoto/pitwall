@@ -29,13 +29,13 @@ function Card({
       </span>
       <span
         data-testid="totals-value"
-        className="numeric-tabular text-title font-semibold"
+        className="text-title font-semibold"
         style={{ color: muted ? 'var(--color-text-dim)' : 'var(--color-text)' }}
       >
         {value}
       </span>
       {hint && (
-        <span className="numeric-tabular text-caption" style={{ color: 'var(--color-text-dim)' }}>
+        <span className="text-caption" style={{ color: 'var(--color-text-dim)' }}>
           {hint}
         </span>
       )}

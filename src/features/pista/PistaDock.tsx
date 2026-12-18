@@ -15,6 +15,7 @@ import { MAX_ENTER_INDEX, PistaCard, PistaEntry, VISIBLE_CARD_MAIN_SELECTOR } fr
 import { PistaMenu } from './PistaMenu'
 import { usePistaPinsStore } from './pins-store'
 import { clickTogglePista, usePistaStore, type PistaContext } from './pista-store'
+import { usePistaTransient } from './usePistaTransient'
 import { openLiveSession, usePistaModel } from './usePistaModel'
 import { usePistaOverflow } from './usePistaOverflow'
 
@@ -54,6 +55,60 @@ function usePanelMotion(expanded: boolean, panelRef: RefObject<HTMLDivElement | 
   }, [expanded, panelRef])
 }
 
+// Expandido em repouso, o painel cobre o fim do conteúdo das áreas. A sobreposição
+// (painel menos a reserva do slot) vira --pista-overlap na coluna do AppShell, pai
+// do slot e da linha do conteúdo, e as áreas roláveis a somam ao padding de baixo.
+// Ao crescer o painel passa por cima, sem empurrar: a variável só entra quando a
+// animação da superfície termina, e sai já no início do recolher. Nos terminais
+// fica zerada: lá o Pista aberto é passageiro.
+function usePistaOverlap(
+  expanded: boolean,
+  active: boolean,
+  panelRef: RefObject<HTMLDivElement | null>,
+  sizerRef: RefObject<HTMLDivElement | null>,
+) {
+  const wasExpanded = useRef<boolean | null>(null)
+  useLayoutEffect(() => {
+    // Só alternar dispara o crescer (usePanelMotion): montar já expandido, ou
+    // trocar de contexto sem mudar o estado, não anima.
+    const grew = wasExpanded.current === false && expanded
+    wasExpanded.current = expanded
+    const panel = panelRef.current
+    const sizer = sizerRef.current
+    const scope = panel?.closest('[data-pista-slot]')?.parentElement
+    if (!panel || !sizer || !scope) return
+    const publish = (px: number) => scope.style.setProperty('--pista-overlap', `${px}px`)
+    publish(0)
+    if (!expanded || !active) return () => scope.style.removeProperty('--pista-overlap')
+
+    // offsetHeight ignora o scale da superfície: é a caixa de repouso.
+    let settled = false
+    const settle = () => {
+      settled = true
+      publish(panel.offsetHeight - sizer.offsetHeight)
+    }
+    // Cards entrando e saindo mudam a altura do expandido: re-mede em repouso.
+    const observer = new ResizeObserver(() => {
+      if (settled) settle()
+    })
+    observer.observe(panel)
+    const surface = panel.querySelector<HTMLElement>('[data-pista-surface]')
+    // O reduced-motion zera as durações: não há animação a esperar, e o
+    // animationend de uma animação de duração zero não é garantido.
+    const animating =
+      grew &&
+      surface !== null &&
+      parseFloat(getComputedStyle(surface).getPropertyValue('animation-duration')) > 0
+    if (animating) surface.addEventListener('animationend', settle, { once: true })
+    else settle()
+    return () => {
+      observer.disconnect()
+      surface?.removeEventListener('animationend', settle)
+      scope.style.removeProperty('--pista-overlap')
+    }
+  }, [expanded, active, panelRef, sizerRef])
+}
+
 // O Pista: dock de sessões vivas no rodapé (substitui o SessionStrip). O slot do
 // AppShell guarda só a altura do recolhido; expandido, o painel cresce por cima do
 // conteúdo, ancorado embaixo, sem empurrar o composer nem re-medir terminais.
@@ -72,7 +127,12 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
   const newSessionKeys = formatCombo(resolveCombo('session.new', overrides))
   const rootRef = useRef<HTMLDivElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
+  const sizerRef = useRef<HTMLDivElement>(null)
   usePanelMotion(expanded, rootRef)
+  usePistaOverlap(expanded, context !== 'projects', rootRef, sizerRef)
+  // Em Projetos o expandido cobre o rodapé do terminal: Esc, clicar fora e escolher
+  // um card recolhem.
+  usePistaTransient(expanded && context === 'projects', context, rootRef)
 
   useEffect(() => {
     void loadPista()
@@ -193,7 +253,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
     <div className="relative mx-g3 mb-g3">
       {/* Reserva a caixa do recolhido (borda, respiro e uma linha g8): é só essa
           altura que o slot do AppShell mede. */}
-      <div aria-hidden className="invisible box-content h-g8 border p-g2" />
+      <div ref={sizerRef} aria-hidden className="invisible box-content h-g8 border p-g2" />
       <div
         ref={rootRef}
         data-pista-dock={context}

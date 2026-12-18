@@ -92,6 +92,7 @@ html, body, #root {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-ui);
+  font-variant-numeric: lining-nums;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }

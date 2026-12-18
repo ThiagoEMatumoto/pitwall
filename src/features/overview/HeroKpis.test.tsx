@@ -19,14 +19,14 @@ function day(daysAgo: number, tokens: number): MetricsDayPoint {
 const SPARK = 'Tokens por dia nos últimos 7 dias'
 
 describe('HeroKpis', () => {
-  it('rótulos em sentence case e valores sem mono', () => {
+  it('rótulos em sentence case; valores estáticos sem mono nem algarismos tabulares', () => {
     render(<HeroKpis snapshot={snapshotWith([day(0, 1200)])} loading={false} />)
     const kpis = screen.getByTestId('home-kpis')
     for (const label of ['Custo hoje', 'Tokens 7d', 'Sessões 7d']) {
       expect(within(kpis).getByText(label)).toBeInTheDocument()
     }
     const value = within(kpis).getByText('1.2k')
-    expect(value).toHaveClass('numeric-tabular')
+    expect(value).not.toHaveClass('numeric-tabular')
     expect(value).not.toHaveClass('font-mono')
   })
 

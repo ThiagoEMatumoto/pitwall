@@ -91,7 +91,7 @@ function KpiCard({
       <div className="flex items-baseline gap-g2">
         <span
           data-testid="kpi-value"
-          className="numeric-tabular text-title font-semibold"
+          className="text-title font-semibold"
           style={{ color: valueColor }}
         >
           {formatPct(value)}
@@ -99,7 +99,7 @@ function KpiCard({
         {delta && (
           <span
             data-testid="kpi-delta"
-            className="numeric-tabular text-caption font-medium"
+            className="text-caption font-medium"
             style={{ color: deltaColor }}
           >
             {deltaArrow} {formatDelta(delta)}
@@ -129,7 +129,7 @@ function KpiCard({
 
       <span
         data-testid="kpi-target"
-        className="numeric-tabular text-caption"
+        className="text-caption"
         style={{ color: 'var(--color-text-dim)' }}
       >
         Meta &gt; {formatPct(target)}
