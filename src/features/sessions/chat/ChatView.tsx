@@ -1,6 +1,7 @@
 import {
   forwardRef,
   memo,
+  startTransition,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -86,6 +87,8 @@ import {
 import { gateMenuByStatus, menuFingerprint, type TuiMenu } from '../tui-menu-parser'
 import { pickerFingerprint, type TuiHistorySearch, type TuiPicker } from '../tui-picker-parser'
 import {
+  CHAT_FIRST_PAINT_ROWS,
+  CHAT_GROW_ROWS,
   decidedPlanText,
   earlierWindowStart,
   isAtBottom,
@@ -242,7 +245,8 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
     stickRef.current = at
     setStuck(at)
     if (at) setUnseen(false)
-    if (el.scrollTop < EARLIER_ROWS_PX) showEarlierRows()
+    // Enquanto a janela cresce, as linhas de cima já estão a caminho.
+    if (el.scrollTop < EARLIER_ROWS_PX && growFrom === null) showEarlierRows()
   }
   function jumpToLatest() {
     const el = scrollRef.current
@@ -348,7 +352,16 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
   const [windowFrom, setWindowFrom] = useState<number | null>(null)
   const windowStart =
     stale || rows.length === 0 ? null : nextWindowStart(windowFrom, rows.length, stuck)
+  // Ao abrir, a janela começa nas últimas CHAT_FIRST_PAINT_ROWS linhas e cresce por cima
+  // até windowStart (efeitos mais abaixo). growFrom é a primeira linha montada enquanto
+  // ela cresce; null com a janela inteira.
+  const [grownFrom, setGrownFrom] = useState<number | null>(null)
+  let growFrom =
+    windowFrom === null && windowStart !== null ? rows.length - CHAT_FIRST_PAINT_ROWS : grownFrom
+  if (growFrom !== null && (windowStart === null || growFrom <= windowStart)) growFrom = null
   if (windowStart !== windowFrom) setWindowFrom(windowStart)
+  if (growFrom !== grownFrom) setGrownFrom(growFrom)
+  const mountedStart = growFrom ?? windowStart ?? 0
   // Rolagem e posição da primeira linha montada, medidas antes de a janela anterior
   // entrar, pra repor depois do commit. A referência é a linha e não o scrollHeight: o
   // que chega no fim no mesmo commit (streaming) também cresce o scrollHeight.
@@ -375,6 +388,33 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
     if (el && before?.anchor.isConnected)
       el.scrollTop = before.scrollTop + before.anchor.offsetTop - before.anchorTop
   })
+  // Uma fatia por transição: o React renderiza a fatia cedendo a vez e o commit dela fica
+  // pequeno. A primeira linha montada antes da fatia é a referência pra repor a rolagem.
+  const growAnchorRef = useRef<{ row: HTMLElement; top: number } | null>(null)
+  useEffect(() => {
+    if (growFrom === null) return
+    const rowsEl = rowsRef.current
+    const first = rowsEl?.firstElementChild
+    growAnchorRef.current =
+      rowsEl && first instanceof HTMLElement
+        ? { row: first, top: first.offsetTop - rowsEl.offsetTop }
+        : null
+    startTransition(() => setGrownFrom((g) => (g === null ? g : g - CHAT_GROW_ROWS)))
+  }, [growFrom])
+  // A fatia entra acima do que está na tela: colado no fim, segue colado; lendo, a rolagem
+  // anda o que entrou por cima. O scroll anchoring do Chromium fica desligado enquanto a
+  // janela cresce, senão a correção dele e a nossa se somariam.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const rowsEl = rowsRef.current
+    const anchor = growAnchorRef.current
+    growAnchorRef.current = null
+    if (!el) return
+    if (anchor && stickRef.current) el.scrollTop = el.scrollHeight
+    else if (anchor?.row.isConnected && rowsEl)
+      el.scrollTop += anchor.row.offsetTop - rowsEl.offsetTop - anchor.top
+    el.style.overflowAnchor = growFrom === null ? '' : 'none'
+  }, [mountedStart, growFrom])
   // Grupo do turno em andamento: o último, desde que nenhuma resposta ou mensagem
   // do disco tenha vindo depois (linhas que não renderizam e ecos não contam).
   const runningRow = useMemo(() => {
@@ -1251,8 +1291,8 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
               </button>
             )}
             <div ref={rowsRef} data-testid="chat-rows" className="flex min-w-0 flex-col">
-              {rows.slice(windowStart ?? 0).map((row, w) => {
-                const r = (windowStart ?? 0) + w
+              {rows.slice(mountedStart).map((row, w) => {
+                const r = mountedStart + w
                 const node =
                   row.type === 'tools' ? (
                     <ToolGroup
