@@ -1,0 +1,106 @@
+/* Visão Chat — movimento de estado, nunca decorativo: a linha nova chega, o
+   detalhe aberto desliza 4px. Sem fill-mode "both": se a animação não rodar (aba
+   oculta, captura headless), o conteúdo já está visível. Durações de token: o
+   reduced-motion zera as duas. */
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.chat-row-in {
+  animation: chat-in var(--duration-base) var(--ease-enter);
+}
+.chat-reveal {
+  animation: chat-in var(--duration-base) var(--ease-enter);
+}
+
+/* Prosa do agente em text-body: parágrafos sem órfãs e títulos com quebra
+   equilibrada. Os títulos ficam na escala (headline 17 e body 15 semibold) em
+   vez de em relativos, que davam 19,5/17,7/15,75px sobre o corpo de 15.
+   `.markdown-body` no seletor: este arquivo entra antes do index.css (o main
+   importa o App primeiro), então o empate de especificidade com as regras do
+   .markdown-body perderia. */
+.chat-prose p,
+.chat-prose li {
+  text-wrap: pretty;
+}
+.chat-prose h1,
+.chat-prose h2,
+.chat-prose h3 {
+  text-wrap: balance;
+}
+.chat-prose .markdown-body h1 {
+  font-size: var(--text-headline);
+  line-height: var(--text-headline--line-height);
+  letter-spacing: var(--text-headline--letter-spacing);
+}
+.chat-prose .markdown-body h2,
+.chat-prose .markdown-body h3 {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  letter-spacing: var(--text-body--letter-spacing);
+}
+
+/* Skeleton do carregamento: pulso lento de opacidade, não spinner. */
+@keyframes chat-skeleton {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+.chat-skeleton {
+  animation: chat-skeleton 1.4s ease-in-out infinite;
+}
+
+/* Boas-vindas do chat: entrada em stagger + pulso lento no ícone. O pulso é bem
+   mais lento que o animate-pulse do Tailwind de propósito — na velocidade dele
+   o hero é lido como spinner de loading. */
+@keyframes chat-welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.chat-welcome-rise {
+  animation: chat-welcome-rise 0.4s ease-out both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+@keyframes chat-welcome-glow {
+  0%,
+  100% {
+    opacity: 0.75;
+    filter: drop-shadow(0 0 2px var(--color-accent-dim));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 10px var(--color-accent-dim));
+  }
+}
+.chat-welcome-glow {
+  animation:
+    chat-welcome-rise 0.4s ease-out both,
+    chat-welcome-glow 3s ease-in-out 0.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-row-in,
+  .chat-reveal,
+  .chat-skeleton,
+  .chat-welcome-rise,
+  .chat-welcome-glow {
+    animation: none;
+  }
+}

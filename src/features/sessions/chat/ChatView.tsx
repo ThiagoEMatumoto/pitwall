@@ -106,6 +106,7 @@ import {
   type ChatViewState,
   type Echo,
 } from './chat-logic'
+import './chat.css'
 
 export interface ChatViewHandle {
   // Eco otimista: chamado pelo Terminal ao enviar pelo composer em modo chat.
