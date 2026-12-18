@@ -17,6 +17,8 @@ export const MIGRATED_DIRS = [
   'src/features/session-switcher/',
   'src/features/pista/',
   'src/features/metrics/',
+  'src/features/sessions/chat/',
+  'src/features/sessions/voice/',
 ]
 
 function git(root, args) {
