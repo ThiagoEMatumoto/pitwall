@@ -32,9 +32,8 @@ describe('applyThemePref', () => {
     applyThemePref({ presetId: 'paper', accent: '#00AAFF' })
     expect(root.dataset.scheme).toBe('light')
     expect(root.style.getPropertyValue('--color-accent-solid')).toBe('#00AAFF')
-    expect(root.style.getPropertyValue('--color-on-accent-solid')).toBe(
-      getPreset('paper').tokens.bg,
-    )
+    // O bg do Claro lê mal sobre um accent claro: o texto do primário vira tinta.
+    expect(root.style.getPropertyValue('--color-on-accent-solid')).toBe('#1A0A03')
   })
 
   it('keeps --gradient-brand defined for its remaining users', () => {

@@ -53,11 +53,12 @@ export default function App() {
   return (
     <BootSplashGate>
       {/* A toolbar mora no AppShell (coluna à direita da sidebar); sem o shell,
-          a janela sem moldura ainda precisa de arrastar e dos controles. */}
+          a janela sem moldura ainda precisa de arrastar e dos controles: na
+          boas-vindas e no fallback, se o próprio shell quebrar no render. */}
       <div className="flex h-full flex-col">
         {vaultConfigured === false && <MinimalTitleBar />}
         <div className="min-h-0 flex-1">
-          <ErrorBoundary>
+          <ErrorBoundary header={vaultConfigured === false ? undefined : <MinimalTitleBar />}>
             {vaultConfigured === false ? (
               <WelcomeDialog onDone={() => setVaultConfigured(true)} />
             ) : (

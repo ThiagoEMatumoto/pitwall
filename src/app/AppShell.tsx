@@ -1178,11 +1178,14 @@ export function AppShell() {
 
         {/* Rodapé em todas as áreas. A altura medida daqui recua a pilha de toasts. */}
         <div ref={setPistaSlot} data-pista-slot className="shrink-0">
-          <PistaDock
-            context={area === 'projects' ? 'projects' : 'other'}
-            onOpenSwitcher={() => setSwitcherOpen(true)}
-            onNewSession={() => setNewSessionOpen(true)}
-          />
+          {/* Boundary próprio: um card que quebra não leva junto o shell. */}
+          <ErrorBoundary fallback={<PistaFallback />}>
+            <PistaDock
+              context={area === 'projects' ? 'projects' : 'other'}
+              onOpenSwitcher={() => setSwitcherOpen(true)}
+              onNewSession={() => setNewSessionOpen(true)}
+            />
+          </ErrorBoundary>
         </div>
       </div>
 
@@ -1250,6 +1253,25 @@ function AreaView({ area }: { area: Area }) {
     case 'projects':
       return null
   }
+}
+
+// Uma linha no lugar do Pista quebrado: o fallback padrão é uma tela cheia.
+function PistaFallback() {
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-g3 border-t border-[var(--color-border)] px-g4 py-g2 text-label text-[var(--color-text-dim)]"
+    >
+      <span>O Pista falhou ao renderizar.</span>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="focus-ring rounded-control px-g2 py-g1 text-[var(--color-text)] hover:bg-[var(--color-fill-hover)]"
+      >
+        Recarregar
+      </button>
+    </div>
+  )
 }
 
 function EmptyKbd({ combo }: { combo: Combo }) {

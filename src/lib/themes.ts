@@ -1,3 +1,5 @@
+import { contrastRatio, mixHex } from './contrast'
+
 export type ThemeTokenKey =
   | 'bg'
   | 'surface'
@@ -257,14 +259,43 @@ export function xtermTheme(tokens: ThemeTokens): XtermThemeColors {
   return { ...base, black: tokens.surface }
 }
 
+const ACCENT_TEXT_MIN_CONTRAST = 4.5
+const ACCENT_MIX_STEPS = 20
+
+function readsOnSurfaces(color: string, t: ThemeTokens): boolean {
+  return [t.bg, t.surface, t['surface-2']].every(
+    (surface) => contrastRatio(color, surface) >= ACCENT_TEXT_MIN_CONTRAST,
+  )
+}
+
+// O accent é texto/ícone/anel de foco: um customizado que não passa AA sobre as
+// superfícies do preset (ex.: lilás claro no Claro) é puxado em direção ao text
+// do preset até passar. O preenchimento (accent-solid) segue a cor escolhida.
+function readableAccent(accent: string, t: ThemeTokens): string {
+  if (readsOnSurfaces(accent, t)) return accent
+  for (let i = 1; i <= ACCENT_MIX_STEPS; i++) {
+    const candidate = mixHex(accent, t.text, 1 - i / ACCENT_MIX_STEPS)
+    if (readsOnSurfaces(candidate, t)) return candidate
+  }
+  return t.text
+}
+
 export function resolveTokens(pref: ThemePref | null | undefined): ThemeTokens {
-  const preset = getPreset(pref?.presetId ?? DEFAULT_PRESET_ID)
-  if (!pref?.accent) return preset.tokens
+  const t = getPreset(pref?.presetId ?? DEFAULT_PRESET_ID).tokens
+  const custom = pref?.accent
+  if (!custom) return t
+  const accent = readableAccent(custom, t)
+  // Texto do primário: entre a tinta escura, o bg e o text do preset, o que ler
+  // melhor sobre a cor escolhida. O bg do Claro sobre um accent claro dava ~2,4:1;
+  // um accent escuro num tema escuro só lê com o text claro.
+  const onAccentSolid = [PITWALL_ORANGE_INK, t.bg, t.text].reduce((best, c) =>
+    contrastRatio(c, custom) > contrastRatio(best, custom) ? c : best,
+  )
   return {
-    ...preset.tokens,
-    accent: pref.accent,
-    'accent-dim': darken(pref.accent),
-    'accent-solid': pref.accent,
-    'on-accent-solid': preset.tokens.bg,
+    ...t,
+    accent,
+    'accent-dim': darken(accent),
+    'accent-solid': custom,
+    'on-accent-solid': onAccentSolid,
   }
 }

@@ -19,6 +19,9 @@ const DOCK_SELECTOR = '[data-pista-dock]'
 interface PistaState {
   expanded: Record<PistaContext, boolean>
   loaded: boolean
+  // Contextos alternados nesta sessão: o load, que chega depois, não desfaz um
+  // Ctrl+J/clique feito durante o boot.
+  touched: PistaContext[]
   // Pedido de foco no 1º card. Nonce, não booleano: dois pedidos seguidos
   // precisam disparar duas vezes.
   focusNonce: number
@@ -29,6 +32,7 @@ interface PistaState {
 export const usePistaStore = create<PistaState>((set, get) => ({
   expanded: { ...DEFAULT_EXPANDED },
   loaded: false,
+  touched: [],
   focusNonce: 0,
 
   load: async () => {
@@ -37,17 +41,23 @@ export const usePistaStore = create<PistaState>((set, get) => ({
       prefsApi.get<boolean>(PISTA_PREF_KEYS.projects),
       prefsApi.get<boolean>(PISTA_PREF_KEYS.other),
     ])
+    const { expanded, touched } = get()
+    const resolve = (context: PistaContext, persisted: unknown) => {
+      if (touched.includes(context)) return expanded[context]
+      return typeof persisted === 'boolean' ? persisted : DEFAULT_EXPANDED[context]
+    }
     set({
-      expanded: {
-        projects: typeof projects === 'boolean' ? projects : DEFAULT_EXPANDED.projects,
-        other: typeof other === 'boolean' ? other : DEFAULT_EXPANDED.other,
-      },
+      expanded: { projects: resolve('projects', projects), other: resolve('other', other) },
       loaded: true,
     })
   },
 
   setExpanded: async (context, value) => {
-    set({ expanded: { ...get().expanded, [context]: value } })
+    const { expanded, touched } = get()
+    set({
+      expanded: { ...expanded, [context]: value },
+      touched: touched.includes(context) ? touched : [...touched, context],
+    })
     await prefsApi.set(PISTA_PREF_KEYS[context], value)
   },
 }))
@@ -60,27 +70,33 @@ function dockElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>(DOCK_SELECTOR)
 }
 
-// Alterna expandido/recolhido do contexto (persistido). Expandir leva o foco ao
-// 1º card; recolher devolve o foco a quem o tinha — só se ele ainda está no
-// dock: se o usuário já foi para outro lugar, puxá-lo de volta seria pior.
+// Atalho do Pista (persistido por contexto). Recolhido → expande e leva o foco
+// ao 1º card. Expandido com o foco fora do dock → só leva o foco ao 1º card: no
+// 'other' o dock já nasce aberto, e recolher ali tirava o atalho de chegar nele.
+// Expandido com o foco dentro → recolhe e devolve o foco a quem o tinha.
 export function togglePista(context: PistaContext): void {
   const state = usePistaStore.getState()
   const active = document.activeElement
-  const dock = dockElement()
-  if (!state.expanded[context]) {
-    focusOrigin =
-      active instanceof HTMLElement && active !== document.body && !dock?.contains(active)
-        ? active
-        : null
-    usePistaStore.setState({ focusNonce: state.focusNonce + 1 })
-    void state.setExpanded(context, true)
-    return
-  }
-  const focusedInDock = active instanceof HTMLElement && dock?.contains(active) ? active : null
-  void state.setExpanded(context, false)
-  if (focusedInDock) {
+  const focusedInDock =
+    active instanceof HTMLElement && dockElement()?.contains(active) ? active : null
+  if (state.expanded[context] && focusedInDock) {
+    void state.setExpanded(context, false)
     if (focusOrigin?.isConnected) focusOrigin.focus()
     else focusedInDock.blur()
+    focusOrigin = null
+    return
   }
-  focusOrigin = null
+  focusOrigin =
+    active instanceof HTMLElement && active !== document.body && !focusedInDock ? active : null
+  usePistaStore.setState({ focusNonce: state.focusNonce + 1 })
+  if (!state.expanded[context]) void state.setExpanded(context, true)
+}
+
+// Botão do dock: pelo mouse só alterna, sem levar o foco ao 1º card. Recolher
+// esquece a origem: um Ctrl+J depois não deve puxar o foco para um lugar antigo.
+export function clickTogglePista(context: PistaContext): void {
+  const state = usePistaStore.getState()
+  const next = !state.expanded[context]
+  if (!next) focusOrigin = null
+  void state.setExpanded(context, next)
 }

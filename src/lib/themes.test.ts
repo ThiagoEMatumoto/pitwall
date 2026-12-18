@@ -62,13 +62,57 @@ describe('resolveTokens', () => {
     expect(resolveTokens({ presetId: 'nope' })).toEqual(getPreset(DEFAULT_PRESET_ID).tokens)
   })
 
-  it('a custom accent also becomes the primary fill, with bg text', () => {
-    for (const presetId of [DEFAULT_PRESET_ID, 'paper']) {
-      const t = resolveTokens({ presetId, accent: CUSTOM_ACCENT })
-      expect(t.accent).toBe(CUSTOM_ACCENT)
-      expect(t['accent-dim']).toBe(darken(CUSTOM_ACCENT))
-      expect(t['accent-solid']).toBe(CUSTOM_ACCENT)
-      expect(t['on-accent-solid']).toBe(getPreset(presetId).tokens.bg)
+  it('a custom accent always becomes the primary fill', () => {
+    for (const p of PRESETS) {
+      expect(
+        resolveTokens({ presetId: p.id, accent: CUSTOM_ACCENT })['accent-solid'],
+        p.label,
+      ).toBe(CUSTOM_ACCENT)
+    }
+  })
+
+  it('Vácuo + a light custom accent keeps it as text, dim and fill, with bg text', () => {
+    const accent = '#9D8CFF'
+    const t = resolveTokens({ presetId: DEFAULT_PRESET_ID, accent })
+    expect(t.accent).toBe(accent)
+    expect(t['accent-dim']).toBe(darken(accent))
+    expect(t['accent-solid']).toBe(accent)
+    expect(t['on-accent-solid']).toBe(getPreset(DEFAULT_PRESET_ID).tokens.bg)
+  })
+
+  // O bg do Claro sobre um accent claro dava ~2,4:1, e o próprio accent como
+  // texto sobre as superfícies claras também ficava abaixo de AA.
+  it('Claro + a light custom accent: ink on the fill and a darker text accent, both AA', () => {
+    const accent = '#9D8CFF'
+    const t = resolveTokens({ presetId: 'paper', accent })
+    expect(t['accent-solid']).toBe(accent)
+    expect(t['on-accent-solid']).toBe(BRAND_ORANGE_INK)
+    expect(contrastRatio(t['on-accent-solid'], t['accent-solid'])).toBeGreaterThanOrEqual(4.5)
+    expect(t.accent).not.toBe(accent)
+    for (const surface of [t.bg, t.surface, t['surface-2']]) {
+      expect(contrastRatio(t.accent, surface), surface).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(t['accent-dim']).toBe(darken(t.accent))
+  })
+
+  // Accent escuro num tema escuro: tinta e bg são escuros, só o text claro lê.
+  it('Vácuo + a dark custom accent puts the light text on the fill, AA', () => {
+    const accent = '#3A2BAA'
+    const t = resolveTokens({ presetId: DEFAULT_PRESET_ID, accent })
+    expect(t['on-accent-solid']).toBe(getPreset(DEFAULT_PRESET_ID).tokens.text)
+    expect(contrastRatio(t['on-accent-solid'], t['accent-solid'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the text accent passes AA on every preset surface, whatever the custom color', () => {
+    for (const p of PRESETS) {
+      for (const accent of [CUSTOM_ACCENT, '#9D8CFF', '#FFE066', '#3A2BAA']) {
+        const t = resolveTokens({ presetId: p.id, accent })
+        for (const surface of [t.bg, t.surface, t['surface-2']]) {
+          expect(contrastRatio(t.accent, surface), `${p.label} ${accent}`).toBeGreaterThanOrEqual(
+            4.5,
+          )
+        }
+      }
     }
   })
 })

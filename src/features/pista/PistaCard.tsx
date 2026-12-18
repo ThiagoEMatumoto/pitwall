@@ -138,7 +138,9 @@ export function PistaCard({
     <span className="grid shrink-0 items-center">
       <span
         data-testid="pista-card-time"
-        className={`col-start-1 row-start-1 justify-self-end whitespace-nowrap font-mono text-caption ${
+        // Largura mínima fixa: "agora" → "há 12min" não muda a largura do card, e
+        // o "+N"/cards cortados (medidos pelo container) não ficam velhos.
+        className={`col-start-1 row-start-1 min-w-g16 justify-self-end whitespace-nowrap text-right font-mono text-caption tabular-nums ${
           waiting ? 'text-flag-attention' : 'text-text-dim'
         } ${hidden ? '' : 'group-focus-within:invisible group-hover:invisible'}`}
       >

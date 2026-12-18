@@ -12,12 +12,15 @@ vi.mock('@/lib/ipc', () => ({
   },
 }))
 
-const { PISTA_PREF_KEYS, togglePista, usePistaStore } = await import('./pista-store')
+const { PISTA_PREF_KEYS, clickTogglePista, togglePista, usePistaStore } = await import(
+  './pista-store'
+)
 
 function reset() {
   usePistaStore.setState({
     expanded: { projects: false, other: true },
     loaded: false,
+    touched: [],
     focusNonce: 0,
   })
 }
@@ -52,6 +55,16 @@ describe('usePistaStore — persistência', () => {
     h.stored = { 'pista.expanded.projects': 'sim' }
     await usePistaStore.getState().load()
     expect(usePistaStore.getState().expanded.projects).toBe(false)
+  })
+
+  // Ctrl+J/clique durante o boot: o load chega depois e não pode desfazer.
+  it('alternar antes das prefs chegarem vence o valor gravado, só naquele contexto', async () => {
+    h.stored = { 'pista.expanded.projects': false, 'pista.expanded.other': false }
+    const loading = usePistaStore.getState().load()
+    togglePista('projects')
+    await loading
+    expect(usePistaStore.getState().expanded).toEqual({ projects: true, other: false })
+    expect(usePistaStore.getState().loaded).toBe(true)
   })
 
   it('alternar grava só o contexto alterado', async () => {
@@ -93,14 +106,56 @@ describe('togglePista', () => {
     expect(document.activeElement).toBe(origin)
   })
 
-  it('foco já fora do dock: recolhe sem puxar o foco de volta', () => {
+  it('expandido com o foco fora do dock → não recolhe, só pede foco no 1º card', () => {
     const { origin, elsewhere } = dom()
     origin.focus()
     togglePista('projects')
     elsewhere.focus()
     togglePista('projects')
+    expect(usePistaStore.getState().expanded.projects).toBe(true)
+    expect(usePistaStore.getState().focusNonce).toBe(2)
+    expect(h.set).toHaveBeenCalledTimes(1)
+  })
+
+  // No 'other' o dock nasce aberto: o 1º Ctrl+J recolhia sem nunca focar.
+  it("'other' já expandido: 1º atalho foca; com o foco no card, o 2º recolhe e devolve", () => {
+    const { origin, card } = dom()
+    origin.focus()
+    togglePista('other')
+    expect(usePistaStore.getState().expanded.other).toBe(true)
+    expect(usePistaStore.getState().focusNonce).toBe(1)
+    expect(h.set).not.toHaveBeenCalled()
+    card.focus()
+    togglePista('other')
+    expect(usePistaStore.getState().expanded.other).toBe(false)
+    expect(document.activeElement).toBe(origin)
+  })
+
+  it('a origem é quem tinha o foco no último atalho vindo de fora do dock', () => {
+    const { origin, card, elsewhere } = dom()
+    origin.focus()
+    togglePista('projects')
+    elsewhere.focus()
+    togglePista('projects')
+    card.focus()
+    togglePista('projects')
     expect(usePistaStore.getState().expanded.projects).toBe(false)
     expect(document.activeElement).toBe(elsewhere)
+  })
+
+  it('recolher pelo mouse esquece a origem', () => {
+    const { origin, card } = dom()
+    origin.focus()
+    togglePista('projects')
+    clickTogglePista('projects')
+    expect(usePistaStore.getState().expanded.projects).toBe(false)
+    clickTogglePista('projects')
+    expect(usePistaStore.getState().focusNonce).toBe(1)
+    card.focus()
+    togglePista('projects')
+    expect(usePistaStore.getState().expanded.projects).toBe(false)
+    expect(document.activeElement).not.toBe(origin)
+    expect(document.activeElement).not.toBe(card)
   })
 
   it('origem que sumiu do DOM: só tira o foco do card', () => {
@@ -115,8 +170,9 @@ describe('togglePista', () => {
 
   it('cada contexto alterna o seu estado', () => {
     dom()
-    togglePista('other')
-    expect(usePistaStore.getState().expanded).toEqual({ projects: false, other: false })
-    expect(usePistaStore.getState().focusNonce).toBe(0)
+    togglePista('projects')
+    expect(usePistaStore.getState().expanded).toEqual({ projects: true, other: true })
+    clickTogglePista('other')
+    expect(usePistaStore.getState().expanded).toEqual({ projects: true, other: false })
   })
 })

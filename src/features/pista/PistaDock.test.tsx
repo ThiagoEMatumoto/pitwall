@@ -252,6 +252,17 @@ describe('Pista — ações do hover', () => {
     }
     expect(time.className.split(/\s+/)).toContain('group-hover:invisible')
   })
+
+  // jsdom não mede: trava o contrato. "agora" → "há 12min" não pode mudar a
+  // largura do card, senão o "+N" e os cortados (medidos pelo container) envelhecem.
+  it('a célula de tempo tem largura mínima fixa e dígitos tabulares', () => {
+    h.sessions.push(makeSession({ name: 'pw' }))
+    setup()
+    const time = within(cards()[0]).getByTestId('pista-card-time')
+    expect(time.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(['min-w-g16', 'tabular-nums', 'text-right']),
+    )
+  })
 })
 
 // 3. Fixada: indicador sempre visível, fora das ações; fixadas primeiro.
@@ -908,5 +919,35 @@ describe('Pista — dock', () => {
     expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
     expect(document.activeElement).toBe(outside)
     outside.remove()
+  })
+
+  it('fora dos terminais (já expandido): Ctrl+J só foca o 1º card; de novo, recolhe', async () => {
+    h.sessions.push(named('a'), named('b'))
+    const outside = document.createElement('textarea')
+    document.body.appendChild(outside)
+    outside.focus()
+    setup({ context: 'other' })
+
+    act(() => togglePista('other'))
+    expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'true')
+    const firstMain = cards()[0].querySelector<HTMLElement>('[data-pista-card-main]')!
+    await waitFor(() => expect(document.activeElement).toBe(firstMain))
+    expect(h.prefsSet).not.toHaveBeenCalledWith('pista.expanded.other', expect.anything())
+
+    act(() => togglePista('other'))
+    expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
+  })
+
+  // Sem card para focar, o foco vai ao botão: senão o atalho nunca recolheria.
+  it('Pista vazio: Ctrl+J leva o foco ao botão de alternar, e o seguinte recolhe', async () => {
+    setup({ context: 'other' })
+
+    act(() => togglePista('other'))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('pista-toggle')))
+
+    act(() => togglePista('other'))
+    expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
   })
 })

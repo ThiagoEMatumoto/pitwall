@@ -10,7 +10,7 @@ import { useKeybindingsStore } from '@/lib/keybindings-store'
 import { BackgroundChildrenChip } from './BackgroundChildrenChip'
 import { CARD_MAIN_SELECTOR, PistaCard, PistaEntry } from './PistaCard'
 import { usePistaPinsStore } from './pins-store'
-import { usePistaStore, type PistaContext } from './pista-store'
+import { clickTogglePista, usePistaStore, type PistaContext } from './pista-store'
 import { openLiveSession, usePistaModel } from './usePistaModel'
 import { fadeMask, usePistaOverflow } from './usePistaOverflow'
 
@@ -26,7 +26,6 @@ interface Props {
 export function PistaDock({ context, onOpenSwitcher, onNewSession }: Props) {
   const expanded = usePistaStore((s) => s.expanded[context])
   const loadPista = usePistaStore((s) => s.load)
-  const setExpanded = usePistaStore((s) => s.setExpanded)
   const focusNonce = usePistaStore((s) => s.focusNonce)
   const model = usePistaModel()
   const togglePin = usePistaPinsStore((s) => s.togglePin)
@@ -40,17 +39,21 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession }: Props) {
   const toggleKeys = formatCombo(resolveCombo('pista.toggle', overrides))
   const newSessionKeys = formatCombo(resolveCombo('session.new', overrides))
   const rootRef = useRef<HTMLDivElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     void loadPista()
   }, [loadPista])
 
-  // Ctrl+J expandiu: o foco vai para o 1º card. rAF porque os cards podem ter
-  // acabado de trocar de densidade nesta mesma renderização.
+  // Ctrl+J pediu foco: vai para o 1º card. rAF porque os cards podem ter acabado
+  // de trocar de densidade nesta mesma renderização. Sem card (Pista vazio), vai
+  // ao botão de alternar, para que o próximo Ctrl+J, já dentro do dock, recolha.
   useEffect(() => {
     if (focusNonce === 0) return
     const frame = requestAnimationFrame(() =>
-      rootRef.current?.querySelector<HTMLElement>(CARD_MAIN_SELECTOR)?.focus(),
+      (
+        rootRef.current?.querySelector<HTMLElement>(CARD_MAIN_SELECTOR) ?? toggleRef.current
+      )?.focus(),
     )
     return () => cancelAnimationFrame(frame)
   }, [focusNonce])
@@ -242,10 +245,10 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession }: Props) {
       </button>
 
       <button
+        ref={toggleRef}
         type="button"
         data-testid="pista-toggle"
-        // Pelo mouse só alterna: o foco não salta para o 1º card (isso é do atalho).
-        onClick={() => void setExpanded(context, !expanded)}
+        onClick={() => clickTogglePista(context)}
         title={`${expanded ? 'Recolher' : 'Expandir'} o Pista (${toggleKeys})`}
         aria-expanded={expanded}
         className="flex shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g1 text-caption text-text-dim transition hover:text-text"
