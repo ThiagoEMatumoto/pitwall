@@ -112,6 +112,7 @@ export function createIntroSound(
   master.gain.value = MASTER_GAIN
   master.connect(ctx.destination)
   let played = false
+  let fadeEndS = Infinity
 
   return {
     play() {
@@ -126,9 +127,14 @@ export function createIntroSound(
     },
     fadeOut(ms) {
       const now = ctx.currentTime
+      const end = now + ms / 1000
+      // O pulo agenda 150ms e, logo depois, a saída pede 200ms: refazer a rampa a
+      // partir do valor atual adiaria o silêncio que o pulo prometeu.
+      if (end >= fadeEndS) return
+      fadeEndS = end
       master.gain.cancelScheduledValues(now)
       master.gain.setValueAtTime(master.gain.value, now)
-      master.gain.linearRampToValueAtTime(0, now + ms / 1000)
+      master.gain.linearRampToValueAtTime(0, end)
     },
     dispose() {
       void ctx.close().catch(() => undefined)

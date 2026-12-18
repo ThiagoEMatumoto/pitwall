@@ -134,6 +134,18 @@ describe('createIntroSound', () => {
     expect(master.gain.calls.at(-1)).toEqual(['linear', 0, 5.3])
   })
 
+  it('o fade da saída não adia o silêncio que o pulo já agendou', () => {
+    const { Ctor, made } = fakeAudio()
+    const sound = createIntroSound(Ctor)!
+    sound.play()
+    const ctx = made.contexts[0]
+    const master = ctx.gains[0]
+    sound.fadeOut(150)
+    ctx.currentTime = 5.06
+    sound.fadeOut(200)
+    expect(master.gain.calls.filter((c) => c[0] === 'linear')).toEqual([['linear', 0, 5.15]])
+  })
+
   it('dispose fecha o contexto', () => {
     const { Ctor, made } = fakeAudio()
     createIntroSound(Ctor)!.dispose()
