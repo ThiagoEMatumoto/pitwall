@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 // Estado do Crew Dock. Persistência leve só de `collapsed` e `width` (mesmo
 // padrão do files-store: localStorage no renderer, sem IPC/DB). Abrir é decisão
-// do usuário — clique ou Ctrl+J. O dock NÃO se abre sozinho: 340px de painel
+// do usuário — clique ou Ctrl+Shift+J. O dock NÃO se abre sozinho: 340px de painel
 // aparecendo por cima da leitura é interrupção grande demais pro aviso que ele
 // carrega, e a trilha de 40px já pulsa com quem espera (ver CrewDock).
 const PERSIST_KEY = 'cm:crew-dock'
@@ -80,7 +80,7 @@ interface CrewDockState {
   width: number
 
   // Card sob o cursor de teclado (id do handoff). Vive aqui, e não no painel,
-  // porque o Ctrl+J chega pelo AppShell — fora da árvore do dock.
+  // porque o Ctrl+Shift+J chega pelo AppShell — fora da árvore do dock.
   focusedId: string | null
   // Alvo aberto no quick look (CrewPeek). null = nenhum overlay.
   peekTarget: PeekTarget | null
@@ -104,7 +104,7 @@ interface CrewDockState {
   setWidth: (width: number) => void
 
   setFocusedId: (id: string | null) => void
-  // Ctrl+J: abre o dock (se preciso) e pede o foco pro card corrente.
+  // Ctrl+Shift+J: abre o dock (se preciso) e pede o foco pro card corrente.
   requestFocus: () => void
   openPeek: (id: string, mode?: CrewPeekMode, opts?: SessionPeekOptions) => void
   openSessionPeek: (sessionId: string, mode?: CrewPeekMode, opts?: SessionPeekOptions) => void
@@ -153,7 +153,7 @@ export const useCrewDockStore = create<CrewDockState>((set, get) => ({
 
   requestFocus: () => {
     // Colapsado não tem card no DOM pra receber foco — expande antes de pedir.
-    // É por aqui que o Ctrl+J continua entrando no dock com uma tecla só.
+    // É por aqui que o Ctrl+Shift+J continua entrando no dock com um atalho só.
     if (get().collapsed) get().expand()
     set({ focusNonce: get().focusNonce + 1 })
   },

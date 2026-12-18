@@ -221,7 +221,7 @@ export function resolveCrewFocus(ids: string[], currentId: string | null): strin
   return ids[0]
 }
 
-// Onde o Ctrl+J pousa. O cursor lembrado vale só se ninguém espera você ou se
+// Onde o Ctrl+Shift+J pousa. O cursor lembrado vale só se ninguém espera você ou se
 // ele já está numa filha que espera: senão o Espaço espiaria a "pronta" de
 // antes enquanto a que precisa de você está no topo. `attentionIds` é o prefixo
 // de orderCrew que precisa de atenção.

@@ -3,12 +3,13 @@ import type { LiveStatus } from '../session-switcher/status-view'
 // Vocabulário da casa (F1) para os grupos de sessão no palette. O header do
 // palette já aplica uppercase — guardamos em caixa normal.
 export const WAITING_GROUP = 'No box · sua vez'
-export const WORKING_GROUP = 'Em pista · trabalhando'
+// "Pista" agora é o nome do dock de sessões; no palette o grupo não pode competir com ele.
+export const WORKING_GROUP = 'Sessões · trabalhando'
 export const FLAG_GROUP = 'Bandeira · atenção'
 export const GARAGE_GROUP = 'Na garagem · ociosa'
 
 // Status vivo → grupo. 'waiting' pede decisão (sua vez); 'working'/'starting'
-// estão em pista; 'idle'/'ended' na garagem. Não há status de erro no modelo,
+// estão andando; 'idle'/'ended' na garagem. Não há status de erro no modelo,
 // então o grupo Bandeira fica vazio e é omitido pela render.
 export function liveSessionGroup(status: LiveStatus): string {
   switch (status) {

@@ -1226,7 +1226,10 @@ try {
       .evaluateAll((els) => els.map((e) => (e as HTMLElement).style.color))
     const tabDots = await page.getByTestId('tab-project-dot').count()
     check(
-      spin.length > 0 && spin.every((c) => !c || c.includes('--color-info')) && tabDots > 0,
+      // Abas giram em --color-info; o Pista usa a bandeira "andando" (Wave 2).
+      spin.length > 0 &&
+        spin.every((c) => !c || c.includes('--color-info') || c.includes('--color-flag-running')) &&
+        tabDots > 0,
       `spinner das abas na cor do status; projeto num dot à parte (${[...new Set(spin)].join(',')}; dots ${tabDots})`,
     )
   }

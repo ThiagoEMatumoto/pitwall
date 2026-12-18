@@ -2,9 +2,19 @@ import { describe, expect, it } from 'vitest'
 import {
   capByGroup,
   GARAGE_GROUP as ENDED_SESSIONS_GROUP,
+  liveSessionGroup,
   SESSION_GROUP_CAPS,
   WAITING_GROUP as LIVE_SESSIONS_GROUP,
 } from './session-results'
+
+// "Pista" é o dock de sessões: o grupo do palette não pode usar a palavra.
+describe('liveSessionGroup', () => {
+  it('trabalhando e iniciando caem em "Sessões · trabalhando"', () => {
+    expect(liveSessionGroup('working')).toBe('Sessões · trabalhando')
+    expect(liveSessionGroup('starting')).toBe('Sessões · trabalhando')
+    expect(liveSessionGroup('working')).not.toMatch(/pista/i)
+  })
+})
 
 function items(group: string, n: number) {
   return Array.from({ length: n }, (_, i) => ({ group, id: `${group}-${i}` }))

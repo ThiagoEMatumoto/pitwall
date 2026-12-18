@@ -216,7 +216,7 @@ function MenuContext({ menu }: { menu: TuiMenu }) {
   return (
     <pre
       data-testid="attention-context"
-      className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 font-mono text-[11px] leading-snug text-[var(--color-text-dim)]"
+      className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 font-mono text-caption leading-snug text-[var(--color-text-dim)]"
     >
       {lines.join('\n')}
     </pre>
@@ -437,7 +437,7 @@ export function AttentionMenuPanel({ item }: { item: AttentionItem }) {
   return (
     <>
       {menu?.question && (
-        <p className="text-[13px] leading-snug" title={menu.question}>
+        <p className="text-ui leading-snug" title={menu.question}>
           {questionPt(stripUnsafeDisplay(menu.question))}
         </p>
       )}

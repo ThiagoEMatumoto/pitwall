@@ -10,7 +10,7 @@ describe('um painel à direita por vez', () => {
     expect(useFeaturePanelStore.getState().openFeatureId).toBe('f1')
   })
 
-  it('expandir a Equipe (clique ou Ctrl+J) fecha o painel da feature', () => {
+  it('expandir a Equipe (clique ou Ctrl+Shift+J) fecha o painel da feature', () => {
     useFeaturePanelStore.getState().open('f1')
     useCrewDockStore.getState().requestFocus()
     expect(useCrewDockStore.getState().collapsed).toBe(false)

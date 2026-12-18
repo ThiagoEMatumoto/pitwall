@@ -287,7 +287,7 @@ function cancelPendingEnd(sessionId: string): void {
   markEndedByUser(sessionId, false)
 }
 
-// Ids na janela de undo do Encerrar. O SessionStrip exclui esses do prune de
+// Ids na janela de undo do Encerrar. O Pista exclui esses do prune de
 // pins: a sessão já sumiu do snapshot (refresh filtra pendingEnds), mas pode
 // voltar via "Desfazer" — e deve voltar ainda fixada.
 export function pendingEndSessionIds(): ReadonlySet<string> {

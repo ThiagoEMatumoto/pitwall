@@ -365,7 +365,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                     inputRef.current?.focus()
                   }}
                   title="Mostrar só mães + filhas que precisam de você"
-                  className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] transition ${
+                  className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-caption transition ${
                     focusOnly
                       ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
                       : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -385,7 +385,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                 <div key={def.id} className="mb-4">
                   <div className="mb-1 flex items-center gap-2 px-2">
                     <span
-                      className={`text-[10px] font-medium uppercase tracking-wide ${
+                      className={`text-caption font-medium uppercase tracking-wide ${
                         def.accent ? 'text-[var(--color-warning)]' : 'text-[var(--color-text-dim)]'
                       }`}
                     >
@@ -393,7 +393,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                     </span>
                     <span
                       data-testid={`switcher-count-${def.id}`}
-                      className="text-[10px] text-[var(--color-text-dim)] opacity-70"
+                      className="text-caption text-[var(--color-text-dim)] opacity-70"
                     >
                       {/* As linhas que estão no grupo: o chip ao lado diz quantas filhas ficam fora. */}
                       {items.length}
@@ -411,7 +411,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
                         // Rótulo fixo (é a contagem); o estado do toggle é o preenchimento e o
                         // check. Trocar o texto ("Equipe na lista") o fazia ora contador, ora botão.
                         title="Mostrar/ocultar sessões da equipe na lista"
-                        className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] transition ${
+                        className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-caption transition ${
                           showCrew
                             ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
                             : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -578,7 +578,7 @@ function SessionRow({
           {motherTitle && !nested && (
             <span
               data-testid="switcher-row-mother-of-child"
-              className="max-w-32 shrink-0 truncate rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-[9px] text-[var(--color-text-dim)]"
+              className="max-w-32 shrink-0 truncate rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-caption text-[var(--color-text-dim)]"
               title={`Filha de ${motherTitle}`}
             >
               ↳ {motherTitle}
@@ -587,7 +587,7 @@ function SessionRow({
           {motherOf !== null && (
             <span
               data-testid="switcher-row-mother"
-              className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--color-accent)] px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-[var(--color-bg)]"
+              className="flex shrink-0 items-center gap-0.5 rounded-full bg-[var(--color-accent)] px-1.5 py-px text-caption font-semibold uppercase tracking-wide text-[var(--color-bg)]"
               title={`Mãe: lidera ${motherOf} ${motherOf === 1 ? 'filha' : 'filhas'} de handoff`}
             >
               <Icon as={Crown} size={10} />
@@ -597,8 +597,8 @@ function SessionRow({
           {crew && (
             <span
               data-testid="switcher-row-crew"
-              className="flex shrink-0 items-center gap-0.5 rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-[9px] text-[var(--color-text-dim)]"
-              title="Filha de handoff: fica na Equipe (Ctrl+J)"
+              className="flex shrink-0 items-center gap-0.5 rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-caption text-[var(--color-text-dim)]"
+              title="Filha de handoff: fica na Equipe (Ctrl+Shift+J)"
             >
               <Icon as={Users} size={10} />
               equipe
@@ -606,7 +606,7 @@ function SessionRow({
           )}
           {onScreen && (
             <span
-              className="flex shrink-0 items-center gap-0.5 rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-[9px] text-[var(--color-text-dim)]"
+              className="flex shrink-0 items-center gap-0.5 rounded bg-[var(--color-surface-2)] px-1 py-0.5 text-caption text-[var(--color-text-dim)]"
               title="Já exibida no split"
             >
               <Icon as={MonitorCheck} size={10} />
@@ -615,7 +615,7 @@ function SessionRow({
           )}
         </div>
 
-        <div className="flex min-w-0 items-center gap-2 text-[10px] text-[var(--color-text-dim)]">
+        <div className="flex min-w-0 items-center gap-2 text-caption text-[var(--color-text-dim)]">
           <span className="flex shrink-0 items-center gap-1">
             {/* Projeto uma vez só: ícone na cor dele + nome (o ponto colorido
                 ao lado do ícone repetia a mesma informação). */}
@@ -641,7 +641,7 @@ function SessionRow({
         </div>
 
         {preview && (
-          <div className="truncate text-[11px] text-[var(--color-text-dim)] opacity-80">
+          <div className="truncate text-caption text-[var(--color-text-dim)] opacity-80">
             {preview}
           </div>
         )}

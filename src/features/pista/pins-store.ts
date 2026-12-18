@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { prefsApi } from '@/lib/ipc'
-import { mergePinnedIds, prunePinnedIdsWithGrace, sanitizePinnedIds, togglePinnedId } from './strip-pins'
+import { mergePinnedIds, prunePinnedIdsWithGrace, sanitizePinnedIds, togglePinnedId } from './pins'
 
+// Nome da época do SessionStrip, mantido: trocar a chave perderia os pins já gravados.
 const PINNED_SESSIONS_KEY = 'strip.pinnedSessions'
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
@@ -12,9 +13,9 @@ const EMPTY_SET: ReadonlySet<string> = new Set()
 // prunePinnedIdsWithGrace). Módulo-level como pendingEnds no appStore.
 let missingLastRound: ReadonlySet<string> = new Set()
 
-interface StripPinsState {
+interface PistaPinsState {
   // Ids de sessão (LiveSessionInfo.id) fixados, na ordem em que foram fixados.
-  // Persistido em app_prefs; o SessionStrip poda ids de sessões mortas via prune.
+  // Persistido em app_prefs; o Pista poda ids de sessões mortas via prune.
   pinnedIds: string[]
   loaded: boolean
   load: () => Promise<void>
@@ -22,7 +23,7 @@ interface StripPinsState {
   prune: (liveIds: ReadonlySet<string>, excludeIds?: ReadonlySet<string>) => Promise<void>
 }
 
-export const useStripPinsStore = create<StripPinsState>((set, get) => ({
+export const usePistaPinsStore = create<PistaPinsState>((set, get) => ({
   pinnedIds: [],
   loaded: false,
 

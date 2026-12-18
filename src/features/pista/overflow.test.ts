@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clippedBackgroundCount, clippedCount } from './strip-overflow'
+import { clippedBackgroundCount, clippedCount } from './overflow'
 
 describe('clippedCount', () => {
   const bounds = { left: 0, right: 500 }

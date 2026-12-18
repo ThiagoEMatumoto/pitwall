@@ -1,4 +1,4 @@
-// Lógica pura de ordenação/higiene dos pins do SessionStrip. Separada do store
+// Lógica pura de ordenação/higiene dos pins do Pista. Separada do store
 // pra ser testável sem window.api (mesmo padrão de session-prefs-store).
 
 // Sanitiza o JSON persistido em app_prefs: só strings, sem duplicatas. NÃO

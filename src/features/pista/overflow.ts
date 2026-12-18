@@ -1,4 +1,4 @@
-// PURO: quantos chips da barra de sessões estão fora (ainda que em parte) da
+// PURO: quantos cards do Pista estão fora (ainda que em parte) da
 // faixa visível. Vira o "+N" que abre o seletor — com 11 sessões a barra rolava
 // com scrollbar à mostra e a última aba ficava cortada embaixo do ⤢.
 // Um chip cortado do qual sobra menos que ícone + ~4 letras some inteiro

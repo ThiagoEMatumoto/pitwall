@@ -5,7 +5,7 @@ import {
   prunePinnedIdsWithGrace,
   sanitizePinnedIds,
   togglePinnedId,
-} from './strip-pins'
+} from './pins'
 
 const s = (id: string) => ({ id })
 

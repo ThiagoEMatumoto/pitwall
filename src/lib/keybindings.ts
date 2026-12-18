@@ -171,14 +171,24 @@ export const COMMANDS: Command[] = [
     defaultCombo: { mod: true, key: 'n' },
     editable: true,
   },
+  // O Pista (dock de sessões no rodapé) ficou com o Ctrl+J: é o gesto mais
+  // frequente dos dois, e o Crew Dock passou para Ctrl+Shift+J.
+  {
+    id: 'pista.toggle',
+    label: 'Abrir/recolher o Pista',
+    context: 'Global',
+    defaultCombo: { mod: true, key: 'j' },
+    editable: true,
+  },
   // Porta de entrada do teclado pro Crew Dock. Precisa de modificador: dentro do
   // dock, ↑/↓ e Espaço bastam, mas fora dele o Espaço puro vai direto pro xterm
-  // (o attachCustomKeyEventHandler do Terminal só intercepta copy/paste).
+  // (o attachCustomKeyEventHandler do Terminal só intercepta copy/paste). Por
+  // code: com Shift o e.key vira 'J', e em outros layouts nem é letra latina.
   {
     id: 'crew.focus',
     label: 'Focar a equipe (sessões-filhas)',
     context: 'Global',
-    defaultCombo: { mod: true, key: 'j' },
+    defaultCombo: { mod: true, shift: true, code: 'KeyJ' },
     editable: true,
   },
   // Trabalhar na feature em foco: o dossiê aberto na área de Features é o
