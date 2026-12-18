@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { ArrowUp, MessagesSquare, TerminalSquare, X } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/primitives'
 import { Menu, type MenuSection } from '@/components/ui/Menu'
 import { ControlPill } from '@/features/brand'
 import { designApi } from '@/lib/ipc'
@@ -47,7 +48,7 @@ export function SessionDrawerButton({ artifact }: { artifact: ArtifactRef; title
           ? 'Conversar com a sessão que escreve este artefato'
           : 'Conversar com uma sessão'
       }
-      className={`relative inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${
+      className={`relative inline-flex items-center gap-g1 rounded-control px-g2 py-g1 text-caption font-medium motion-safe:transition-colors focus-ring ${
         open
           ? 'bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)] text-[var(--color-accent)]'
           : 'text-[var(--color-text)] hover:bg-[var(--color-surface-2)]'
@@ -56,7 +57,7 @@ export function SessionDrawerButton({ artifact }: { artifact: ArtifactRef; title
       <Icon as={MessagesSquare} size={14} />
       Sessão
       {linked.length > 0 && !open && (
-        <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" />
+        <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-[var(--color-accent)]" />
       )}
     </button>
   )
@@ -232,9 +233,9 @@ function SessionDrawer({
         aria-valuenow={Math.round(resize.width)}
         tabIndex={0}
         {...resize.handle}
-        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-transparent hover:after:bg-[var(--color-accent)]/60 focus-visible:outline-none focus-visible:after:bg-[var(--color-accent)]"
+        className="absolute inset-y-0 -left-g1 z-10 w-g2 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-transparent hover:after:bg-[var(--color-accent)]/60 focus-visible:outline-none focus-visible:after:bg-[var(--color-accent)]"
       />
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--color-border)] px-3">
+      <header className="flex h-g10 shrink-0 items-center gap-g2 border-b border-[var(--color-border)] px-g3">
         <Icon as={MessagesSquare} size={14} className="shrink-0 text-[var(--color-text-dim)]" />
         {sections.length > 0 ? (
           <Menu
@@ -254,7 +255,7 @@ function SessionDrawer({
             />
           </Menu>
         ) : (
-          <span className="text-sm text-[var(--color-text-dim)]">Nenhuma sessão aberta</span>
+          <span className="text-ui text-[var(--color-text-dim)]">Nenhuma sessão aberta</span>
         )}
         <span className="flex-1" />
         <button
@@ -262,7 +263,7 @@ function SessionDrawer({
           onClick={onClose}
           aria-label="Fechar"
           title="Fechar (Esc)"
-          className="rounded-md p-1 text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+          className="rounded-control p-g1 text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-ring"
         >
           <Icon as={X} size={14} />
         </button>
@@ -278,11 +279,11 @@ function SessionDrawer({
           title={title}
         />
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
-          <p className="text-sm text-[var(--color-text)]">
+        <div className="flex flex-1 flex-col items-center justify-center gap-g2 px-g7 text-center">
+          <p className="text-ui text-[var(--color-text)]">
             Nenhuma sessão escreveu este {KIND_LABEL[artifact.kind].toLowerCase()} ainda.
           </p>
-          <p className="text-xs text-[var(--color-text-dim)]">
+          <p className="text-caption text-[var(--color-text-dim)]">
             {sections.length > 0
               ? 'Escolha uma sessão aberta acima para conversar sobre ele.'
               : 'Abra uma sessão do Claude e volte aqui para conversar sobre ele.'}
@@ -354,9 +355,9 @@ function ConversationBody({
           e.preventDefault()
           void send()
         }}
-        className="shrink-0 border-t border-[var(--color-border)] p-3"
+        className="shrink-0 border-t border-[var(--color-border)] p-g3"
       >
-        <div className="flex items-end gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2 focus-within:border-[var(--color-accent)]/60">
+        <div className="flex items-end gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-g2 py-g2 focus-within:border-[var(--color-accent)]/60">
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -374,19 +375,19 @@ function ConversationBody({
                 ? `Peça uma mudança no ${artifact.kind === 'diagram' ? 'diagrama' : 'design'}…`
                 : 'Sessão encerrada — reabra para conversar.'
             }
-            className="max-h-40 min-h-[40px] flex-1 resize-none bg-transparent text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] disabled:opacity-60"
+            className="max-h-g40 min-h-g10 flex-1 resize-none bg-transparent text-ui text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] disabled:opacity-60 focus-ring"
           />
-          <button
+          <IconButton
             type="submit"
+            variant="primary"
+            size="sm"
+            label="Enviar"
             disabled={!running || busy || !text.trim()}
-            aria-label="Enviar"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--color-accent)] text-[var(--color-bg)] motion-safe:transition-opacity disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
-          >
-            <Icon as={ArrowUp} size={14} />
-          </button>
+            icon={<Icon as={ArrowUp} size={14} />}
+          />
         </div>
         {error && (
-          <p role="alert" className="mt-1.5 text-xs text-[var(--color-danger)]">
+          <p role="alert" className="mt-g1 text-caption text-[var(--color-danger)]">
             {error}
           </p>
         )}

@@ -20,7 +20,7 @@ export function ArtifactConsultChip({
       data-testid="artifact-consult-chip"
       onClick={() => (onShowSide ? onShowSide(ref) : openArtifactInEditor(ref))}
       title={`${KIND_LABEL[ref.kind]}: ${title} · ${plan.lastTool}`}
-      className="flex max-w-full min-w-0 items-center gap-1.5 self-start rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-dim)] motion-safe:transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+      className="flex max-w-full min-w-0 items-center gap-g1 self-start rounded-full border border-[var(--color-border)] px-g2 py-g0h text-caption text-[var(--color-text-dim)] motion-safe:transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] focus-ring"
     >
       <Icon as={Eye} size={11} className="shrink-0" />
       <span className="shrink-0">consultou</span>

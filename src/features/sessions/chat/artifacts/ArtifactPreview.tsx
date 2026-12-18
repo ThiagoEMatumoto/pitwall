@@ -19,20 +19,20 @@ const RECAPTURE_DEBOUNCE_MS = 450
 
 function PreviewSkeleton() {
   return (
-    <div className="flex h-full w-full items-center justify-center p-6" aria-busy>
-      <div className="aspect-[4/3] w-full max-w-md rounded-lg bg-[var(--color-surface-2)] motion-safe:animate-pulse" />
+    <div className="flex h-full w-full items-center justify-center p-g5" aria-busy>
+      <div className="aspect-[4/3] w-full max-w-md rounded-card bg-[var(--color-surface-2)] motion-safe:animate-pulse" />
     </div>
   )
 }
 
 function PreviewError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-[var(--color-text-dim)]">
+    <div className="flex h-full flex-col items-center justify-center gap-g3 px-g5 text-center text-ui text-[var(--color-text-dim)]">
       <p>{message}</p>
       <button
         type="button"
         onClick={onRetry}
-        className="flex items-center gap-1.5 rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs text-[var(--color-text)] hover:bg-[var(--color-surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+        className="flex items-center gap-g1 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption text-[var(--color-text)] hover:bg-[var(--color-surface-2)] focus-ring"
       >
         <Icon as={RotateCw} size={12} />
         Tentar de novo
@@ -90,7 +90,7 @@ export function DiagramPreview({ id, live }: { id: string; live: ArtifactLive })
     <div className="relative h-full w-full overflow-auto">
       {state === 'loading' && <PreviewSkeleton />}
       {state === 'empty' && (
-        <p className="flex h-full items-center justify-center text-sm text-[var(--color-text-dim)]">
+        <p className="flex h-full items-center justify-center text-ui text-[var(--color-text-dim)]">
           Diagrama vazio por enquanto.
         </p>
       )}
@@ -102,7 +102,7 @@ export function DiagramPreview({ id, live }: { id: string; live: ArtifactLive })
       )}
       <div
         ref={hostRef}
-        className={`m-4 flex items-start justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3 motion-safe:transition-opacity motion-safe:duration-200 ${
+        className={`m-g4 flex items-start justify-center rounded-card border border-[var(--color-border)] bg-[var(--color-surface-2)] p-g3 motion-safe:transition-opacity motion-safe:duration-(--duration-base) ${
           state === 'ready' ? 'opacity-100' : 'pointer-events-none absolute inset-0 opacity-0'
         }`}
       />
@@ -159,7 +159,7 @@ export function DesignPreview({ docId, live }: { docId: string; live: ArtifactLi
         <div
           role="tablist"
           aria-label="Artboards"
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--color-border)] px-3 py-2 [scrollbar-width:none]"
+          className="flex shrink-0 gap-g1 overflow-x-auto border-b border-[var(--color-border)] px-g3 py-g2 [scrollbar-width:none]"
         >
           {artboards.map((ab) => {
             const active = ab.id === artboardId
@@ -170,7 +170,7 @@ export function DesignPreview({ docId, live }: { docId: string; live: ArtifactLi
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPicked(ab.id === live.focusArtboardId ? null : ab.id)}
-                className={`shrink-0 rounded-md px-2 py-0.5 text-xs motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${
+                className={`shrink-0 rounded-control px-g2 py-g0h text-caption motion-safe:transition-colors focus-ring ${
                   active
                     ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
                     : 'text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -185,7 +185,7 @@ export function DesignPreview({ docId, live }: { docId: string; live: ArtifactLi
       <div className="relative min-h-0 flex-1 overflow-auto">
         {state === 'loading' && !image && <PreviewSkeleton />}
         {state === 'empty' && (
-          <p className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--color-text-dim)]">
+          <p className="flex h-full items-center justify-center px-g5 text-center text-ui text-[var(--color-text-dim)]">
             Nenhum artboard ainda. Ele aparece aqui assim que o Claude criar o primeiro.
           </p>
         )}
@@ -200,7 +200,7 @@ export function DesignPreview({ docId, live }: { docId: string; live: ArtifactLi
             src={image}
             alt=""
             draggable={false}
-            className="mx-auto my-4 block h-auto w-[calc(100%-2rem)] rounded-lg shadow-sm motion-safe:transition-opacity motion-safe:duration-200"
+            className="mx-auto my-g4 block h-auto w-[calc(100%-2rem)] rounded-card shadow-elevation-1 motion-safe:transition-opacity motion-safe:duration-(--duration-base)"
           />
         )}
       </div>
