@@ -1,139 +1,100 @@
 import { RefreshCw } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
-import { ApexDot, GradientBorder } from '@/features/brand'
+import { IconButton } from '@/components/ui/primitives'
 import { attentionCount } from '@/features/session-switcher/attention-queue'
 import { useAttentionQueue } from '@/features/session-switcher/useAttentionQueue'
 import { useAppStore } from '@/store/appStore'
 import { useMinuteClock } from '@/features/session-canvas/map-live'
 import { groupLiveSessions } from '../../../shared/home-selectors'
-import type { OverviewCounts } from '../../../shared/types/ipc'
+import type { MetricsSnapshot, OverviewCounts } from '../../../shared/types/ipc'
+import { HeroKpis } from './HeroKpis'
+import { heroCopy, heroStamp } from './home-model'
 
-// Hero da Home (design Pitwall): moldura de borda-gradiente + glow radial no
-// topo. Saudação com headline viva ("N agentes em pista"), data por extenso +
-// contexto de decisão, pills de estado (no box / em pista) e chips-stat dos
-// contadores do agregado. Voz de engenheiro de pista.
-export function HomeHero({ counts, onRefresh }: { counts: OverviewCounts; onRefresh: () => void }) {
-  // "No box" é a fila única (attention:list), o mesmo número da TitleBar: contar
-  // status 'waiting' daqui deixava de fora a filha interrompida e contava fim de turno.
+// Hero da Home: carimbo de data/hora, "N em pista. / M espera você." e os KPIs de
+// uso à direita. "Espera você" é a fila única (attention:list), o mesmo número
+// da TitleBar: contar status 'waiting' deixava de fora a filha interrompida e
+// contava fim de turno.
+export function HomeHero({
+  counts,
+  onRefresh,
+  snapshot = null,
+  metricsLoading = false,
+}: {
+  counts: OverviewCounts
+  onRefresh: () => void
+  snapshot?: MetricsSnapshot | null
+  metricsLoading?: boolean
+}) {
   const inBox = attentionCount(useAttentionQueue())
+  // Número primitivo: o hero só re-renderiza quando a contagem muda, não a cada tick.
   const onTrack = useAppStore((s) => groupLiveSessions(s.liveSessions).working.length)
-  // Saudação e data andavam de carona no re-render a cada tick do liveSessions.
-  const now = new Date(useMinuteClock(60_000))
+  const copy = heroCopy(onTrack, inBox)
 
   return (
-    <GradientBorder
-      radius={17}
-      style={{ display: 'block', width: '100%' }}
-      innerBg="linear-gradient(180deg, color-mix(in srgb, var(--color-surface-2) 75%, transparent), var(--color-bg))"
-      gradient="linear-gradient(135deg, color-mix(in srgb, var(--color-accent) 60%, transparent), color-mix(in srgb, var(--color-accent2) 30%, transparent), var(--color-border))"
-    >
-      <section className="relative overflow-hidden px-6 py-[22px]">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-32 left-[28%] h-56 w-[29rem]"
-          style={{
-            background:
-              'radial-gradient(closest-side, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent)',
-          }}
-        />
-
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.035em] text-[var(--color-text)]">
-              {greeting(now.getHours())}. {headline(onTrack, inBox)}
-            </h1>
-            <p className="mt-1.5 text-[13px] text-[var(--color-text-dim)]">
-              {longDate(now)}
-              {inBox > 0 && ` · ${inBox === 1 ? 'um agente' : `${inBox} agentes`} esperando a sua decisão`}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Destaque só com alguém no box: com 0 era o elemento mais vistoso
-                do header dizendo que não há nada. */}
-            <span
-              data-testid="home-in-box"
-              data-highlight={inBox > 0 || undefined}
-              className={`inline-flex items-center gap-[7px] rounded-full px-3.5 py-1.5 text-xs font-medium ${
-                inBox > 0 ? '' : 'border border-[var(--color-border)] text-[var(--color-text-dim)]'
-              }`}
-              style={
-                inBox > 0
-                  ? {
-                      border: '1px solid color-mix(in srgb, var(--color-accent) 45%, transparent)',
-                      background:
-                        'linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 20%, transparent), color-mix(in srgb, var(--color-accent2) 10%, transparent))',
-                    }
-                  : undefined
-              }
-            >
-              <ApexDot size={7} active={inBox > 0} />
-              <span className="tabular-nums">{inBox}</span> no box
-            </span>
-            <span className="inline-flex items-center gap-[7px] rounded-full border border-[var(--color-border)] px-3.5 py-1.5 text-xs font-medium text-[var(--color-text-dim)]">
-              <span className="tabular-nums">{onTrack}</span> em pista
-            </span>
-            <button
-              type="button"
-              onClick={onRefresh}
-              title="Recarregar"
-              className="rounded-full border border-[var(--color-border)] p-[7px] text-[var(--color-text-dim)] transition hover:border-[var(--color-text-dim)] hover:text-[var(--color-text)]"
-            >
-              <Icon as={RefreshCw} size={13} />
-            </button>
-          </div>
+    <section className="flex flex-wrap items-end justify-between gap-g6">
+      <div className="flex min-w-0 flex-col gap-g3">
+        <div className="flex items-center gap-g2">
+          <HeroStamp />
+          <IconButton
+            label="Recarregar"
+            size="sm"
+            icon={<Icon as={RefreshCw} size={12} />}
+            onClick={onRefresh}
+          />
         </div>
-
-        <div className="relative mt-4 flex flex-wrap gap-2">
-          <StatChip label="objetivos ativos" value={counts.activeObjectives} />
-          <StatChip label="pendências" value={counts.pendingTasks} />
-          <StatChip label="vencem hoje" value={counts.dueToday} />
-          {counts.overdue > 0 && (
-            <StatChip label="atrasada · bandeira" value={counts.overdue} flag />
-          )}
-        </div>
-      </section>
-    </GradientBorder>
+        <h1 className="text-hero text-[var(--color-text)]">
+          <span data-testid="home-on-track">{copy.onTrack}</span>
+          <br />
+          <span
+            data-testid="home-in-box"
+            data-highlight={copy.waitingHighlight || undefined}
+            className="text-[var(--color-text-hero-dim)]"
+          >
+            {copy.waitingLead}
+            <span className={copy.waitingHighlight ? 'text-flag-attention' : undefined}>você.</span>
+          </span>
+        </h1>
+        <CountsLine counts={counts} />
+      </div>
+      <HeroKpis snapshot={snapshot} loading={metricsLoading} />
+    </section>
   )
 }
 
-function greeting(hour: number): string {
-  if (hour >= 6 && hour < 12) return 'Bom dia'
-  if (hour >= 12 && hour < 18) return 'Boa tarde'
-  return 'Boa noite'
-}
-
-// Headline viva: trabalhando tem precedência; senão quem está no box; senão
-// garagem tranquila. Sem inventar número — reflete o snapshot vivo real.
-function headline(onTrack: number, inBox: number): string {
-  if (onTrack > 0) return `${onTrack} ${onTrack === 1 ? 'agente' : 'agentes'} em pista`
-  if (inBox > 0) return `${inBox} no box, sua vez`
-  return 'garagem tranquila'
-}
-
-function longDate(d: Date): string {
-  const text = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-function StatChip({ label, value, flag = false }: { label: string; value: number; flag?: boolean }) {
+// Folha com o próprio relógio: o tick não re-renderiza o resto da Home.
+function HeroStamp() {
+  const now = useMinuteClock(15_000)
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs text-[var(--color-text-dim)]"
-      style={{
-        background: flag
-          ? 'color-mix(in srgb, var(--color-danger) 12%, transparent)'
-          : 'color-mix(in srgb, var(--color-bg) 50%, transparent)',
-        border: `1px solid ${flag ? 'color-mix(in srgb, var(--color-danger) 50%, transparent)' : 'var(--color-border)'}`,
-      }}
+      data-testid="home-stamp"
+      className="font-mono text-caption tracking-[0.08em] text-[var(--color-text-dim)]"
     >
-      <span
-        className="font-bold tabular-nums"
-        style={{ color: flag ? 'var(--color-danger)' : 'var(--color-text)' }}
-      >
-        {value}
-      </span>
-      {label}
+      {heroStamp(new Date(now))}
     </span>
+  )
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`
+}
+
+// Contadores do agregado (antes eram os chips do hero).
+function CountsLine({ counts }: { counts: OverviewCounts }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-label text-[var(--color-text-dim)]">
+      <span>{plural(counts.activeObjectives, 'objetivo ativo', 'objetivos ativos')}</span>
+      <span aria-hidden>·</span>
+      <span>{plural(counts.pendingTasks, 'pendência', 'pendências')}</span>
+      <span aria-hidden>·</span>
+      <span>{plural(counts.dueToday, 'vence hoje', 'vencem hoje')}</span>
+      {counts.overdue > 0 && (
+        <>
+          <span aria-hidden>·</span>
+          <span data-testid="home-overdue" className="font-semibold text-flag-error">
+            {plural(counts.overdue, 'atrasada', 'atrasadas')}
+          </span>
+        </>
+      )}
+    </p>
   )
 }

@@ -38,7 +38,7 @@ export function FeaturesCard({ features }: { features: OverviewFeatureActivity[]
         <button
           type="button"
           onClick={() => setArea('features')}
-          className="text-[10px] text-[var(--color-text-dim)] transition hover:text-[var(--color-accent)]"
+          className="text-caption text-[var(--color-text-dim)] transition hover:text-[var(--color-accent)]"
         >
           ver todas
         </button>
@@ -49,7 +49,7 @@ export function FeaturesCard({ features }: { features: OverviewFeatureActivity[]
           type="button"
           onClick={() => setArea('features')}
           title="Features de trabalho sem vínculo a nenhum objetivo/OKR"
-          className="mb-2 flex w-full items-center gap-1.5 rounded-md border border-[var(--color-info)]/40 bg-[var(--color-info)]/10 px-2.5 py-1.5 text-left text-[11px] text-[var(--color-info)] transition hover:bg-[var(--color-info)]/20"
+          className="mb-g2 flex w-full items-center gap-1.5 rounded-control border border-[var(--color-info)]/40 bg-[var(--color-info)]/10 px-2.5 py-1.5 text-left text-caption text-[var(--color-info)] transition hover:bg-[var(--color-info)]/20"
         >
           <span className="font-semibold tabular-nums">{withoutObjective.length}</span>
           feature{withoutObjective.length === 1 ? '' : 's'} de trabalho sem OKR
@@ -78,25 +78,25 @@ function FeatureRow({ feature, now }: { feature: OverviewFeatureActivity; now: n
   const meta = FEATURE_STATUS_META[feature.status]
   const stalled = isStalledFeature(feature, now)
   return (
-    <li className="flex items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-2.5 py-1.5">
+    <li className="flex items-center gap-g2 rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-2.5 py-1.5">
       <span
         className="h-2 w-2 shrink-0 rounded-full"
         style={{ background: meta.color }}
         title={meta.label}
       />
-      <span className="min-w-0 flex-1 truncate text-sm text-[var(--color-text)]">
+      <span className="min-w-0 flex-1 truncate text-ui text-[var(--color-text)]">
         {feature.title}
       </span>
       {stalled && (
-        <span className="shrink-0 rounded-full border border-[var(--color-warning)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-warning)]">
+        <span className="shrink-0 rounded-full border border-[var(--color-warning)] px-g2 py-0.5 text-caption font-medium text-[var(--color-warning)]">
           parada {relativeTime(feature.lastSessionAt)}
         </span>
       )}
-      <span className="shrink-0 text-[10px] tabular-nums text-[var(--color-text-dim)]">
+      <span className="shrink-0 text-caption tabular-nums text-[var(--color-text-dim)]">
         {feature.sessionCount === 1 ? '1 sessão' : `${feature.sessionCount} sessões`}
       </span>
       {!stalled && feature.lastSessionAt !== null && (
-        <span className="shrink-0 text-[10px] tabular-nums text-[var(--color-text-dim)]">
+        <span className="shrink-0 text-caption tabular-nums text-[var(--color-text-dim)]">
           {relativeTime(feature.lastSessionAt)}
         </span>
       )}
@@ -127,12 +127,12 @@ function PinnedRow({
           void useFeaturesStore.getState().select(feature.id)
           setArea('features')
         }}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-2.5 py-1.5 text-left transition hover:bg-[var(--color-surface-2)]/60"
+        className="flex min-w-0 flex-1 items-center gap-g2 rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-2.5 py-1.5 text-left transition hover:bg-[var(--color-surface-2)]/60"
       >
         <CardDot color={meta.color} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm text-[var(--color-text)]">{feature.title}</span>
-          <span className="block truncate text-[11px] text-[var(--color-text-dim)]">
+          <span className="block truncate text-ui text-[var(--color-text)]">{feature.title}</span>
+          <span className="block truncate text-caption text-[var(--color-text-dim)]">
             {snapshot?.pulse?.body ?? 'sem pulso'}
           </span>
         </span>

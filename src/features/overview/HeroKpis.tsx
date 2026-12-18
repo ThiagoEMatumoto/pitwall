@@ -1,0 +1,90 @@
+import type { ReactNode } from 'react'
+import type { MetricsSnapshot } from '../../../shared/types/ipc'
+import { heroKpis, sparkPath } from './home-model'
+import { fmtInt, fmtTokens, fmtUsd } from './usage-format'
+
+const SPARK_W = 96
+const SPARK_H = 14
+
+// Três números à direita do hero (janela do useHomeMetrics). Sem snapshot, "—":
+// zero seria afirmar que não houve uso.
+export function HeroKpis({
+  snapshot,
+  loading,
+}: {
+  snapshot: MetricsSnapshot | null
+  loading: boolean
+}) {
+  const kpis = snapshot ? heroKpis(snapshot.perDay, Date.now()) : null
+  const pending = loading && !snapshot
+
+  return (
+    <div
+      data-testid="home-kpis"
+      aria-busy={pending || undefined}
+      className="grid grid-cols-3 gap-g8 pb-g1"
+    >
+      <Kpi
+        label="CUSTO HOJE"
+        value={kpis ? fmtUsd(kpis.costToday) : '—'}
+        sub={kpis?.costVsAvgPct != null ? <CostDelta pct={kpis.costVsAvgPct} /> : null}
+      />
+      <Kpi
+        label="TOKENS 7D"
+        value={kpis ? fmtTokens(kpis.tokens7d) : '—'}
+        sub={kpis ? <Sparkline values={kpis.tokensPerDay} /> : null}
+      />
+      <Kpi
+        label="SESSÕES 7D"
+        value={kpis ? fmtInt(kpis.sessions7d) : '—'}
+        sub={kpis ? `${fmtInt(kpis.sessionsPerDay)} por dia` : null}
+      />
+    </div>
+  )
+}
+
+function Kpi({ label, value, sub }: { label: string; value: string; sub: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-g1">
+      <span className="text-caption font-semibold tracking-[0.12em] text-[var(--color-text-dim)]">
+        {label}
+      </span>
+      <span className="font-mono text-title font-medium tabular-nums text-[var(--color-text)]">
+        {value}
+      </span>
+      <span className="flex h-g4 items-center font-mono text-caption text-[var(--color-text-dim)]">
+        {sub}
+      </span>
+    </div>
+  )
+}
+
+// Custo caindo é bom (verde), subindo é alerta; a seta e o texto dizem o mesmo.
+function CostDelta({ pct }: { pct: number }) {
+  const down = pct < 0
+  return (
+    <span
+      data-testid="home-kpi-cost-delta"
+      className={down ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}
+    >
+      {down ? '▼' : '▲'} {Math.abs(Math.round(pct))}% vs média 7d
+    </span>
+  )
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  return (
+    <svg
+      width={SPARK_W}
+      height={SPARK_H}
+      viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      aria-label="Tokens por dia nos últimos 7 dias"
+      role="img"
+    >
+      <path d={sparkPath(values, SPARK_W, SPARK_H)} />
+    </svg>
+  )
+}

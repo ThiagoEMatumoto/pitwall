@@ -9,11 +9,11 @@ export function ObjectiveTree({ nodes }: { nodes: OverviewObjectiveNode[] }) {
   return (
     <section>
       {nodes.length === 0 ? (
-        <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-8 text-center text-sm text-[var(--color-text-dim)]">
+        <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-g3 py-g8 text-center text-ui text-[var(--color-text-dim)]">
           Nenhum objetivo por aqui ainda.
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-g2">
           {nodes.map((n) => (
             <TreeNode key={n.objective.id} node={n} defaultExpanded />
           ))}

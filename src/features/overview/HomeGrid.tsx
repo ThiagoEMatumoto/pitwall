@@ -17,7 +17,7 @@ export function HomeGrid({ data }: { data: OverviewData }) {
     <ObjectivesCard key="objectives" nodes={data.objectives} />,
   ]
   return (
-    <div className="grid grid-cols-1 gap-[14px] lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-g4 lg:grid-cols-2">
       {cards.map((card, i) => (
         <div key={card.key} className="home-rise" style={{ '--i': i + 6 } as CSSProperties}>
           {card}
@@ -44,12 +44,12 @@ export function HomeCard({
   children: ReactNode
 }) {
   return (
-    <section className="glass-card flex h-full flex-col overflow-hidden transition hover:-translate-y-px hover:border-[var(--color-accent-dim)]/40">
-      <header className="flex shrink-0 items-center gap-2 border-b border-white/[0.04] px-4 py-2.5">
+    <section className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 flex h-full flex-col overflow-hidden transition hover:-translate-y-px hover:border-[var(--color-accent-dim)]/40">
+      <header className="flex shrink-0 items-center gap-g2 border-b border-[var(--color-hairline)] px-g4 py-2.5">
         {dot}
-        <h2 className="text-xs font-semibold text-[var(--color-text)]">{title}</h2>
+        <h2 className="text-label font-semibold text-[var(--color-text)]">{title}</h2>
         {count !== undefined && (
-          <span className="rounded-full bg-[var(--color-bg)]/70 px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums text-[var(--color-text-dim)]">
+          <span className="rounded-full bg-[var(--color-bg)]/70 px-g2 py-0.5 font-mono text-caption font-medium tabular-nums text-[var(--color-text-dim)]">
             {count}
           </span>
         )}
@@ -74,6 +74,6 @@ export function CardDot({ color, pulse = false }: { color: string; pulse?: boole
 // Vazio padrão dos cards.
 export function CardEmpty({ children }: { children: ReactNode }) {
   return (
-    <div className="px-3 py-6 text-center text-sm text-[var(--color-text-dim)]">{children}</div>
+    <div className="px-g3 py-g6 text-center text-ui text-[var(--color-text-dim)]">{children}</div>
   )
 }

@@ -13,24 +13,24 @@ export function UsageChartCard({
   loading: boolean
 }) {
   return (
-    <section className="glass-card flex flex-col px-5 py-4 lg:col-span-2">
-      <header className="flex items-baseline justify-between gap-2">
-        <h2 className="text-[11px] uppercase tracking-wider text-[var(--color-text-dim)]">
+    <section className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 flex flex-col px-g5 py-g4 lg:col-span-2">
+      <header className="flex items-baseline justify-between gap-g2">
+        <h2 className="text-caption uppercase tracking-wider text-[var(--color-text-dim)]">
           Uso · últimos 30 dias
         </h2>
         {snapshot && (
-          <span className="text-xs tabular-nums text-[var(--color-text-dim)]">
+          <span className="text-label tabular-nums text-[var(--color-text-dim)]">
             {fmtUsd(snapshot.totals.costUsd)} · {fmtTokens(totalTokens(snapshot))} tokens
           </span>
         )}
       </header>
 
-      <div className="mt-3 flex-1" style={{ minHeight: 220 }}>
+      <div className="mt-g3 flex-1" style={{ minHeight: 220 }}>
         {loading && !snapshot && (
-          <div className="h-full w-full animate-pulse rounded-lg bg-[var(--color-surface-2)]/60" />
+          <div className="h-full w-full animate-pulse rounded-card bg-[var(--color-surface-2)]/60" />
         )}
         {!loading && (!snapshot || snapshot.perDay.length === 0) && (
-          <div className="flex h-full items-center justify-center text-sm text-[var(--color-text-dim)]">
+          <div className="flex h-full items-center justify-center text-ui text-[var(--color-text-dim)]">
             Sem dados de uso na janela.
           </div>
         )}
@@ -84,9 +84,9 @@ function UsageChart({ perDay }: { perDay: MetricsDayPoint[] }) {
             if (!active || !payload || payload.length === 0) return null
             const point = payload[0].payload as MetricsDayPoint
             return (
-              <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-xs shadow-lg">
+              <div className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g2 text-label shadow-elevation-3">
                 <div className="text-[var(--color-text-dim)]">{fmtDay(point.day)}</div>
-                <div className="mt-1 font-semibold tabular-nums text-[var(--color-text)]">
+                <div className="mt-g1 font-semibold tabular-nums text-[var(--color-text)]">
                   {fmtUsd(point.costUsd)}
                 </div>
                 <div className="tabular-nums text-[var(--color-text-dim)]">

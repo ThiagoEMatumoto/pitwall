@@ -17,13 +17,13 @@ export function UsageSideStats({
   const setArea = useAppStore((s) => s.setArea)
 
   return (
-    <section className="glass-card flex flex-col gap-4 px-5 py-4">
+    <section className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 flex flex-col gap-g4 px-g5 py-g4">
       {loading && !snapshot ? (
-        <div className="flex animate-pulse flex-col gap-4">
-          <div className="h-3 w-24 rounded bg-[var(--color-surface-2)]" />
-          <div className="h-2 w-full rounded bg-[var(--color-surface-2)]" />
-          <div className="h-3 w-24 rounded bg-[var(--color-surface-2)]" />
-          <div className="h-16 w-full rounded bg-[var(--color-surface-2)]" />
+        <div className="flex animate-pulse flex-col gap-g4">
+          <div className="h-3 w-24 rounded-control bg-[var(--color-surface-2)]" />
+          <div className="h-2 w-full rounded-control bg-[var(--color-surface-2)]" />
+          <div className="h-3 w-24 rounded-control bg-[var(--color-surface-2)]" />
+          <div className="h-16 w-full rounded-control bg-[var(--color-surface-2)]" />
         </div>
       ) : (
         <>
@@ -36,7 +36,7 @@ export function UsageSideStats({
       <button
         type="button"
         onClick={() => setArea('metrics')}
-        className="mt-auto inline-flex items-center gap-1 self-start text-xs font-medium text-[var(--color-accent)] transition hover:text-[var(--color-accent-dim)]"
+        className="mt-auto inline-flex items-center gap-g1 self-start text-label font-medium text-[var(--color-accent)] transition hover:text-[var(--color-accent-dim)]"
       >
         Ver métricas
         <Icon as={ArrowRight} size={12} />
@@ -47,7 +47,7 @@ export function UsageSideStats({
 
 function Label({ children }: { children: string }) {
   return (
-    <div className="text-[11px] uppercase tracking-wider text-[var(--color-text-dim)]">
+    <div className="text-caption uppercase tracking-wider text-[var(--color-text-dim)]">
       {children}
     </div>
   )
@@ -59,7 +59,7 @@ function CacheHit({ rate }: { rate: number }) {
     <div>
       <div className="flex items-baseline justify-between">
         <Label>Cache hit</Label>
-        <span className="text-sm font-semibold tabular-nums text-[var(--color-text)]">{pct}%</span>
+        <span className="text-ui font-semibold tabular-nums text-[var(--color-text)]">{pct}%</span>
       </div>
       <Ruler
         variant="progress"
@@ -82,7 +82,7 @@ function TopTools({ snapshot }: { snapshot: MetricsSnapshot | null }) {
       <Label>Top tools · 30d</Label>
       <ul className="mt-1.5 flex flex-col gap-1.5">
         {tools.map((tool) => (
-          <li key={tool.name} className="flex items-center gap-2 text-xs">
+          <li key={tool.name} className="flex items-center gap-g2 text-label">
             <span className="w-20 truncate text-[var(--color-text)]">{tool.name}</span>
             <span className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--color-surface-2)]">
               <span
@@ -104,9 +104,9 @@ function Models({ snapshot }: { snapshot: MetricsSnapshot | null }) {
   return (
     <div>
       <Label>Modelos · 30d</Label>
-      <ul className="mt-1.5 flex flex-col gap-1 text-xs">
+      <ul className="mt-1.5 flex flex-col gap-g1 text-label">
         {models.map((m) => (
-          <li key={m.model} className="flex items-center justify-between gap-2">
+          <li key={m.model} className="flex items-center justify-between gap-g2">
             <span className="truncate text-[var(--color-text)]">{fmtModelName(m.model)}</span>
             <span className="tabular-nums text-[var(--color-text-dim)]">
               {fmtInt(m.sessions)} sessões

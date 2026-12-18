@@ -14,11 +14,11 @@ export function UsageStatsRow({
 }) {
   if (loading && !snapshot) {
     return (
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-g4 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="glass-card animate-pulse px-5 py-4">
-            <div className="h-3 w-20 rounded bg-[var(--color-surface-2)]" />
-            <div className="mt-3 h-8 w-24 rounded bg-[var(--color-surface-2)]" />
+          <div key={i} className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 animate-pulse px-g5 py-g4">
+            <div className="h-3 w-20 rounded-control bg-[var(--color-surface-2)]" />
+            <div className="mt-g3 h-8 w-24 rounded-control bg-[var(--color-surface-2)]" />
           </div>
         ))}
       </div>
@@ -34,7 +34,7 @@ export function UsageStatsRow({
   const cachePct = Math.round(snapshot.totals.cacheHitRate * 100)
 
   return (
-    <div className="grid grid-cols-2 gap-[14px] lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-g4 lg:grid-cols-4">
       <StatTile index={1} label="Custo hoje" value={fmtUsd(today.costUsd)} sub={`${fmtTokens(today.tokens)} tokens`} />
       <StatTile
         index={2}
@@ -69,22 +69,22 @@ function StatTile({
 }) {
   return (
     <div
-      className="home-rise rounded-[14px] border border-[var(--color-border)] px-[18px] py-3.5 transition hover:-translate-y-0.5 hover:border-[var(--color-accent-dim)]/45"
+      className="home-rise rounded-panel border border-[var(--color-border)] px-g4 py-3.5 transition hover:-translate-y-0.5 hover:border-[var(--color-accent-dim)]/45"
       style={{
         '--i': index,
         background:
           'linear-gradient(180deg, color-mix(in srgb, var(--color-surface-2) 60%, transparent), color-mix(in srgb, var(--color-surface) 35%, transparent))',
       } as CSSProperties}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-[var(--color-text-dim)]">{label}</span>
+      <div className="flex items-center justify-between gap-g2">
+        <span className="text-caption font-medium text-[var(--color-text-dim)]">{label}</span>
         {chip}
       </div>
-      <div className="mt-1.5 text-[27px] font-bold leading-none tabular-nums tracking-[-0.03em] text-[var(--color-text)]">
+      <div className="mt-1.5 text-display font-bold leading-none tabular-nums tracking-[-0.03em] text-[var(--color-text)]">
         {value}
       </div>
       {sub && (
-        <div className="mt-1.5 font-mono text-[10px] text-[var(--color-text-dim)]">{sub}</div>
+        <div className="mt-1.5 font-mono text-caption text-[var(--color-text-dim)]">{sub}</div>
       )}
     </div>
   )
@@ -96,7 +96,7 @@ function DeltaChip({ pct }: { pct: number }) {
   const color = up ? 'var(--color-danger)' : 'var(--color-success)'
   return (
     <span
-      className="rounded-full px-2 py-0.5 font-mono text-[10px] font-medium tabular-nums"
+      className="rounded-full px-g2 py-0.5 font-mono text-caption font-medium tabular-nums"
       style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
     >
       {up ? '+' : ''}

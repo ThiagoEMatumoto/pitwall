@@ -25,7 +25,7 @@ export function TasksCard({ pending }: { pending: OverviewPendingTask[] }) {
         <button
           type="button"
           onClick={() => setArea('tasks')}
-          className="text-[10px] text-[var(--color-text-dim)] transition hover:text-[var(--color-accent)]"
+          className="text-caption text-[var(--color-text-dim)] transition hover:text-[var(--color-accent)]"
         >
           ver todas
         </button>
@@ -48,8 +48,8 @@ function TaskRow({ task }: { task: OverviewPendingTask }) {
   return (
     // Título numa linha, chips numa segunda menor: na mesma linha eles comiam o
     // título em ~20 caracteres.
-    <li className="flex flex-col gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-2.5 py-1.5">
-      <span data-testid="task-row-title" className="min-w-0 truncate text-sm text-[var(--color-text)]" title={task.title}>
+    <li className="flex flex-col gap-g1 rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-2.5 py-1.5">
+      <span data-testid="task-row-title" className="min-w-0 truncate text-ui text-[var(--color-text)]" title={task.title}>
         {task.title}
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -59,7 +59,7 @@ function TaskRow({ task }: { task: OverviewPendingTask }) {
       {task.parents.map((p) => (
         <span
           key={`${p.type}:${p.id}`}
-          className="inline-flex max-w-40 items-center gap-1 rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[10px] text-[var(--color-text-dim)]"
+          className="inline-flex max-w-40 items-center gap-g1 rounded-full border border-[var(--color-border)] px-g2 py-0.5 text-caption text-[var(--color-text-dim)]"
           title={`${PARENT_TYPE_META[p.type].label}: ${p.title}`}
         >
           <span className="shrink-0 font-medium text-[var(--color-accent)]">

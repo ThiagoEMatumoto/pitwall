@@ -20,16 +20,16 @@ function fmtProgress(progress: number | null): string {
 // Linha clicável: mesmo signifier visual em toda a árvore (hover de destaque
 // no fundo da linha, igual às linhas de lista do resto do app).
 const ROW_CLASS =
-  'flex w-full items-center gap-2 rounded py-0.5 text-left transition hover:bg-[var(--color-surface-2)]/60'
+  'flex w-full items-center gap-g2 rounded-control py-0.5 text-left transition hover:bg-[var(--color-surface-2)]/60'
 
 function TaskLine({ task }: { task: OverviewTaskSummary }) {
   return (
     <button type="button" onClick={() => navigateToTask(task.id)} className={ROW_CLASS} title="Abrir em Tarefas">
       <TaskStatusBadge status={task.status} />
-      <span className="min-w-0 flex-1 truncate text-xs text-[var(--color-text)]">{task.title}</span>
+      <span className="min-w-0 flex-1 truncate text-label text-[var(--color-text)]">{task.title}</span>
       {task.priority && <PriorityBadge priority={task.priority} />}
       {task.dueDate !== null && (
-        <span className="shrink-0 text-[10px] tabular-nums text-[var(--color-text-dim)]">
+        <span className="shrink-0 text-caption tabular-nums text-[var(--color-text-dim)]">
           {new Date(task.dueDate).toLocaleDateString('pt-BR')}
         </span>
       )}
@@ -47,17 +47,17 @@ function FeatureLine({ feature }: { feature: OverviewFeatureSummary }) {
       title="Abrir em Features"
     >
       <span
-        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--color-bg)] px-2 py-0.5 text-[10px] font-medium"
+        className="inline-flex shrink-0 items-center gap-g1 rounded-full bg-[var(--color-bg)] px-g2 py-0.5 text-caption font-medium"
         style={{ color: meta.color }}
         title={meta.label}
       >
         <span className="h-1.5 w-1.5 rounded-full" style={{ background: meta.color }} />
         feature
       </span>
-      <span className="min-w-0 flex-1 truncate text-xs text-[var(--color-text)]">
+      <span className="min-w-0 flex-1 truncate text-label text-[var(--color-text)]">
         {feature.title}
       </span>
-      <span className="shrink-0 text-[10px] tabular-nums text-[var(--color-text-dim)]">
+      <span className="shrink-0 text-caption tabular-nums text-[var(--color-text-dim)]">
         {fmtProgress(feature.progress)}
       </span>
     </button>
@@ -67,21 +67,21 @@ function FeatureLine({ feature }: { feature: OverviewFeatureSummary }) {
 function KrNode({ node }: { node: OverviewKeyResultNode }) {
   const { keyResult } = node
   return (
-    <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-3 py-2">
-      <div className="flex items-center gap-2">
-        <span className="shrink-0 rounded bg-[var(--color-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-accent)]">
+    <div className="rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-g3 py-g2">
+      <div className="flex items-center gap-g2">
+        <span className="shrink-0 rounded-control bg-[var(--color-bg)] px-1.5 py-0.5 text-caption font-medium text-[var(--color-accent)]">
           KR
         </span>
-        <span className="min-w-0 flex-1 truncate text-xs text-[var(--color-text)]">
+        <span className="min-w-0 flex-1 truncate text-label text-[var(--color-text)]">
           {keyResult.title}
         </span>
-        <span className="shrink-0 text-[10px] text-[var(--color-text-dim)]">
+        <span className="shrink-0 text-caption text-[var(--color-text-dim)]">
           peso {keyResult.weight ?? 1}
         </span>
         <ProgressBar value={node.progress} className="w-36 shrink-0" />
       </div>
       {(node.tasks.length > 0 || node.linkedFeatures.length > 0) && (
-        <div className="ml-1 mt-1.5 flex flex-col border-l border-[var(--color-border)] pl-3">
+        <div className="ml-g1 mt-1.5 flex flex-col border-l border-[var(--color-border)] pl-g3">
           {node.tasks.map((t) => (
             <TaskLine key={t.id} task={t} />
           ))}
@@ -112,14 +112,14 @@ export function TreeNode({ node, defaultExpanded = false }: Props) {
     node.children.length > 0
 
   return (
-    <li className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5">
-      <div className="flex items-center gap-2">
+    <li className="rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-g3 py-2.5">
+      <div className="flex items-center gap-g2">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           title={expanded ? 'Recolher' : 'Expandir'}
           disabled={!hasChildren}
-          className={`shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition ${
+          className={`shrink-0 rounded-control p-0.5 text-[var(--color-text-dim)] transition ${
             hasChildren ? 'hover:text-[var(--color-text)]' : 'opacity-30'
           }`}
         >
@@ -130,7 +130,7 @@ export function TreeNode({ node, defaultExpanded = false }: Props) {
           />
         </button>
         <span
-          className="inline-flex shrink-0 items-center rounded-full bg-[var(--color-bg)] px-2 py-0.5 text-[10px] font-medium"
+          className="inline-flex shrink-0 items-center rounded-full bg-[var(--color-bg)] px-g2 py-0.5 text-caption font-medium"
           style={{ color: kindMeta.color }}
         >
           {kindMeta.label}
@@ -139,18 +139,18 @@ export function TreeNode({ node, defaultExpanded = false }: Props) {
           type="button"
           onClick={() => navigateToObjective(objective.id)}
           title="Abrir em Objetivos"
-          className="min-w-0 flex-1 truncate text-left text-sm font-medium text-[var(--color-text)] transition hover:text-[var(--color-accent)]"
+          className="min-w-0 flex-1 truncate text-left text-ui font-medium text-[var(--color-text)] transition hover:text-[var(--color-accent)]"
         >
           {objective.title}
         </button>
-        <span className="shrink-0 text-[10px]" style={{ color: statusMeta.color }}>
+        <span className="shrink-0 text-caption" style={{ color: statusMeta.color }}>
           {statusMeta.label}
         </span>
         <ProgressBar value={node.progress} className="w-36 shrink-0" />
       </div>
 
       {expanded && hasChildren && (
-        <div className="ml-1.5 mt-2 flex flex-col gap-1.5 border-l border-[var(--color-border)] pl-4">
+        <div className="ml-1.5 mt-g2 flex flex-col gap-1.5 border-l border-[var(--color-border)] pl-g4">
           {node.keyResults.map((kr) => (
             <KrNode key={kr.keyResult.id} node={kr} />
           ))}

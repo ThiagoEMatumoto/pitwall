@@ -30,9 +30,9 @@ function ObjectiveRow({ node }: { node: OverviewObjectiveNode }) {
       <button
         type="button"
         onClick={() => navigateToObjective(node.objective.id)}
-        className="flex w-full items-center gap-3 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-3 py-2.5 text-left transition hover:bg-[var(--color-surface-2)]/60"
+        className="flex w-full items-center gap-g3 rounded-card border border-[var(--color-border)] bg-[var(--color-bg)]/40 px-g3 py-2.5 text-left transition hover:bg-[var(--color-surface-2)]/60"
       >
-        <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--color-text)]">
+        <span className="min-w-0 flex-1 truncate text-ui text-[var(--color-text)]">
           {node.objective.title}
         </span>
         <span className="h-[5px] w-[110px] shrink-0 overflow-hidden rounded-full bg-[var(--color-surface-2)]">
@@ -44,7 +44,7 @@ function ObjectiveRow({ node }: { node: OverviewObjectiveNode }) {
             }}
           />
         </span>
-        <span className="w-8 shrink-0 text-right font-mono text-[10px] tabular-nums text-[var(--color-text-dim)]">
+        <span className="w-8 shrink-0 text-right font-mono text-caption tabular-nums text-[var(--color-text-dim)]">
           {pct === null ? '—' : `${Math.round(pct)}%`}
         </span>
       </button>

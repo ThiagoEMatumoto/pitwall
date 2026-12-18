@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { Circle, Loader, Zap } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { formatCombo, resolveCombo } from '@/lib/keybindings'
+import { useKeybindingsStore } from '@/lib/keybindings-store'
 import { relativeTime } from '@/lib/time'
 import {
   countWithCrew,
@@ -48,6 +50,7 @@ export function SessionsCard() {
 
   const crewCount = useCrewOnlyCount()
   const crew = crewOnlyLabel(crewCount)
+  const crewCombo = formatCombo(resolveCombo('crew.focus', useKeybindingsStore((s) => s.overrides)))
   return (
     <HomeCard
       title="Sessões agora"
@@ -57,8 +60,8 @@ export function SessionsCard() {
         crew && (
           <span
             data-testid="home-sessions-crew"
-            title="Filhas de handoff: entram no total, mas ficam na Equipe (Ctrl+J), fora desta lista."
-            className="text-[10px] text-[var(--color-text-dim)]"
+            title={`Filhas de handoff: entram no total, mas ficam na Equipe (${crewCombo}), fora desta lista.`}
+            className="text-caption text-[var(--color-text-dim)]"
           >
             {crew}
           </span>
@@ -68,7 +71,7 @@ export function SessionsCard() {
       {rows.length === 0 ? (
         <CardEmpty>Nenhuma sessão viva.</CardEmpty>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col gap-g1">
           {rows.map(({ item, kind, depth }) => (
             <li key={item.ccSessionId} style={depth ? { paddingLeft: depth * 16 } : undefined}>
               <SessionRow
@@ -105,7 +108,7 @@ function SessionRow({
       type="button"
       onClick={onOpen}
       title={item.lastText?.replace(/\s+/g, ' ').trim() || title}
-      className="flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left transition hover:translate-x-[3px]"
+      className="flex w-full items-center gap-2.5 rounded-card px-g3 py-g2 text-left transition hover:translate-x-[3px]"
       style={
         waiting
           ? {
@@ -121,7 +124,7 @@ function SessionRow({
           data-testid="home-session-nested"
           aria-hidden
           title="Filha da sessão acima"
-          className="-mr-1 shrink-0 text-[11px] text-[var(--color-text-dim)]"
+          className="-mr-1 shrink-0 text-caption text-[var(--color-text-dim)]"
         >
           ↳
         </span>
@@ -139,26 +142,26 @@ function SessionRow({
         }}
       />
       <span
-        className="min-w-0 flex-1 truncate text-[13px] font-medium"
+        className="min-w-0 flex-1 truncate text-ui font-medium"
         style={{ color: idle ? 'var(--color-text-dim)' : 'var(--color-text)' }}
       >
         {title}
       </span>
       {item.projectName && (
-        <span className="shrink-0 truncate font-mono text-[10px] text-[var(--color-text-dim)] max-w-24">
+        <span className="shrink-0 truncate font-mono text-caption text-[var(--color-text-dim)] max-w-24">
           {item.projectName}
         </span>
       )}
       {waiting ? (
-        <span className="shrink-0 font-mono text-[10px] font-medium text-[var(--color-accent)]">
+        <span className="shrink-0 font-mono text-caption font-medium text-[var(--color-accent)]">
           sua vez
         </span>
       ) : idle ? (
-        <span className="shrink-0 font-mono text-[10px] text-[var(--color-text-dim)]">
+        <span className="shrink-0 font-mono text-caption text-[var(--color-text-dim)]">
           na garagem
         </span>
       ) : (
-        <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--color-text-dim)]">
+        <span className="shrink-0 font-mono text-caption tabular-nums text-[var(--color-text-dim)]">
           {relativeTime(item.lastActivityAt)}
         </span>
       )}
