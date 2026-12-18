@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Pin, Search } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { computeMenuPlacement, type MenuPlacement } from '@/components/ui/menu-placement'
+import { useLayerPortal } from '@/components/ui/primitives'
 import { selectPickableFeatures, type FeatureWithActivity } from './feature-activity'
 import { isPinned } from './feature-pin'
 import { STATUS_META } from './status'
@@ -56,6 +57,8 @@ export function FeaturePicker({
   const [query, setQuery] = useState('')
   const anchorRef = useRef<HTMLSpanElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  // Aberto de dentro de um Popover/Sheet, o painel portalizado conta como dentro deles.
+  useLayerPortal(panelRef)
   const [placement, setPlacement] = useState<MenuPlacement | null>(null)
   const [width, setWidth] = useState(MIN_PANEL_W)
 
