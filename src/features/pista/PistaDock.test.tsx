@@ -1,5 +1,9 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DockviewReact, type DockviewApi } from 'dockview'
+import { readFileSync } from 'node:fs'
+import { useState } from 'react'
+import { activePaneIdOf } from '@/app/active-pane'
 import type { ActivePane } from '@/store/appStore'
 import type { LiveSessionInfo } from '../../../shared/types/ipc'
 
@@ -117,6 +121,7 @@ function setup(
     context?: 'projects' | 'other'
     panes?: { paneId: string; id: string; ccSessionId: string }[]
     focusPaneId?: string | null
+    activePaneId?: string | null
     onOpenSwitcher?: () => void
     onNewSession?: () => void
   } = {},
@@ -137,6 +142,7 @@ function setup(
       context={opts.context ?? 'other'}
       onOpenSwitcher={opts.onOpenSwitcher ?? (() => {})}
       onNewSession={opts.onNewSession ?? (() => {})}
+      activePaneId={opts.activePaneId ?? null}
     />,
   )
 }
@@ -467,7 +473,7 @@ describe('Pista — aba focada, aberta e fechada', () => {
         { paneId: 'p1', id: 'focada', ccSessionId: 'cc-focada' },
         { paneId: 'p2', id: 'aberta', ccSessionId: 'cc-aberta' },
       ],
-      focusPaneId: 'p1',
+      activePaneId: 'p1',
     })
     const [focada, aberta, fechada] = cards()
     expect(focada.dataset.focused).toBe('true')
@@ -475,6 +481,77 @@ describe('Pista — aba focada, aberta e fechada', () => {
     expect(aberta.dataset.focused).toBeUndefined()
     expect(fechada.dataset.open).toBeUndefined()
     expect(fechada.className).toContain('text-text-dim')
+  })
+
+  // No app o focusPaneId é um pedido de foco: o AppShell o consome e limpa no
+  // mesmo tick (clearFocusPane). Quem diz qual aba está em foco é o painel ativo
+  // do dockview; com o pedido sozinho, nenhum card fica destacado.
+  it('segue o painel ativo do dockview, não o pedido de foco', () => {
+    h.sessions.push(named('a'), named('b'))
+    const panes = [
+      { paneId: 'p1', id: 'a', ccSessionId: 'cc-a' },
+      { paneId: 'p2', id: 'b', ccSessionId: 'cc-b' },
+    ]
+    const { rerender } = setup({ panes, focusPaneId: 'p1' })
+    expect(cards().filter((c) => c.dataset.focused === 'true')).toHaveLength(0)
+    const dock = (active: string) => (
+      <PistaDock context="other" onOpenSwitcher={() => {}} onNewSession={() => {}} activePaneId={active} />
+    )
+    rerender(dock('p1'))
+    expect(cards()[0].dataset.focused).toBe('true')
+    rerender(dock('p2'))
+    expect(cards()[0].dataset.focused).toBeUndefined()
+    expect(cards()[1].dataset.focused).toBe('true')
+  })
+
+  // Produtor real: o dockview troca o painel ativo, o onDidActivePanelChange
+  // passa por activePaneIdOf (o mesmo do AppShell) e o Pista acompanha.
+  it('acompanha a troca de painel ativo do dockview de verdade', async () => {
+    h.sessions.push(named('a'), named('b'))
+    setup({
+      panes: [
+        { paneId: 'p1', id: 'a', ccSessionId: 'cc-a' },
+        { paneId: 'p2', id: 'b', ccSessionId: 'cc-b' },
+      ],
+    })
+    let api: DockviewApi | null = null
+    function Harness() {
+      const [active, setActive] = useState<string | null>(null)
+      return (
+        <>
+          <div style={{ width: 800, height: 400 }}>
+            <DockviewReact
+              components={{ pane: () => <div /> }}
+              onReady={(e) => {
+                api = e.api
+                e.api.onDidActivePanelChange(() => setActive(activePaneIdOf(e.api)))
+                e.api.addPanel({ id: 'p1', component: 'pane' })
+                e.api.addPanel({ id: 'p2', component: 'pane' })
+              }}
+            />
+          </div>
+          <PistaDock context="other" onOpenSwitcher={() => {}} onNewSession={() => {}} activePaneId={active} />
+        </>
+      )
+    }
+    cleanup() // setup() já montou um Pista; o do harness é o único que conta
+    render(<Harness />)
+    const focusedNames = () =>
+      cards()
+        .filter((c) => c.dataset.focused === 'true')
+        .map((c) => c.querySelector('.truncate')?.textContent)
+    // addPanel ativa o último painel criado.
+    await waitFor(() => expect(focusedNames()).toEqual(['b']))
+    act(() => api!.getPanel('p1')!.api.setActive())
+    expect(focusedNames()).toEqual(['a'])
+    act(() => api!.getPanel('p2')!.api.setActive())
+    expect(focusedNames()).toEqual(['b'])
+  })
+
+  it('o AppShell passa ao Pista o painel ativo, lido por activePaneIdOf', () => {
+    const src = readFileSync('src/app/AppShell.tsx', 'utf8')
+    expect(src).toContain('const id = activePaneIdOf(event.api)')
+    expect(src).toContain('activePaneId={activePanelId}')
   })
 })
 

@@ -15,6 +15,7 @@ import { Sidebar } from './Sidebar'
 import { startAreaHistory } from './area-history'
 import { handleDockKeys } from './dock-keys'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { activePaneIdOf } from './active-pane'
 import { Icon } from '@/components/ui/Icon'
 import { TitleBar, type ProjectFocus } from '@/features/titlebar/TitleBar'
 import { PistaDock, togglePista } from '@/features/pista'
@@ -401,7 +402,7 @@ export function AppShell() {
         // sem IPC síncrono (o renderer não espera o main para trocar).
         void flushAllDrafts()
         syncFilesRepoToActivePane()
-        const id = event.api.activePanel?.id ?? null
+        const id = activePaneIdOf(event.api)
         setActivePanelId(id)
         noteActivePane(id)
         const userChoice = !applyingLayout.current && !reconciling.current
@@ -1176,6 +1177,7 @@ export function AppShell() {
               context={area === 'projects' ? 'projects' : 'other'}
               onOpenSwitcher={() => setSwitcherOpen(true)}
               onNewSession={() => setNewSessionOpen(true)}
+              activePaneId={activePanelId}
             />
           </ErrorBoundary>
         </div>

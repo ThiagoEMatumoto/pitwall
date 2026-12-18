@@ -18,12 +18,15 @@ interface Props {
   context: PistaContext
   onOpenSwitcher: () => void
   onNewSession: () => void
+  // Painel ativo do dockview (o AppShell o espelha do onDidActivePanelChange).
+  // O focusPaneId do store é só um pedido de foco, consumido e limpo logo depois.
+  activePaneId?: string | null
 }
 
 // O Pista: dock de sessões vivas no rodapé (substitui o SessionStrip). Recolhido
 // é uma linha de chips; expandido, cards com estado por extenso. Quem posiciona
 // (flutuando sobre o conteúdo ou no fluxo) é o shell.
-export function PistaDock({ context, onOpenSwitcher, onNewSession }: Props) {
+export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId = null }: Props) {
   const expanded = usePistaStore((s) => s.expanded[context])
   const loadPista = usePistaStore((s) => s.load)
   const focusNonce = usePistaStore((s) => s.focusNonce)
@@ -147,7 +150,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession }: Props) {
                     compact={!expanded}
                     depth={entry.depth}
                     isOpen={isOpen}
-                    isFocused={isOpen && paneId === model.focusPaneId}
+                    isFocused={isOpen && paneId != null && paneId === activePaneId}
                     isPinned={model.pinnedIds.includes(item.id)}
                     isPinnedMother={isPinnedMother}
                     // Logo depois da mãe o "↳ mãe" é redundante: o recuo já diz.
