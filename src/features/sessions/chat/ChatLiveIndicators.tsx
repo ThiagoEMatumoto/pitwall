@@ -49,7 +49,7 @@ export function JumpToLatest({ unseen, onClick }: { unseen: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className="chat-row-in absolute bottom-g8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-g1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g1 text-caption font-medium text-[var(--color-text)] shadow-elevation-2 transition-colors hover:border-[var(--color-accent)] focus-ring"
+      className="chat-row-in flex items-center gap-g1 self-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g1 text-caption font-medium text-[var(--color-text)] shadow-elevation-2 transition-colors hover:border-[var(--color-accent)] focus-ring"
     >
       {unseen && <span className="h-[6px] w-[6px] rounded-full bg-[var(--color-accent)]" />}
       {unseen ? 'Novas mensagens' : 'Ir para o fim'}

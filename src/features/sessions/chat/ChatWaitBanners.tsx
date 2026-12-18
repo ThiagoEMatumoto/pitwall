@@ -36,7 +36,7 @@ export function ChatWaitBanners({
   return (
     <>
       {pendingPrompt && showPending && (
-        <div className="sticky bottom-0 flex items-center gap-g2 rounded-control border border-[var(--color-accent)]/50 bg-[var(--color-surface)] px-g3 py-g2 text-ui text-[var(--color-text)] shadow-elevation-2">
+        <div className="flex items-center gap-g2 rounded-control border border-[var(--color-accent)]/50 bg-[var(--color-surface)] px-g3 py-g2 text-ui text-[var(--color-text)]">
           <span className="h-g2 w-g2 animate-pulse rounded-full bg-[var(--color-accent)]" />
           <Icon as={Clock} size={14} className="shrink-0 text-[var(--color-accent)]" />
           <span className="flex-1">
@@ -50,7 +50,7 @@ export function ChatWaitBanners({
       {showUnrecognized && (
         <div
           data-testid="chat-wait-unrecognized"
-          className="sticky bottom-0 flex items-center gap-g2 rounded-control border border-[var(--color-warning)]/60 bg-[var(--color-surface)] px-g3 py-g2 text-ui text-[var(--color-text)] shadow-elevation-2"
+          className="flex items-center gap-g2 rounded-control border border-[var(--color-warning)]/60 bg-[var(--color-surface)] px-g3 py-g2 text-ui text-[var(--color-text)]"
         >
           <span className="h-g2 w-g2 animate-pulse rounded-full bg-[var(--color-warning)]" />
           <Icon as={Clock} size={14} className="shrink-0 text-[var(--color-warning)]" />

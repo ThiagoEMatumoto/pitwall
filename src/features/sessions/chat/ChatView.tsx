@@ -1328,12 +1328,6 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
             {tuiCardNode}
             {tuiPickerCardNode}
             {cliDraftNode}
-            <ChatWaitBanners
-              pendingPrompt={showTuiCard || heldPending ? null : pendingPrompt}
-              waitInTerminal={waitInTerminal}
-              menuKind={tuiMenu?.kind}
-              onToggleMode={onToggleMode}
-            />
             {/* Indicador discreto de atividade. Suprimido quando há um prompt pendente
             (status 'waiting'), pra não competir com o banner acima. */}
             {status === 'working' && (!pendingPrompt || heldPending) && workingSince != null && (
@@ -1341,9 +1335,18 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
             )}
           </div>
         </div>
-        {!stuck && <JumpToLatest unseen={unseen} onClick={jumpToLatest} />}
+        {/* Fora do scroller, no fluxo: por cima do transcript a faixa de espera e o
+            "Ir para o fim" cobriam a prosa e um ao outro. */}
+        <div className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g2 px-g5 py-g2 empty:hidden">
+          {!stuck && <JumpToLatest unseen={unseen} onClick={jumpToLatest} />}
+          <ChatWaitBanners
+            pendingPrompt={showTuiCard || heldPending ? null : pendingPrompt}
+            waitInTerminal={waitInTerminal}
+            menuKind={tuiMenu?.kind}
+            onToggleMode={onToggleMode}
+          />
+        </div>
         <ChatStatusStrip
-          status={status}
           subagentName={lastSubagent?.name}
           subagentError={lastSubagent?.error}
         />
