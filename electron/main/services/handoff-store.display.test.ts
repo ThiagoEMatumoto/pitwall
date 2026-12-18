@@ -142,19 +142,28 @@ describe('exibição eventual × gates de ação exatos', () => {
     }
   })
 
-  it('interrompida antiga sem transcript não mantém o índice varrendo', () => {
-    // O transcript de uma interrupção de horas atrás não vai nascer: pedir o
-    // arquivo ao índice só manteria uma varredura a cada 30 s para sempre.
-    const { handoff } = interruptedChild()
+  it('interrompida antiga sem transcript não mantém o índice varrendo', async () => {
+    // O transcript de uma interrupção de horas atrás não vai nascer: nem pedir o
+    // arquivo (want) nem agendar varredura no miss (refreshSoon), senão cada
+    // rebuild do grafo manteria uma varredura a cada 30 s para sempre.
+    const { handoff, cc } = interruptedChild()
     testDb
       .prepare('UPDATE handoffs SET updated_at = ? WHERE id = ?')
       .run(Date.now() - WANT_TTL_MS - 1, handoff.id)
     const want = vi.spyOn(transcriptIndex, 'want')
+    const refreshSoon = vi.spyOn(transcriptIndex, 'refreshSoon')
     try {
       expect(displayed(handoff.id).resumable).toBe(false)
       expect(want).not.toHaveBeenCalled()
+      expect(refreshSoon).not.toHaveBeenCalled()
+      // Se o transcript existe, a varredura que outro caminho fizer (a do boot,
+      // a do grafo) o encontra e a exibição volta a ver.
+      writeTranscript(cc)
+      await transcriptIndex.refresh()
+      expect(displayed(handoff.id).resumable).toBe(true)
     } finally {
       want.mockRestore()
+      refreshSoon.mockRestore()
     }
   })
 

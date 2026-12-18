@@ -218,8 +218,11 @@ function predecessorHandoffIndex(handoffs: GraphHandoffRow[]): Map<string, Graph
   return out
 }
 
-// Filhas por mãe, no recorte do bastão (isLedByMother): o badge promete
-// exatamente quem o bastão vai relinkar. Com filha atrelada, só o handoff que ela
+// Filhas por mãe, no recorte do bastão (isLedByMother): o badge promete quem o
+// bastão vai relinkar. O resumable daqui é o de exibição (eventual, até 30 s): logo
+// depois de uma interrupção, antes de o índice ver o transcript, o badge pode contar
+// uma a menos do que o bastão, que confere o disco na hora (listRelinkableByMother).
+// Com filha atrelada, só o handoff que ela
 // adota (childHandoffIndex), pra uma sessão readotada não contar pras duas mães;
 // pending/approved ainda sem filha contam — o bastão também os move.
 function childCountByMother(

@@ -38,9 +38,10 @@ export class TranscriptIndex {
   // lookup com a prova de que o arquivo ainda existe: a varredura nunca remove nada,
   // então um transcript apagado depois de indexado continuaria aqui. Custa um
   // existsSync por acerto; o caminho que sumiu é esquecido, e uma varredura futura
-  // pode reencontrá-lo.
-  locate(ccSessionId: string): string | null {
-    const hit = this.lookup(ccSessionId)
+  // pode reencontrá-lo. Com scanIfMissing false o miss não agenda varredura: é para
+  // quem sabe que o arquivo não vai nascer e só aceita o que outra varredura achou.
+  locate(ccSessionId: string, scanIfMissing = true): string | null {
+    const hit = scanIfMissing ? this.lookup(ccSessionId) : (this.paths.get(ccSessionId) ?? null)
     if (hit === null || existsSync(hit)) return hit
     this.paths.delete(ccSessionId)
     return null
