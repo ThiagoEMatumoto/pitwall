@@ -22,6 +22,31 @@ const RULES = [
     id: 'arbitrary-radius',
     pattern: /(?<![\w-])rounded(?:-(?:ss|se|es|ee|tl|tr|br|bl|s|e|t|r|b|l))?-\[[^\]\s]*\]/g,
   },
+  {
+    // Com o html a 14px, 1 unidade do Tailwind vale 3,5px e sai da grade de 4:
+    // nas pastas migradas o espaçamento é gN ou [Npx]. Zero, frações (w-1/2) e
+    // palavras (w-full, h-px) passam. Exceção real: design-lint-ignore na linha,
+    // com o porquê.
+    id: 'spacing-numeric',
+    migratedOnly: true,
+    pattern:
+      /(?<![\w-])-?(?:p[xytrblse]?|m[xytrblse]?|gap(?:-[xy])?|space-[xy]|size|[wh]|min-[wh]|max-[wh]|inset(?:-[xy])?|top|right|bottom|left|start|end|leading)-(?!0(?![.\d]))\d+(?:\.\d+)?(?![\w./-])/g,
+  },
+  {
+    // Escala de fonte do Tailwind (text-xs = 10,5px com o html a 14px): nas
+    // pastas migradas só text-caption/label/ui/body/headline/title.
+    id: 'named-font-size',
+    migratedOnly: true,
+    pattern: /(?<![\w-])text-(?:xs|sm|base|lg|[2-9]?xl)(?![\w-])/g,
+  },
+  {
+    // rounded, rounded-md, rounded-t-lg…: nas pastas migradas só
+    // rounded-control/card/panel/sheet. rounded-full e rounded-none passam.
+    id: 'named-radius',
+    migratedOnly: true,
+    pattern:
+      /(?<![\w-])rounded(?:-(?:ss|se|es|ee|tl|tr|br|bl|s|e|t|r|b|l))?(?:-(?:xs|sm|md|lg|[2-4]?xl))?(?![\w[-])/g,
+  },
 ]
 
 const COMMENT_LINE_PREFIXES = ['//', '*', '/*', '{/*']
@@ -41,7 +66,10 @@ function codePart(line) {
   return trailing === -1 ? line : line.slice(0, trailing)
 }
 
-export function lintContent(content, { lines } = {}) {
+// `migrated`: o arquivo está numa pasta de MIGRATED_DIRS, onde valem também as
+// regras migratedOnly.
+export function lintContent(content, { lines, migrated = false } = {}) {
+  const rules = RULES.filter((rule) => migrated || !rule.migratedOnly)
   const violations = []
   content.split(/\r?\n/).forEach((rawLine, index) => {
     const lineNumber = index + 1
@@ -49,7 +77,7 @@ export function lintContent(content, { lines } = {}) {
     if (rawLine.includes(IGNORE_MARKER)) return
     const code = codePart(rawLine)
     if (code === null) return
-    for (const rule of RULES) {
+    for (const rule of rules) {
       for (const match of code.matchAll(rule.pattern)) {
         violations.push({ line: lineNumber, col: match.index + 1, rule: rule.id, match: match[0] })
       }

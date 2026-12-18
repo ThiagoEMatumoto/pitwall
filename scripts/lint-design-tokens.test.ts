@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 // @ts-expect-error — script .mjs sem tipos, usado só pelo `npm run lint:tokens`
 import { lintContent, parseAddedLines, isLintTarget } from './lib/design-token-lint.mjs'
 // @ts-expect-error — idem; importar não roda o main (só roda como entrypoint)
-import { MIGRATED_DIRS } from './lint-design-tokens.mjs'
+import { MIGRATED_DIRS, isMigratedPath } from './lint-design-tokens.mjs'
 
 type Violation = { line: number; col: number; rule: string; match: string }
 
@@ -73,6 +73,151 @@ describe('lintContent — arbitrary-radius', () => {
 
   it.each(['rounded-md', 'rounded-t-lg', 'rounded', 'grounded-[4px]'])('não acusa %s', (cls) => {
     expect(rulesOf(`<div className="${cls}" />`)).toEqual([])
+  })
+})
+
+describe('lintContent — spacing-numeric (só em pasta migrada)', () => {
+  const migratedRulesOf = (content: string) =>
+    (lintContent(content, { migrated: true }) as Violation[]).map((v) => v.rule)
+
+  it.each([
+    ['p-3', 'p-3'],
+    ['px-2.5', 'px-2.5'],
+    ['py-0.5', 'py-0.5'],
+    ['-mt-2', '-mt-2'],
+    ['md:gap-4', 'gap-4'],
+    ['gap-x-1.5', 'gap-x-1.5'],
+    ['space-y-2', 'space-y-2'],
+    ['size-4', 'size-4'],
+    ['h-8', 'h-8'],
+    ['min-w-56', 'min-w-56'],
+    ['max-h-96', 'max-h-96'],
+    ['inset-x-2', 'inset-x-2'],
+    ['top-1.5', 'top-1.5'],
+    ['end-2', 'end-2'],
+    ['leading-6', 'leading-6'],
+  ])('acusa %s', (cls, match) => {
+    expect(lintContent(`<div className="${cls}" />`, { migrated: true })).toEqual([
+      expect.objectContaining({ rule: 'spacing-numeric', match }),
+    ])
+  })
+
+  it.each([
+    // tokens da grade
+    'p-g3',
+    'gap-g2',
+    'h-g8',
+    'size-g4',
+    'px-g0h',
+    '-mt-g1',
+    // zero
+    'p-0',
+    'inset-0',
+    'top-0',
+    'min-w-0',
+    // palavras
+    'h-px',
+    '-mt-px',
+    'w-full',
+    'leading-none',
+    'max-w-2xl',
+    'pt-BR',
+    // valor arbitrário
+    'w-[120px]',
+    'p-[6px]',
+    // número que não é espaçamento
+    'z-10',
+    'duration-200',
+    'grid-cols-2',
+    'line-clamp-2',
+    'col-start-2',
+    'opacity-50',
+  ])('não acusa %s', (cls) => {
+    expect(migratedRulesOf(`<div className="${cls}" />`)).toEqual([])
+  })
+
+  it.each(['left-1/2', 'w-1/2', '-translate-x-1/2', 'w-11/12', 'top-1/3', 'basis-1/2'])(
+    'não acusa a fração %s',
+    (cls) => {
+      expect(migratedRulesOf(`<div className="${cls}" />`)).toEqual([])
+    },
+  )
+
+  it('fora de pasta migrada não acusa, mesmo no arquivo inteiro', () => {
+    expect(rulesOf('<div className="p-3 gap-1.5 h-8" />')).toEqual([])
+  })
+
+  it('respeita design-lint-ignore na linha', () => {
+    const content =
+      '<div className="h-8" /> // design-lint-ignore: altura do xterm\n<p className="p-3" />'
+    expect(lintContent(content, { migrated: true })).toEqual([
+      expect.objectContaining({ line: 2, rule: 'spacing-numeric', match: 'p-3' }),
+    ])
+  })
+})
+
+describe('lintContent — escala nomeada de fonte e raio (só em pasta migrada)', () => {
+  const migratedRulesOf = (content: string) =>
+    (lintContent(content, { migrated: true }) as Violation[]).map((v) => v.rule)
+
+  it.each([
+    ['text-xs', 'text-xs'],
+    ['text-sm', 'text-sm'],
+    ['text-base', 'text-base'],
+    ['md:text-lg', 'text-lg'],
+    ['text-2xl', 'text-2xl'],
+    ['text-sm/6', 'text-sm'],
+  ])('acusa %s', (cls, match) => {
+    expect(lintContent(`<div className="${cls}" />`, { migrated: true })).toEqual([
+      expect.objectContaining({ rule: 'named-font-size', match }),
+    ])
+  })
+
+  it.each(['text-caption', 'text-ui', 'text-title', 'text-left', 'text-text-dim', 'context-xs'])(
+    'não acusa %s',
+    (cls) => {
+      expect(migratedRulesOf(`<div className="${cls}" />`)).toEqual([])
+    },
+  )
+
+  it.each([
+    ['rounded', 'rounded'],
+    ['rounded-md', 'rounded-md'],
+    ['rounded-sm', 'rounded-sm'],
+    ['hover:rounded-xl', 'rounded-xl'],
+    ['rounded-t-lg', 'rounded-t-lg'],
+    ['rounded-b', 'rounded-b'],
+  ])('acusa %s', (cls, match) => {
+    expect(lintContent(`<div className="${cls}" />`, { migrated: true })).toEqual([
+      expect.objectContaining({ rule: 'named-radius', match }),
+    ])
+  })
+
+  it.each([
+    'rounded-full',
+    'rounded-none',
+    'rounded-control',
+    'rounded-card',
+    'rounded-t-panel',
+    'grounded',
+  ])('não acusa %s', (cls) => {
+    expect(migratedRulesOf(`<div className="${cls}" />`)).toEqual([])
+  })
+
+  it('rounded-[7px] continua só como arbitrary-radius', () => {
+    expect(migratedRulesOf('<div className="rounded-[7px]" />')).toEqual(['arbitrary-radius'])
+  })
+
+  it('fora de pasta migrada não acusa', () => {
+    expect(rulesOf('<div className="text-xs rounded-md" />')).toEqual([])
+  })
+})
+
+describe('isMigratedPath', () => {
+  it('casa pelo prefixo da pasta, com a barra', () => {
+    expect(isMigratedPath('src/features/pista/PistaCard.tsx')).toBe(true)
+    expect(isMigratedPath('src/appendix/x.ts')).toBe(false)
+    expect(isMigratedPath('src/lib/x.ts')).toBe(false)
   })
 })
 
