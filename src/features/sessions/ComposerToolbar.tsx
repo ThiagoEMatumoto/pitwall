@@ -11,7 +11,7 @@ import { PermissionPill, permissionSection } from './PermissionPill'
 import { COMPOSER_TIERS, composerToolbarLayout, type ToolbarControl } from './composer-layout'
 import { isPendingEmpty, type PendingSelection } from './model-queue'
 import { usePanelTier } from './use-panel-tier'
-import { pillDensity } from './pill-density'
+import { pillDensity, TOOLBAR_PILL } from './pill-density'
 import { AutoSummaryToggle } from './voice/AutoSummaryToggle'
 import { MicButton } from './voice/MicButton'
 import { SummarizeButton } from './voice/SummarizeButton'
@@ -182,7 +182,7 @@ export function ComposerToolbar({
         title={interruptTitle(interrupt)}
         // Sem rótulo visível, o estado ('Interrompendo…') tem de ir pro nome acessível.
         aria-label={showLabel ? undefined : interruptLabel(interrupt)}
-        className={`gap-g1 font-normal ${pad} py-g0h text-caption`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon
           as={interrupt === 'sent' ? Loader : OctagonX}
@@ -256,7 +256,7 @@ export function ComposerToolbar({
   ]
 
   return (
-    <div ref={ref} className="flex items-center gap-g2 px-g1 pb-g1">
+    <div ref={ref} className="flex min-w-0 items-center gap-g1">
       {claudeOnlyReason && (
         <span
           data-testid="claude-only-controls"
@@ -280,7 +280,7 @@ export function ComposerToolbar({
             onClick={() => setMoreOpen((v) => !v)}
             title="Mais controles"
             aria-label="Mais controles"
-            className="flex items-center rounded-control px-g1 py-g0h text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-ring"
+            className={`${TOOLBAR_PILL} flex items-center border px-g1 py-g0h text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring`}
           >
             <Icon as={MoreHorizontal} size={14} />
           </button>

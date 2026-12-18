@@ -3,11 +3,14 @@ import {
   memo,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { ChevronRight, CornerDownLeft, Image as ImageIcon, Loader, TextCursorInput, X } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { IconButton, Surface } from '@/components/ui/primitives'
@@ -193,6 +196,8 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
   // Espelha `attached` pra revogar os object URLs no unmount sem recriar o efeito.
   const attachedRef = useRef<Attachment[]>([])
   const innerRef = useRef<HTMLTextAreaElement>(null)
+  // Âncora do menu de menção, que vive num portal fora do dock.
+  const surfaceRef = useRef<HTMLDivElement>(null)
   // @alias no início manda pra outra sessão; #arquivo vira @arquivo do destino.
   const [caret, setCaret] = useState(0)
   const [routeNotice, setRouteNotice] = useState<string | null>(null)
@@ -699,33 +704,37 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
       ? 'Enter quebra linha · Cmd/Ctrl+Enter envia'
       : 'Enter envia · Shift+Enter quebra linha'
 
+  const collapseToggle = collapsible && (
+    <button
+      type="button"
+      onClick={() => setComposerCollapsed(!composerCollapsed)}
+      title={
+        collapsed
+          ? 'Expandir o compositor'
+          : 'Recolher o compositor (mantém a barra de controles)'
+      }
+      aria-label={collapsed ? 'Expandir o compositor' : 'Recolher o compositor'}
+      className="flex shrink-0 items-center rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-accent)] focus-ring"
+    >
+      <Icon
+        as={ChevronRight}
+        size={14}
+        className={`transition-transform ${collapsed ? '' : 'rotate-90'}`}
+      />
+    </button>
+  )
+
   return (
     <div
       data-composer-dock
       className="shrink-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] px-g2 pb-g1 pt-g2"
     >
-      <div className="flex items-center gap-g1">
-        {collapsible && (
-          <button
-            type="button"
-            onClick={() => setComposerCollapsed(!composerCollapsed)}
-            title={
-              collapsed
-                ? 'Expandir o compositor'
-                : 'Recolher o compositor (mantém a barra de controles)'
-            }
-            aria-label={collapsed ? 'Expandir o compositor' : 'Recolher o compositor'}
-            className="flex shrink-0 items-center rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-accent)] focus-ring"
-          >
-            <Icon
-              as={ChevronRight}
-              size={14}
-              className={`transition-transform ${collapsed ? '' : 'rotate-90'}`}
-            />
-          </button>
-        )}
-        <div className="min-w-0 flex-1">{toolbar}</div>
-      </div>
+      {collapsed && (
+        <div className="flex items-center gap-g1">
+          {collapseToggle}
+          <div className="min-w-0 flex-1">{toolbar}</div>
+        </div>
+      )}
       {!collapsed && attached.length > 0 && (
         <div className="mb-g1 flex flex-wrap gap-g1 px-g1">
           {attached.map((att, i) => (
@@ -774,36 +783,31 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
       )}
       {!collapsed && (
         <>
-          {/* Anel de foco por fora do campo: diz onde o teclado está sem mudar a
-              altura do dock (o xterm por baixo refaria o fit). Fica no wrapper para
-              não trocar a sombra de elevação do Surface. */}
-          <div className="rounded-panel transition-shadow duration-(--duration-base) focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)] motion-reduce:transition-none">
+          {/* Uma superfície só: o campo em cima e, na fileira de baixo, a barra de
+              controles ao lado de Enviar. O anel de foco é o padrão, em outline: não
+              muda a altura do dock (o xterm por baixo refaria o fit). */}
           <Surface
+            ref={surfaceRef}
             material="floating"
             elevation={2}
             radius="panel"
-            className="flex w-full items-end gap-g2 px-g3 py-g2"
+            className="group/composer flex w-full flex-col gap-g2 px-g3 pb-g2 pt-g3 outline-offset-2 focus-within:outline-2 focus-within:outline-[var(--color-focus-ring)]"
           >
-            <div className="relative min-w-0 flex-1">
-              <MentionMenu
-                menu={mention}
-                className="absolute bottom-full left-0 mb-g3"
-                onPick={(p) => applyMention(p.token, p.replacement)}
-              />
+            <div className="relative min-w-0">
               {/* Placeholder da marca: texto + cursor piscante (pw-cursor). Overlay
               decorativo (pointer-events-none) mostrado só com o input vazio — não
               interfere no textarea real por baixo. */}
               {text.length === 0 && (
                 <div
                   aria-hidden
-                  className="pointer-events-none absolute left-0 top-0 flex items-center font-mono text-ui text-[var(--color-text-dim)]"
+                  className="pointer-events-none absolute left-0 top-0 flex items-center font-ui text-body text-[var(--color-text-dim)]"
                 >
                   {hydrating ? (
                     'Recuperando rascunho…'
                   ) : (
                     <>
                       Escreva um prompt…
-                      <span className="pw-cursor ml-g0h inline-block h-[15px] w-[7px] bg-[var(--color-accent)] align-text-bottom" />
+                      <span className="pw-cursor ml-g0h hidden h-[18px] w-[7px] bg-[var(--color-accent)] align-text-bottom group-focus-within/composer:inline-block" />
                     </>
                   )}
                 </div>
@@ -842,7 +846,7 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 rows={compact ? 1 : 2}
                 placeholder=""
                 aria-label="Escreva um prompt — vai pro mesmo claude. Vazio: setas/Esc/Ctrl+C dirigem a TUI."
-                className={`max-h-g48 ${compact ? 'min-h-g5' : 'min-h-[36px]'} w-full resize-none overflow-auto border-0 bg-transparent p-0 font-mono text-ui text-[var(--color-text)] outline-none`}
+                className={`max-h-g48 ${compact ? 'min-h-[22px]' : 'min-h-[44px]'} w-full resize-none overflow-auto border-0 bg-transparent p-0 font-ui text-body text-[var(--color-text)] outline-none`}
                 onKeyDown={(e) => {
                   // Não deixa atalhos globais/terminal interceptarem enquanto compõe.
                   e.stopPropagation()
@@ -911,7 +915,10 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 }}
               />
             </div>
-            <div className="flex shrink-0 items-center gap-g1">
+            <div className="flex min-w-0 items-center gap-g2">
+              {collapseToggle}
+              <div className="min-w-0 flex-1">{toolbar}</div>
+              <div className="flex shrink-0 items-center gap-g1">
               {/* Inserir é ação secundária: ícone com tooltip ao lado do Enviar,
                   não um rótulo solto embaixo dele. */}
               {!compact && (
@@ -940,14 +947,64 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                   />
                 }
               />
+              </div>
             </div>
           </Surface>
-          </div>
+          <MentionPortal open={mention.open && !!mention.token} anchorRef={surfaceRef}>
+            {(style) => (
+              <MentionMenu
+                menu={mention}
+                style={style}
+                onPick={(p) => applyMention(p.token, p.replacement)}
+              />
+            )}
+          </MentionPortal>
         </>
       )}
     </div>
   )
 })
+
+const MENTION_W = 364 // 26rem, com o html a 14px
+const EDGE = 8 // g2
+
+// O menu de menção flutua sobre o transcript, em portal: dentro do dock o pane o
+// cortava numa linha só, por cima da faixa de estado. Fica ancorado na borda de
+// cima do composer e não toma o foco do campo, onde a digitação continua.
+function MentionPortal({
+  open,
+  anchorRef,
+  children,
+}: {
+  open: boolean
+  anchorRef: RefObject<HTMLElement | null>
+  children: (style: CSSProperties) => ReactNode
+}) {
+  const [style, setStyle] = useState<CSSProperties | null>(null)
+  useLayoutEffect(() => {
+    if (!open) {
+      setStyle(null)
+      return
+    }
+    const place = () => {
+      const r = anchorRef.current?.getBoundingClientRect()
+      if (!r) return
+      const width = Math.min(MENTION_W, window.innerWidth - 2 * EDGE)
+      setStyle({
+        position: 'fixed',
+        left: Math.max(EDGE, Math.min(r.left, window.innerWidth - width - EDGE)),
+        bottom: window.innerHeight - r.top + EDGE,
+        width,
+        maxHeight: Math.max(0, r.top - 2 * EDGE),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [open, anchorRef])
+  if (!open || !style) return null
+  return createPortal(children(style), document.body)
+}
 
 // memo: o dono da pane re-renderiza a cada atividade da sessão; o campo de texto
 // só renderiza de novo quando uma prop dele muda.

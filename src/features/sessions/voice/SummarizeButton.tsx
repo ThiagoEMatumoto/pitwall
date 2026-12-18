@@ -1,7 +1,7 @@
 import { Loader, ScrollText } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { Button } from '@/components/ui/primitives'
-import { pillDensity } from '../pill-density'
+import { pillDensity, TOOLBAR_PILL } from '../pill-density'
 import type { PanelTier } from '../use-panel-tier'
 import type { SummarizeState } from './useSummarizeNow'
 
@@ -32,7 +32,7 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
         disabled
         title="Resumindo o último turno…"
         aria-label={aria('Resumindo…')}
-        className={`gap-g1 font-normal ${pad} py-g0h text-caption`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon as={Loader} size={11} className="animate-spin" />
         {label('Resumindo…')}
@@ -49,7 +49,7 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
           onClick={onRun}
           title={`${state.message} Clique pra tentar de novo.`}
           aria-label={aria('Resumir')}
-          className={`gap-g1 font-normal ${pad} py-g0h text-caption text-[var(--color-danger)]`}
+          className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption text-[var(--color-danger)]`}
         >
           <Icon as={ScrollText} size={11} />
           {label('Resumir')}
@@ -73,7 +73,7 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
       onClick={onRun}
       title="Resumir o último turno agora — o resumo aparece no chip acima do composer"
       aria-label={aria('Resumir')}
-      className={`gap-g1 font-normal ${pad} py-g0h text-caption`}
+      className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
     >
       <Icon as={ScrollText} size={11} />
       {label('Resumir')}

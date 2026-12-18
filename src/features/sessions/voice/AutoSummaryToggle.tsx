@@ -1,7 +1,7 @@
 import { MessageSquareOff, MessageSquareText } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { Button } from '@/components/ui/primitives'
-import { pillDensity } from '../pill-density'
+import { pillDensity, TOOLBAR_PILL } from '../pill-density'
 import type { PanelTier } from '../use-panel-tier'
 
 interface Props {
@@ -32,7 +32,7 @@ export function AutoSummaryToggle({ enabled, onToggle, tier }: Props) {
             ? 'Resumo automático ligado — o fim de cada turno desta sessão vira um resumo no chip. Clique pra desligar.'
             : 'Resumo automático desligado — ligue pra receber um resumo a cada fim de turno desta sessão.'
       }
-      className={`gap-g1 font-normal ${pad} py-g0h text-caption ${on ? 'text-[var(--color-accent)]' : ''}`}
+      className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption ${on ? 'text-[var(--color-accent)]' : ''}`}
     >
       <Icon as={on ? MessageSquareText : MessageSquareOff} size={11} />
       {showLabel && <span className="whitespace-nowrap">Resumo auto</span>}

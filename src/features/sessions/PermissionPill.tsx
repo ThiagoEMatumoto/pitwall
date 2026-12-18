@@ -79,7 +79,7 @@ export function PermissionPill({ currentMode, onSelect, onCycle, tier }: Props) 
         onClick={() => setOpen((v) => !v)}
         title={[hiddenValue, PILL_TITLE].filter(Boolean).join(' — ')}
         aria-label={hiddenValue ?? undefined}
-        className={`focus-ring flex items-center gap-g1 rounded-full border border-[var(--color-border)] py-g0h text-caption transition hover:border-current/50 ${pad} ${style.text}`}
+        className={`focus-ring flex items-center gap-g1 rounded-full border border-[var(--color-hairline)] py-g0h text-caption transition hover:border-current/50 ${pad} ${style.text}`}
       >
         <Icon as={style.icon} size={11} style={{ color: style.color }} />
         {showLabel && <span className="whitespace-nowrap">{activeLabel}</span>}

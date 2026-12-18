@@ -13,3 +13,8 @@ export function pillDensity(tier: PanelTier) {
     showLabel: tier !== 'narrow',
   }
 }
+
+// Forma ÚNICA dos controles da barra, que mora dentro da superfície do composer:
+// pílula com fio hairline. Nos Buttons (ghost/destructive) o utilitário vence a
+// borda transparente da variante.
+export const TOOLBAR_PILL = 'rounded-full border-[var(--color-hairline)]'

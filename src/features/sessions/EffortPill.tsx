@@ -120,7 +120,7 @@ export function EffortPill({
         aria-label={hiddenValue ?? undefined}
         className={`focus-ring flex items-center gap-g1 rounded-full border py-g0h text-caption transition hover:border-[var(--color-accent)]/50 hover:text-[var(--color-accent)] ${pad} ${
           pendingHint ? 'relative' : ''
-        } ${hasPending ? 'border-[var(--color-accent)]/50' : 'border-[var(--color-border)]'} ${textClass}`}
+        } ${hasPending ? 'border-[var(--color-accent)]/50' : 'border-[var(--color-hairline)]'} ${textClass}`}
       >
         <Icon as={LeadingIcon} size={11} className={iconClass} />
         {showLabel && <span className="whitespace-nowrap">{label}</span>}
