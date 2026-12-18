@@ -1,7 +1,8 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { GradientBorder } from '@/features/brand'
+import { useLayerPortal } from './primitives/layer'
 
 interface Props {
   open: boolean
@@ -24,6 +25,10 @@ export function Dialog({
   widthClassName,
   showClose = true,
 }: Props) {
+  const overlayRef = useRef<HTMLDivElement>(null)
+  // Aberto de dentro de um Popover/Sheet, o overlay portalizado conta como dentro deles.
+  useLayerPortal(overlayRef)
+
   // Fecha com Escape (keyboard-first). Listener em fase bubble na window:
   // handlers internos que consomem Escape para outra função (ex.: captura de
   // keybinding no SettingsDialog, que faz preventDefault/stopPropagation em
@@ -41,6 +46,7 @@ export function Dialog({
 
   return createPortal(
     <div
+      ref={overlayRef}
       // Marca de overlay modal: os atalhos globais da fila de atenção cedem a vez
       // enquanto ele existe (attentionKeysBlocked).
       data-modal-overlay

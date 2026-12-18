@@ -3,6 +3,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { CornerDownLeft, ShieldAlert, X } from 'lucide-react'
 import { Button } from '@/features/brand'
 import { Icon } from '@/components/ui/Icon'
+import { useLayerPortal } from '@/components/ui/primitives'
 import { sendToApi } from '@/lib/ipc'
 import { useAppStore } from '@/store/appStore'
 import { revealChildOnUserMessage } from '@/features/handoffs/reveal-child'
@@ -243,6 +244,9 @@ function QuickComposerPanel({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const fieldRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  // Aberto de dentro de um Popover/Sheet, o overlay portalizado conta como dentro deles.
+  useLayerPortal(overlayRef)
   const [placement, setPlacement] = useState<MentionPlacement | null>(null)
 
   const selected = targets.find((t) => t.sessionId === selectedId) ?? null
@@ -339,6 +343,7 @@ function QuickComposerPanel({
 
   return (
     <div
+      ref={overlayRef}
       data-modal-overlay
       className="fixed inset-0 z-[1000] flex items-start justify-center bg-black/40 pt-[12vh]"
       onMouseDown={(e) => {

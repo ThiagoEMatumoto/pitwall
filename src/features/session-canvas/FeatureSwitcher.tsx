@@ -4,6 +4,7 @@ import { markRoomHintSeen, roomHintText, roomHintSeen } from '@/features/feature
 import { createPortal } from 'react-dom'
 import { Crown, Layers } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { useLayerPortal } from '@/components/ui/primitives'
 import { Kbd } from '@/components/ui/ShortcutHints'
 import { useCrewDockStore } from '@/features/handoffs/crew-dock-store'
 import {
@@ -303,6 +304,9 @@ function SwitcherOverlay({
     [graph, liveSessions, live, tails, attention, features],
   )
   const listRef = useRef<HTMLDivElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  // Aberto de dentro de um Popover/Sheet, o overlay portalizado conta como dentro deles.
+  useLayerPortal(overlayRef)
 
   // O overlay visível tira o foco do xterm: nada digitado vaza pra PTY.
   useEffect(() => {
@@ -348,6 +352,7 @@ function SwitcherOverlay({
   // O backdrop escurece o app inteiro e o clique nele cancela.
   return createPortal(
     <div
+      ref={overlayRef}
       data-modal-overlay
       className="fixed inset-0 z-[1100] flex items-center justify-center p-4"
       data-testid="feature-switcher"
