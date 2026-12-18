@@ -62,8 +62,8 @@ export const usePistaStore = create<PistaState>((set, get) => ({
   },
 }))
 
-// Quem tinha o foco antes de expandir pelo atalho (tipicamente o textarea do
-// xterm): recolher devolve o foco para lá.
+// Quem tinha o foco antes de expandir pelo atalho (tipicamente o Composer; do
+// xterm o atalho não vem, a tecla é do PTY): recolher devolve o foco para lá.
 let focusOrigin: HTMLElement | null = null
 
 function dockElement(): HTMLElement | null {
@@ -71,7 +71,7 @@ function dockElement(): HTMLElement | null {
 }
 
 // Atalho do Pista (persistido por contexto). Recolhido → expande e leva o foco
-// ao 1º card. Expandido com o foco fora do dock → só leva o foco ao 1º card: no
+// ao 1º card à vista. Expandido com o foco fora do dock → só leva o foco a ele: no
 // 'other' o dock já nasce aberto, e recolher ali tirava o atalho de chegar nele.
 // Expandido com o foco dentro → recolhe e devolve o foco a quem o tinha.
 export function togglePista(context: PistaContext): void {

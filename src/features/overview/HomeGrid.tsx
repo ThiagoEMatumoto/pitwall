@@ -17,7 +17,7 @@ export function HomeGrid({ data }: { data: OverviewData }) {
     <ObjectivesCard key="objectives" nodes={data.objectives} />,
   ]
   return (
-    <div className="grid grid-cols-1 gap-g4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-g4 @3xl/home:grid-cols-2">
       {cards.map((card, i) => (
         <div key={card.key} className="home-rise" style={{ '--i': i + 6 } as CSSProperties}>
           {card}

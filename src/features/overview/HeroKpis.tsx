@@ -22,7 +22,7 @@ export function HeroKpis({
     <div
       data-testid="home-kpis"
       aria-busy={pending || undefined}
-      className="grid grid-cols-3 gap-g8 pb-g1"
+      className="grid grid-cols-3 gap-g8 pb-g1 @max-lg/home:grid-cols-2 @max-lg/home:gap-y-g3"
     >
       <Kpi
         label="CUSTO HOJE"

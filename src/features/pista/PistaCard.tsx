@@ -15,6 +15,10 @@ import { cardTooltip, pistaTone, statusIcon } from './pista-status'
 
 // Botão principal do card: é nele que o Ctrl+J pousa o foco.
 export const CARD_MAIN_SELECTOR = '[data-pista-card-main]'
+// Só de card à vista: o cortado pelo overflow (faixa rolada) fica com
+// visibility: hidden, e o navegador ignora focus() nele. O foco não entrava no
+// dock e o Ctrl+J seguinte, sem foco dentro, não recolhia.
+export const VISIBLE_CARD_MAIN_SELECTOR = `[data-strip-chip]:not([data-clipped-hidden]) ${CARD_MAIN_SELECTOR}`
 
 // Só os campos que andam a cada tick, só desta sessão: o resto do Pista não
 // re-renderiza quando uma sessão escreve. O intervalo reavalia o tempo relativo

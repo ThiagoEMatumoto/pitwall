@@ -266,8 +266,8 @@ try {
   console.log('[crew] estado 2 — rail:', JSON.stringify(await dotTitles()))
   await page.screenshot({ path: join(SCRATCH, 'crew-2-sinal-no-rail.png') })
 
-  // ---------- 'Focar a equipe' (crew.focus, default Ctrl+J) abre o dock ----------
-  await page.keyboard.press('Control+j')
+  // ---------- 'Focar a equipe' (crew.focus, default Ctrl+Shift+J) abre o dock ----------
+  await page.keyboard.press('Control+Shift+j')
   await waitFor('dock aberto pelo atalho', async () =>
     (await dock.getAttribute('data-expanded')) === 'true',
   10_000)

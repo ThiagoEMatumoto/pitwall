@@ -30,9 +30,11 @@ export function OverviewArea() {
   const { snapshot, loading: metricsLoading } = useHomeMetrics()
   const [treeOpen, setTreeOpen] = useState(false)
 
+  // Os breakpoints da Home são do container (/home), não da janela: Sidebar e
+  // Equipe comem largura, e a 900px com a Equipe aberta sobram uns 480px.
   return (
-    <main className="flex flex-1 flex-col overflow-hidden">
-      <div className="flex-1 overflow-y-auto px-g10 py-g7">
+    <main className="@container/home flex flex-1 flex-col overflow-hidden">
+      <div className="flex-1 overflow-y-auto px-g5 py-g7 @xl/home:px-g10">
         {error && (
           <div className="mx-auto mb-g4 max-w-6xl rounded-card border border-[var(--color-danger)] px-g3 py-g2 text-ui text-[var(--color-danger)]">
             {error}
@@ -52,12 +54,14 @@ export function OverviewArea() {
               />
             </div>
 
+            {/* grid-cols-1 explícito: na coluna implícita (auto) o texto nowrap do
+                "Sua vez" alargava a trilha e a torre saía cortada, com rolagem. */}
             <div
-              className="home-rise grid items-stretch gap-g5 lg:grid-cols-[minmax(0,1fr)_22rem]"
+              className="home-rise grid grid-cols-1 items-stretch gap-g5 @min-[60rem]/home:grid-cols-[minmax(0,1fr)_22rem]"
               style={{ '--i': 1 } as CSSProperties}
             >
               <TimingTower />
-              <div className="flex flex-col gap-g4">
+              <div className="flex min-w-0 flex-col gap-g4">
                 <YourTurnCard />
                 <FlagsCard pending={data.pending} />
               </div>
@@ -70,7 +74,7 @@ export function OverviewArea() {
             <UsageStatsRow snapshot={snapshot} loading={metricsLoading} />
 
             <div
-              className="home-rise grid gap-g4 lg:grid-cols-3"
+              className="home-rise grid grid-cols-1 gap-g4 @3xl/home:grid-cols-3"
               style={{ '--i': 5 } as CSSProperties}
             >
               <UsageChartCard snapshot={snapshot} loading={metricsLoading} />

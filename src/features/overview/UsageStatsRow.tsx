@@ -14,7 +14,7 @@ export function UsageStatsRow({
 }) {
   if (loading && !snapshot) {
     return (
-      <div className="grid grid-cols-2 gap-g4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-g4 @3xl/home:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 animate-pulse px-g5 py-g4">
             <div className="h-3 w-20 rounded-control bg-[var(--color-surface-2)]" />
@@ -34,7 +34,7 @@ export function UsageStatsRow({
   const cachePct = Math.round(snapshot.totals.cacheHitRate * 100)
 
   return (
-    <div className="grid grid-cols-2 gap-g4 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-g4 @3xl/home:grid-cols-4">
       <StatTile index={1} label="Custo hoje" value={fmtUsd(today.costUsd)} sub={`${fmtTokens(today.tokens)} tokens`} />
       <StatTile
         index={2}

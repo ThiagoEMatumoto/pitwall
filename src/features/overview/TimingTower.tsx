@@ -20,7 +20,17 @@ import {
   type TowerState,
 } from './tower-model'
 
-const COLS = 'grid grid-cols-[2rem_minmax(0,1.4fr)_minmax(0,1.3fr)_4rem_8rem] items-center gap-x-g2'
+// Com pouca largura (container /tower) sai primeiro ÚLTIMA AÇÃO (< 32rem) e depois
+// TEMPO (< 24rem). POS, SESSÃO e ESTADO ficam sempre, e o estado sempre escrito.
+// Célula escondida sai do grid, por isso o template muda junto com ela.
+const COLS = cx(
+  'grid items-center gap-x-g2',
+  'grid-cols-[2rem_minmax(0,1fr)_8rem]',
+  '@min-[24rem]/tower:grid-cols-[2rem_minmax(0,1fr)_4rem_8rem]',
+  '@min-[32rem]/tower:grid-cols-[2rem_minmax(0,1.4fr)_minmax(0,1.3fr)_4rem_8rem]',
+)
+const LAST_ACTION_CELL = 'hidden truncate @min-[32rem]/tower:block'
+const TIME_CELL = 'hidden @min-[24rem]/tower:block'
 
 const STATE_DOT: Record<TowerState, string> = {
   'your-turn': 'bg-flag-attention',
@@ -62,9 +72,9 @@ export function TimingTower() {
       elevation={2}
       radius="sheet"
       data-testid="timing-tower"
-      className="flex flex-col overflow-hidden border border-[var(--color-hairline)]"
+      className="@container/tower flex flex-col overflow-hidden border border-[var(--color-hairline)]"
     >
-      <header className="flex items-center justify-between px-g5 pb-g3 pt-g4">
+      <header className="flex flex-wrap items-center justify-between gap-x-g3 gap-y-g1 px-g5 pb-g3 pt-g4">
         <SectionLabel>TORRE DE TEMPOS</SectionLabel>
         <span className="text-label text-[var(--color-text-dim)]">
           ordenado por quem precisa de você
@@ -79,8 +89,8 @@ export function TimingTower() {
       >
         <span>POS</span>
         <span>SESSÃO</span>
-        <span>ÚLTIMA AÇÃO</span>
-        <span>TEMPO</span>
+        <span className={LAST_ACTION_CELL}>ÚLTIMA AÇÃO</span>
+        <span className={TIME_CELL}>TEMPO</span>
         <span className="text-right">ESTADO</span>
       </div>
       {shown.length === 0 ? (
@@ -173,20 +183,22 @@ function TowerRowView({ row, pos }: { row: TowerRow; pos: number }) {
           <span className="truncate text-caption text-[var(--color-text-dim)]">{sub || '—'}</span>
         </span>
         <LastAction row={row} />
-        {row.attention ? (
-          <ElapsedText
-            since={row.attention.since}
-            className={cx('font-mono text-label tabular-nums', STATE_TEXT[row.state])}
-          />
-        ) : (
-          <ActivityElapsed
-            sessionId={row.sessionId}
-            className={cx(
-              'font-mono text-label tabular-nums',
-              row.state === 'idle' ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-text)]',
-            )}
-          />
-        )}
+        <span data-testid="tower-row-time" className={TIME_CELL}>
+          {row.attention ? (
+            <ElapsedText
+              since={row.attention.since}
+              className={cx('font-mono text-label tabular-nums', STATE_TEXT[row.state])}
+            />
+          ) : (
+            <ActivityElapsed
+              sessionId={row.sessionId}
+              className={cx(
+                'font-mono text-label tabular-nums',
+                row.state === 'idle' ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-text)]',
+              )}
+            />
+          )}
+        </span>
         <span className="flex justify-end">
           <StateCell row={row} onOpen={open} />
         </span>
@@ -201,7 +213,10 @@ function LastAction({ row }: { row: TowerRow }) {
   if (row.attention) {
     const item = row.attention
     return (
-      <span className="truncate text-label text-[var(--color-text)]">
+      <span
+        data-testid="tower-last-action"
+        className={cx(LAST_ACTION_CELL, 'text-label text-[var(--color-text)]')}
+      >
         {item.detail ? reasonMeta(item.detail).label : attentionKindLabel(item)}
       </span>
     )
@@ -216,7 +231,8 @@ function LastSpeech({ sessionId, dim }: { sessionId: string | null; dim: boolean
       data-testid="tower-last-action"
       title={line}
       className={cx(
-        'truncate font-mono text-label',
+        LAST_ACTION_CELL,
+        'font-mono text-label',
         dim ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-text)]',
       )}
     >

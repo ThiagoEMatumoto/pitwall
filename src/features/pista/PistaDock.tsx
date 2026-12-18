@@ -8,7 +8,7 @@ import { useFocusFilterStore } from '@/lib/focus-filter-store'
 import { formatCombo, resolveCombo } from '@/lib/keybindings'
 import { useKeybindingsStore } from '@/lib/keybindings-store'
 import { BackgroundChildrenChip } from './BackgroundChildrenChip'
-import { CARD_MAIN_SELECTOR, PistaCard, PistaEntry } from './PistaCard'
+import { PistaCard, PistaEntry, VISIBLE_CARD_MAIN_SELECTOR } from './PistaCard'
 import { usePistaPinsStore } from './pins-store'
 import { clickTogglePista, usePistaStore, type PistaContext } from './pista-store'
 import { openLiveSession, usePistaModel } from './usePistaModel'
@@ -45,14 +45,16 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession }: Props) {
     void loadPista()
   }, [loadPista])
 
-  // Ctrl+J pediu foco: vai para o 1º card. rAF porque os cards podem ter acabado
-  // de trocar de densidade nesta mesma renderização. Sem card (Pista vazio), vai
-  // ao botão de alternar, para que o próximo Ctrl+J, já dentro do dock, recolha.
+  // Ctrl+J pediu foco: vai para o 1º card à vista (com a faixa rolada, os da
+  // esquerda estão cortados e invisíveis). rAF porque os cards podem ter acabado
+  // de trocar de densidade nesta mesma renderização. Sem card à vista (Pista
+  // vazio), vai ao botão de alternar, para que o próximo Ctrl+J, já dentro do
+  // dock, recolha.
   useEffect(() => {
     if (focusNonce === 0) return
     const frame = requestAnimationFrame(() =>
       (
-        rootRef.current?.querySelector<HTMLElement>(CARD_MAIN_SELECTOR) ?? toggleRef.current
+        rootRef.current?.querySelector<HTMLElement>(VISIBLE_CARD_MAIN_SELECTOR) ?? toggleRef.current
       )?.focus(),
     )
     return () => cancelAnimationFrame(frame)

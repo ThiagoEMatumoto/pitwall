@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Gauge } from 'lucide-react'
+import { Icon } from '@/components/ui/Icon'
 import { usageApi } from '@/lib/ipc'
 import type { UsageStatus, UsageWindow } from '../../../shared/types/ipc'
+
+const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
 
 function formatCountdown(resetsAt: string): string {
   const ms = new Date(resetsAt).getTime() - Date.now()
@@ -41,6 +45,50 @@ function Note({ text }: { text: string }) {
   return <span className="text-label text-[var(--color-text-dim)]">{text}</span>
 }
 
+// Sem números para mostrar: o aviso no lugar deles.
+function noteFor(status: UsageStatus | null): string | null {
+  if (!status) return '—'
+  if (status.state === 'no-token' || status.state === 'unauthorized') return 'entre no Claude Code'
+  if (!status.fiveHour && !status.sevenDay) return 'indisponível'
+  return null
+}
+
+function windowText(label: string, window: UsageWindow): string {
+  return `${label} ${Math.max(0, Math.min(100, window.utilization)).toFixed(0)}%`
+}
+
+function usageSummary(status: UsageStatus): string {
+  const parts = [
+    status.fiveHour && windowText('5h', status.fiveHour),
+    status.sevenDay && windowText('7d', status.sevenDay),
+  ].filter(Boolean)
+  return `${parts.join(' · ')}${status.stale ? ' (desatualizado)' : ''}`
+}
+
+// Item da toolbar que encolhe: é um container próprio (folha, sem popover dentro).
+// Abaixo de 8rem o texto sai e fica o ícone, com o mesmo texto no title/aria-label.
+function UsageSlot({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <div
+      data-testid="usage-widget"
+      title={summary}
+      style={noDrag}
+      className="@container/usage flex min-w-g6 shrink basis-[8.5rem] items-center justify-end"
+    >
+      <span
+        role="img"
+        aria-label={`Uso do Claude: ${summary}`}
+        className="hidden text-[var(--color-text-dim)] @max-[8rem]/usage:flex"
+      >
+        <Icon as={Gauge} size={14} aria-hidden />
+      </span>
+      <div className="min-w-0 overflow-hidden whitespace-nowrap @max-[8rem]/usage:hidden">
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export function UsageWidget() {
   const [status, setStatus] = useState<UsageStatus | null>(null)
   // Tick puramente pra re-renderizar e manter o countdown de reset vivo entre os
@@ -60,26 +108,27 @@ export function UsageWidget() {
     }
   }, [])
 
-  if (!status) return <Note text="—" />
-
-  if (status.state === 'no-token' || status.state === 'unauthorized') {
-    return <Note text="entre no Claude Code" />
-  }
-
-  const hasData = status.fiveHour || status.sevenDay
-  if (!hasData) {
-    return <Note text="indisponível" />
+  const note = noteFor(status)
+  if (!status || note !== null) {
+    const text = note ?? '—'
+    return (
+      <UsageSlot summary={text}>
+        <Note text={text} />
+      </UsageSlot>
+    )
   }
 
   return (
-    <div className="flex items-center gap-g2 font-mono text-label tabular-nums">
-      {status.fiveHour && <Indicator label="5h" window={status.fiveHour} stale={status.stale} />}
-      {status.fiveHour && status.sevenDay && (
-        <span aria-hidden="true" className="text-[var(--color-text-dim)]">
-          ·
-        </span>
-      )}
-      {status.sevenDay && <Indicator label="7d" window={status.sevenDay} stale={status.stale} />}
-    </div>
+    <UsageSlot summary={usageSummary(status)}>
+      <div className="flex items-center gap-g2 font-mono text-label tabular-nums">
+        {status.fiveHour && <Indicator label="5h" window={status.fiveHour} stale={status.stale} />}
+        {status.fiveHour && status.sevenDay && (
+          <span aria-hidden="true" className="text-[var(--color-text-dim)]">
+            ·
+          </span>
+        )}
+        {status.sevenDay && <Indicator label="7d" window={status.sevenDay} stale={status.stale} />}
+      </div>
+    </UsageSlot>
   )
 }

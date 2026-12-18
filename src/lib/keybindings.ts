@@ -172,10 +172,11 @@ export const COMMANDS: Command[] = [
     editable: true,
   },
   // O Pista (dock de sessões no rodapé) ficou com o Ctrl+J: é o gesto mais
-  // frequente dos dois, e o Crew Dock passou para Ctrl+Shift+J.
+  // frequente dos dois, e o Crew Dock passou para Ctrl+Shift+J. Os dois só valem
+  // fora do terminal: no xterm a tecla é do PTY (^J), ver src/app/dock-keys.ts.
   {
     id: 'pista.toggle',
-    label: 'Abrir/recolher o Pista',
+    label: 'Abrir/recolher o Pista, fora do terminal',
     context: 'Global',
     defaultCombo: { mod: true, key: 'j' },
     editable: true,
@@ -186,7 +187,7 @@ export const COMMANDS: Command[] = [
   // code: com Shift o e.key vira 'J', e em outros layouts nem é letra latina.
   {
     id: 'crew.focus',
-    label: 'Focar a equipe (sessões-filhas)',
+    label: 'Focar a equipe (sessões-filhas), fora do terminal',
     context: 'Global',
     defaultCombo: { mod: true, shift: true, code: 'KeyJ' },
     editable: true,

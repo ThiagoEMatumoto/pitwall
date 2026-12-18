@@ -42,7 +42,7 @@ export function HomeHero({
             onClick={onRefresh}
           />
         </div>
-        <h1 className="text-hero text-[var(--color-text)]">
+        <h1 className="text-hero text-[var(--color-text)] @max-lg/home:text-display">
           <span data-testid="home-on-track">{copy.onTrack}</span>
           <br />
           <span

@@ -173,7 +173,7 @@ async function collapseDock() {
   await page.waitForTimeout(500)
 }
 async function expandDock() {
-  if (!(await dockOpen())) await page.keyboard.press('Control+j')
+  if (!(await dockOpen())) await page.keyboard.press('Control+Shift+j')
   await page.waitForTimeout(700)
 }
 // O card da feature inteiro dentro da área livre do mapa (descontado o que
@@ -562,7 +562,7 @@ try {
     underPanel.length === 0 || hints2.includes('map-overflow-right'),
     `painel aberto: Enquadrar desconta o painel ou avisa o transbordo (sob o painel: ${underPanel.length}, dicas: ${hints2.join(',') || 'nenhuma'})`,
   )
-  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+Shift+j')
   await page.waitForTimeout(600)
   check(
     (await page.getByTestId('feature-panel').count()) === 0,

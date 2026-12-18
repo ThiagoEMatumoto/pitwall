@@ -95,6 +95,23 @@ describe('TitleBar (toolbar unificada)', () => {
     )
   })
 
+  it('encolhe por container sem sobrepor: busca cede, controles da janela nunca', () => {
+    const { container } = render(<TitleBar onOpenPalette={() => {}} />)
+    // O header não pode ser container: no Chromium 128 container-type vira stacking
+    // context e o popover da fila ficaria por baixo do conteúdo.
+    expect(container.querySelector('[data-titlebar]')?.className).not.toMatch(/@container/)
+
+    const search = screen.getByTestId('titlebar-search')
+    expect(search.parentElement).toHaveClass('@container/search', 'flex-[0_3_25rem]')
+    expect(search.querySelector('span')).toHaveClass('@max-[15rem]/search:hidden')
+    expect(search.querySelector('kbd')).toHaveClass('@max-[6rem]/search:hidden')
+
+    // A direita não encolhe abaixo do conteúdo (sem min-w-0) e os controles, nunca.
+    expect(screen.getByTestId('titlebar-trailing')).not.toHaveClass('min-w-0')
+    expect(screen.getByRole('button', { name: 'Fechar' }).parentElement).toHaveClass('shrink-0')
+    expect(screen.getByTestId('titlebar-breadcrumb')).toHaveClass('min-w-0', 'overflow-hidden')
+  })
+
   it('fora de Projetos o foco da aba não aparece no breadcrumb', () => {
     render(
       <TitleBar

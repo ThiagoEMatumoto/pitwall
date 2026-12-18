@@ -145,6 +145,16 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
     const kpis = screen.getByTestId('home-kpis')
     expect(within(kpis).getAllByText('—')).toHaveLength(3)
   })
+
+  it('com pouca largura (container /home) o título desce um degrau e os KPIs vão a 2 colunas', () => {
+    publish([])
+    hero()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass(
+      'text-hero',
+      '@max-lg/home:text-display',
+    )
+    expect(screen.getByTestId('home-kpis')).toHaveClass('grid-cols-3', '@max-lg/home:grid-cols-2')
+  })
 })
 
 describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
@@ -184,6 +194,35 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(within(rows[2]).getByTestId('tower-row-state')).toHaveTextContent('OCIOSO')
     // Sem fala registrada, a última ação é "—".
     expect(within(rows[1]).getByTestId('tower-last-action')).toHaveTextContent('—')
+  })
+
+  it('com pouca largura sai ÚLTIMA AÇÃO, depois TEMPO; POS, SESSÃO e ESTADO (escrito) ficam', async () => {
+    child('r1', 'A')
+    const permission = await harness.scanFixture('permission-bash')
+    publish([
+      { id: 'M', status: 'working', scan: null },
+      { id: 'A', status: 'waiting', scan: permission },
+    ])
+    render(<TimingTower />)
+
+    expect(screen.getByTestId('timing-tower')).toHaveClass('@container/tower')
+    // Cabeçalho e células somem nos mesmos limites, senão as colunas desalinham.
+    const lastAction = [
+      screen.getByText('ÚLTIMA AÇÃO'),
+      ...screen.getAllByTestId('tower-last-action'),
+    ]
+    expect(lastAction).toHaveLength(3)
+    for (const el of lastAction) expect(el).toHaveClass('hidden', '@min-[32rem]/tower:block')
+    const time = [screen.getByText('TEMPO'), ...screen.getAllByTestId('tower-row-time')]
+    expect(time).toHaveLength(3)
+    for (const el of time) expect(el).toHaveClass('hidden', '@min-[24rem]/tower:block')
+    for (const label of ['POS', 'SESSÃO', 'ESTADO']) {
+      expect(screen.getByText(label)).not.toHaveClass('hidden')
+    }
+    const [, running] = screen.getAllByTestId('tower-row')
+    const state = within(running).getByTestId('tower-row-state')
+    expect(state).toHaveTextContent('ANDANDO')
+    expect(state).not.toHaveClass('hidden')
   })
 
   it('fim de turno não é "sua vez": waiting fora da fila cai em ocioso', async () => {

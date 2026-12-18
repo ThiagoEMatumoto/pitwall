@@ -123,7 +123,7 @@ try {
 
   async function openPeek() {
     if (await page.locator('.pw-rise').count()) return
-    await page.keyboard.press('Control+j')
+    await page.keyboard.press('Control+Shift+j')
     await page.waitForTimeout(800)
     const card = page.locator(`[data-crew-card="${HID}"]`)
     if (await card.count()) await card.first().focus()

@@ -87,11 +87,14 @@ export function FeaturesFocus({ features }: { features: OverviewFeatureActivity[
           Nenhuma feature em foco nem em andamento.
         </p>
       ) : (
-        <ul className="grid grid-cols-1 border-t border-[var(--color-hairline)] md:grid-cols-3">
+        <ul className="grid grid-cols-1 border-t border-[var(--color-hairline)] @xl/home:grid-cols-3">
           {items.map((item, i) => (
             <li
               key={item.id}
-              className={cx('min-w-0', i > 0 && 'md:border-l md:border-[var(--color-hairline)]')}
+              className={cx(
+                'min-w-0',
+                i > 0 && '@xl/home:border-l @xl/home:border-[var(--color-hairline)]',
+              )}
             >
               <button
                 type="button"

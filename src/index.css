@@ -205,6 +205,36 @@ html, body, #root {
     inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 22%, transparent);
 }
 
+/* Tema Claro no dockview: o abyss fixa cores escuras (barra e abas continuavam
+   escuras). Só no esquema claro, cada cor do abyss vira token; os temas escuros
+   seguem com o abyss como está. Texto das abas em text/text-dim sobre bg e
+   surface-2, que passam AA (src/styles/dockview-light.contrast.test.ts). */
+:root[data-scheme='light'] .dockview-theme-abyss {
+  /* Paleta: dela o abyss deriva o fundo do grupo e da aba visível (dark), da aba
+     oculta (abyss), da barra de abas (light) e divisores/bordas (lighter). */
+  --dv-color-abyss-dark: var(--color-bg);
+  --dv-color-abyss: var(--color-surface-2);
+  --dv-color-abyss-light: var(--color-surface-2);
+  --dv-color-abyss-lighter: var(--color-border);
+  --dv-color-abyss-accent: var(--color-accent);
+  --dv-color-abyss-primary-text: var(--color-text);
+  --dv-color-abyss-secondary-text: var(--color-text-dim);
+  /* Cores que o abyss fixa sem passar pela paleta. */
+  --dv-activegroup-visiblepanel-tab-color: var(--color-text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-text-dim);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-text-dim);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-dim);
+  --dv-paneview-active-outline-color: var(--color-accent);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--color-text) 12%, transparent);
+  --dv-tabs-container-scrollbar-color: var(--color-text-dim);
+  --dv-icon-hover-background-color: var(--color-fill-hover);
+  --dv-floating-box-shadow: var(--shadow-elevation-3);
+  --dv-floating-border: 1px solid var(--color-hairline);
+  /* O abyss não define esta; sem ela o dockview cai num branco translúcido,
+     invisível sobre o claro. */
+  --dv-scrollbar-background-color: color-mix(in srgb, var(--color-text) 25%, transparent);
+}
+
 /* Design Studio — presença do agente no lugar da edição (AgentOverlay): véu
    shimmer sobre o nó, fade-in curto e skeleton enquanto o artboard está vazio. */
 @keyframes pw-agent-shimmer {

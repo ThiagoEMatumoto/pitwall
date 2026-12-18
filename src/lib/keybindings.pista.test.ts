@@ -12,7 +12,9 @@ describe('pista.toggle', () => {
   it('é Ctrl+J, com rótulo próprio na lista de atalhos', () => {
     expect(matchCombo(press({ ctrlKey: true, key: 'j', code: 'KeyJ' }), combo)).toBe(true)
     expect(formatCombo(combo)).toMatch(/J$/)
-    expect(COMMANDS.find((c) => c.id === 'pista.toggle')?.label).toBe('Abrir/recolher o Pista')
+    expect(COMMANDS.find((c) => c.id === 'pista.toggle')?.label).toBe(
+      'Abrir/recolher o Pista, fora do terminal',
+    )
   })
 
   it('não dispara com Shift (esse é o da equipe)', () => {
@@ -30,6 +32,12 @@ describe('crew.focus', () => {
       matchCombo(press({ ctrlKey: true, shiftKey: true, key: 'J', code: 'KeyJ' }), combo),
     ).toBe(true)
     expect(formatCombo(combo)).toMatch(/Shift\+J$/)
+  })
+
+  it('a lista de atalhos avisa que vale só fora do terminal', () => {
+    expect(COMMANDS.find((c) => c.id === 'crew.focus')?.label).toBe(
+      'Focar a equipe (sessões-filhas), fora do terminal',
+    )
   })
 
   it('Ctrl+J sozinho não é mais da equipe', () => {

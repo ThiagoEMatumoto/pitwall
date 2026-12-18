@@ -193,7 +193,7 @@ try {
   await page.waitForTimeout(400)
   const hostW0 = (await host.boundingBox())?.width ?? 0
   await page.screenshot({ path: shot('2a-map-dock-collapsed') })
-  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+Shift+j')
   const opened = await waitFor(
     'dock expandido',
     async () => (await dock.getAttribute('data-expanded')) === 'true',
@@ -237,7 +237,7 @@ try {
   await page.waitForTimeout(400)
   const dv = page.locator('.dv-dockview').first()
   const dvW0 = (await dv.boundingBox())?.width ?? 0
-  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+Shift+j')
   await waitFor(
     'dock expandido (terminais)',
     async () => (await dock.getAttribute('data-expanded')) === 'true',

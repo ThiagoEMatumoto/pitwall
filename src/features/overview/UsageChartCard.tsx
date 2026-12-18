@@ -13,7 +13,7 @@ export function UsageChartCard({
   loading: boolean
 }) {
   return (
-    <section className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 flex flex-col px-g5 py-g4 lg:col-span-2">
+    <section className="material-base rounded-sheet border border-[var(--color-hairline)] shadow-elevation-1 flex flex-col px-g5 py-g4 @3xl/home:col-span-2">
       <header className="flex items-baseline justify-between gap-g2">
         <h2 className="text-caption uppercase tracking-wider text-[var(--color-text-dim)]">
           Uso · últimos 30 dias

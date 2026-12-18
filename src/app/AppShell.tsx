@@ -13,6 +13,7 @@ import {
 import { FolderTree, Moon, PanelLeftOpen } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { startAreaHistory } from './area-history'
+import { handleDockKeys } from './dock-keys'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Icon } from '@/components/ui/Icon'
 import { TitleBar, type ProjectFocus } from '@/features/titlebar/TitleBar'
@@ -787,25 +788,16 @@ export function AppShell() {
         setNewSessionOpen(true)
         return
       }
-      // Ctrl+J: mostra/esconde o Pista. Antes do crew.focus: os dois já dividiram o
-      // Ctrl+J, e um override antigo do crew não pode roubar a tecla do Pista.
-      if (matchCombo(e, resolveCombo('pista.toggle', overrides))) {
-        e.preventDefault()
-        e.stopPropagation()
-        togglePista(useAppStore.getState().area === 'projects' ? 'projects' : 'other')
-        return
+      // Ctrl+J mostra/esconde o Pista; Ctrl+Shift+J leva o foco pro Crew Dock
+      // (expandindo se estiver colapsado), a porta de entrada do quick look: com o
+      // foco DENTRO do dock, ↑/↓ navegam os cards e Espaço abre o peek. Os dois só
+      // fora do terminal: com o foco no xterm a tecla é do PTY (^J).
+      const dockActions = {
+        togglePista: () =>
+          togglePista(useAppStore.getState().area === 'projects' ? 'projects' : 'other'),
+        focusCrew: hasCrew ? () => useCrewDockStore.getState().requestFocus() : undefined,
       }
-      // Ctrl+Shift+J: leva o foco pro Crew Dock (expandindo se estiver colapsado). É a
-      // porta de entrada do quick look — com o foco DENTRO do dock, ↑/↓ navegam
-      // os cards e Espaço abre o peek. Sem equipe não há o que focar: a tecla
-      // segue pro xterm em vez de abrir um painel vazio.
-      if (matchCombo(e, resolveCombo('crew.focus', overrides))) {
-        if (!hasCrew) return
-        e.preventDefault()
-        e.stopPropagation()
-        useCrewDockStore.getState().requestFocus()
-        return
-      }
+      if (handleDockKeys(e, overrides, dockActions)) return
       // Ctrl+Shift+O fora do mapa: sem isto o xterm recebia ^O (Ctrl+O do claude
       // alterna o transcript). Abre o mapa e deixa o pedido para ele resolver a mãe
       // da aba em foco; com o mapa na tela, quem atende é o SessionMap.

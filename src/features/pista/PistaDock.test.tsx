@@ -626,6 +626,23 @@ function stubRects(rects: {
   return () => spy.mockRestore()
 }
 
+// O Chromium ignora focus() em elemento com visibility: hidden, herdada do card
+// cortado; o jsdom foca assim mesmo. Sem emular isso, o teste do Ctrl+J com a
+// faixa rolada passaria com o defeito do app real.
+function focusLikeChromium() {
+  const focus = HTMLElement.prototype.focus
+  const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+    this: HTMLElement,
+    options?: FocusOptions,
+  ) {
+    for (let el: HTMLElement | null = this; el; el = el.parentElement) {
+      if (el.style.visibility === 'hidden') return
+    }
+    focus.call(this, options)
+  })
+  return () => spy.mockRestore()
+}
+
 // 11 e 12. Overflow: "+N" que abre o seletor, cards cortados e o aguardando fora.
 describe('Pista — transbordando', () => {
   let restore = () => {}
@@ -774,6 +791,43 @@ describe('Pista — transbordando', () => {
     expect(
       screen.queryByLabelText('Sessão aguardando fora da vista — rolar até ela'),
     ).not.toBeInTheDocument()
+  })
+
+  // Faixa rolada para a direita: os dois primeiros cards ficaram cortados pela
+  // esquerda (sobra < 64px) e somem com visibility: hidden. O 3º é o 1º à vista.
+  it('rolado: Ctrl+J pousa o foco no 1º card à vista; de novo, recolhe', async () => {
+    const restoreRects = stubRects({
+      bar: [100, 600],
+      chips: [
+        [-200, 44],
+        [52, 150],
+        [158, 402],
+        [410, 654],
+      ],
+      background: [],
+    })
+    const restoreFocus = focusLikeChromium()
+    restore = () => {
+      restoreFocus()
+      restoreRects()
+    }
+    h.sessions.push(named('a'), named('b'), named('c'), named('d'))
+    const outside = document.createElement('textarea')
+    document.body.appendChild(outside)
+    outside.focus()
+    setup({ context: 'other' })
+    const [first, second, firstShown] = cards()
+    expect([first.dataset.clippedHidden, second.dataset.clippedHidden]).toEqual(['true', 'true'])
+    expect(firstShown.dataset.clippedHidden).toBeUndefined()
+
+    act(() => togglePista('other'))
+    const main = firstShown.querySelector<HTMLElement>('[data-pista-card-main]')!
+    await waitFor(() => expect(document.activeElement).toBe(main))
+
+    act(() => togglePista('other'))
+    expect(screen.getByTestId('pista-dock')).toHaveAttribute('data-expanded', 'false')
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
   })
 })
 

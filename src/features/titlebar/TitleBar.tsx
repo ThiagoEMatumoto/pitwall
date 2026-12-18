@@ -44,35 +44,48 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
   const nextCombo = formatCombo(resolveCombo('attention.next', overrides))
   const paletteCombo = formatCombo(resolveCombo('palette.toggle', overrides))
 
+  // Esquerda e direita crescem por igual a partir da mesma base: com folga a busca
+  // fica no centro. A direita nunca encolhe abaixo do conteúdo (sem min-w-0), então
+  // quem cede é a busca (flex-shrink 3) e, bem menos, o breadcrumb.
+  // O header NÃO é @container: no Chromium 128 (Electron 32) container-type vira
+  // containing block e stacking context, e o popover da fila (z-[1200]) ficaria
+  // por baixo do conteúdo. Containers só nos slots folha (busca e uso).
   return (
     <header
       data-titlebar
-      className="grid h-g12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-g3 border-b border-[var(--color-border)] pl-g3 select-none"
+      className="flex h-g12 shrink-0 items-center gap-g3 border-b border-[var(--color-border)] pl-g3 select-none"
       style={drag}
       onDoubleClick={() => void windowApi.toggleMaximize()}
     >
-      <div className="flex min-w-0 items-center gap-g2">
+      <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-g2">
         <HistoryNav />
         <Breadcrumb projectFocus={projectFocus ?? null} />
       </div>
 
-      <button
-        type="button"
-        data-testid="titlebar-search"
-        onClick={onOpenPalette}
-        onDoubleClick={(e) => e.stopPropagation()}
-        aria-label={`Buscar ações, projetos, repos (${paletteCombo})`}
-        style={noDrag}
-        className="flex h-g8 w-[400px] max-w-[40vw] items-center gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-fill-hover)] pl-g3 pr-g1 text-ui text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-active)] hover:text-[var(--color-text)] focus-ring"
-      >
-        <Icon as={Search} size={14} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-left">Buscar ações, projetos, repos…</span>
-        <kbd className="shrink-0 rounded-control border border-[var(--color-border)] px-g1 font-mono text-caption text-[var(--color-text-dim)]">
-          {paletteCombo}
-        </kbd>
-      </button>
+      <div className="@container/search flex min-w-g8 flex-[0_3_25rem] justify-center">
+        <button
+          type="button"
+          data-testid="titlebar-search"
+          onClick={onOpenPalette}
+          onDoubleClick={(e) => e.stopPropagation()}
+          aria-label={`Buscar ações, projetos, repos (${paletteCombo})`}
+          style={noDrag}
+          className="flex h-g8 w-full items-center gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-fill-hover)] pl-g3 pr-g1 text-ui text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-active)] hover:text-[var(--color-text)] focus-ring @max-[15rem]/search:w-auto @max-[6rem]/search:pl-g2 @max-[6rem]/search:pr-g2"
+        >
+          <Icon as={Search} size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-left @max-[15rem]/search:hidden">
+            Buscar ações, projetos, repos…
+          </span>
+          <kbd className="shrink-0 rounded-control border border-[var(--color-border)] px-g1 font-mono text-caption text-[var(--color-text-dim)] @max-[6rem]/search:hidden">
+            {paletteCombo}
+          </kbd>
+        </button>
+      </div>
 
-      <div className="flex min-w-0 items-center justify-end gap-g2 self-stretch">
+      <div
+        data-testid="titlebar-trailing"
+        className="flex flex-[1_1_10rem] items-center justify-end gap-g2 self-stretch"
+      >
         {waitingCount > 0 && (
           <button
             type="button"
@@ -98,9 +111,8 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
         <div style={noDrag} className="flex shrink-0 items-center">
           <AttentionQueueButton queue={queue} />
         </div>
-        <div style={noDrag} className="flex shrink-0 items-center">
-          <UsageWidget />
-        </div>
+        {/* Filho direto: é o único item da direita que encolhe (perde o texto). */}
+        <UsageWidget />
         <WindowControls maximized={maximized} />
       </div>
     </header>
@@ -202,14 +214,16 @@ function Breadcrumb({ projectFocus }: { projectFocus: ProjectFocus | null }) {
     <nav
       aria-label="Local"
       data-testid="titlebar-breadcrumb"
-      className="flex min-w-0 items-center gap-g1 text-body"
+      className="flex min-w-0 items-center gap-g1 overflow-hidden text-body"
     >
       {parts.map((part, i) => {
         const last = i === parts.length - 1
+        // A sessão (última) cede quase tudo; área e projeto só truncam quando ela
+        // já não basta.
         return (
           <span
             key={`${i}-${part}`}
-            className={cx('flex min-w-0 items-center gap-g1', !last && 'shrink-0')}
+            className={cx('flex min-w-0 items-center gap-g1', !last && 'shrink-[0.2]')}
           >
             {i > 0 && (
               <span aria-hidden="true" className="text-[var(--color-text-dim)]">
