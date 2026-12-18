@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { Archive, FolderOpen, Inbox, PenTool, SearchX, type LucideProps } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
+import { Button } from '@/components/ui/primitives'
 import type { HubSection } from '@/store/designStore'
 import type { DesignDocumentMeta } from '@shared/types/design'
 import { DocCard } from './DocCard'
@@ -20,14 +20,14 @@ function Empty({
   actions?: ReactNode
 }) {
   return (
-    <div className="flex flex-1 items-center justify-center px-6 py-16">
-      <div className="flex max-w-sm flex-col items-center gap-2 text-center">
-        <span className="mb-1 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-text-dim)]">
+    <div className="flex flex-1 items-center justify-center px-g6 py-g16">
+      <div className="flex max-w-g80 flex-col items-center gap-g2 text-center">
+        <span className="mb-g2 flex size-g10 items-center justify-center rounded-card border border-hairline bg-surface-2 text-text-dim">
           <Icon as={icon} size={20} />
         </span>
-        <h2 className="text-sm font-semibold text-[var(--color-text)]">{title}</h2>
-        <p className="text-[13px] leading-relaxed text-[var(--color-text-dim)]">{children}</p>
-        {actions && <div className="mt-2 flex flex-wrap justify-center gap-2">{actions}</div>}
+        <h2 className="text-headline text-text">{title}</h2>
+        <p className="text-ui text-text-dim">{children}</p>
+        {actions && <div className="mt-g3 flex flex-wrap justify-center gap-g2">{actions}</div>}
       </div>
     </div>
   )
@@ -60,14 +60,15 @@ export function HubGrid({
       <div
         aria-busy="true"
         aria-label="Carregando designs"
-        className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 p-6"
+        className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-g4 p-g6"
       >
+        {/* Mesma geometria do DocCard: a grade não pula quando os cards chegam. */}
         {Array.from({ length: SKELETONS }, (_, i) => (
-          <div key={i} className="glass-card overflow-hidden">
-            <div className="pw-agent-skeleton aspect-[16/10] bg-[var(--color-surface-2)]" />
-            <div className="space-y-2 px-3 py-3">
-              <div className="pw-agent-skeleton h-3 w-2/3 rounded bg-[var(--color-surface-2)]" />
-              <div className="pw-agent-skeleton h-2.5 w-1/3 rounded bg-[var(--color-surface-2)]" />
+          <div key={i} className="flex flex-col gap-g3 rounded-panel border border-hairline bg-surface p-g3">
+            <div className="pw-agent-skeleton aspect-[16/10] rounded-control bg-surface-2" />
+            <div className="flex flex-col gap-g2">
+              <div className="pw-agent-skeleton h-g3 w-2/3 rounded-control bg-surface-2" />
+              <div className="pw-agent-skeleton h-g2 w-1/3 rounded-control bg-surface-2" />
             </div>
           </div>
         ))}
@@ -83,8 +84,10 @@ export function HubGrid({
           title="Seu primeiro design começa aqui"
           actions={
             <>
-              <Button onClick={onCreate}>Novo design</Button>
-              <Button variant="ghost" onClick={onAsk}>
+              <Button variant="primary" onClick={onCreate}>
+                Novo design
+              </Button>
+              <Button variant="secondary" onClick={onAsk}>
                 Pedir ao Claude
               </Button>
             </>
@@ -113,7 +116,11 @@ export function HubGrid({
       <Empty
         icon={FolderOpen}
         title="Esta pasta está vazia"
-        actions={<Button onClick={onCreate}>Novo design</Button>}
+        actions={
+          <Button variant="primary" onClick={onCreate}>
+            Novo design
+          </Button>
+        }
       >
         Arraste designs para cá ou crie um novo.
       </Empty>
@@ -126,7 +133,7 @@ export function HubGrid({
         icon={SearchX}
         title={`Nenhum design com “${query.trim()}”`}
         actions={
-          <Button variant="ghost" onClick={onClearQuery}>
+          <Button variant="secondary" onClick={onClearQuery}>
             Limpar busca
           </Button>
         }
@@ -139,7 +146,7 @@ export function HubGrid({
   return (
     <ul
       aria-label="Designs"
-      className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 p-6"
+      className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-g4 p-g6"
     >
       {docs.map((d, i) => (
         <li key={d.id}>

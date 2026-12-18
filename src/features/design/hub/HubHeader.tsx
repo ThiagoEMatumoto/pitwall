@@ -1,6 +1,6 @@
 import { Plus, Search, Sparkles, X } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
+import { Button, IconButton } from '@/components/ui/primitives'
 import { cx } from '@/features/brand'
 import { useDesignStore, type HubSort } from '@/store/designStore'
 
@@ -27,21 +27,21 @@ export function HubHeader({
   const setAskOpen = useDesignStore((s) => s.setAskOpen)
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 border-b border-[var(--color-border)] px-6 py-4">
-      <div className="flex min-w-0 items-baseline gap-2">
-        <h1 className="truncate text-lg font-semibold text-[var(--color-text)]">{title}</h1>
-        <span className="text-[12px] tabular-nums text-[var(--color-text-dim)]" aria-label={`${count} designs`}>
+    <header className="flex shrink-0 flex-wrap items-center gap-x-g4 gap-y-g3 border-b border-hairline px-g6 py-g4">
+      <div className="flex min-w-0 items-baseline gap-g2">
+        <h1 className="truncate text-title text-text">{title}</h1>
+        <span className="text-label text-text-dim numeric-tabular" aria-label={`${count} designs`}>
           {count}
         </span>
       </div>
 
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-g2">
         <div className="relative">
           <Icon
             as={Search}
             size={14}
             aria-hidden
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-dim)]"
+            className="pointer-events-none absolute left-[10px] top-1/2 -translate-y-1/2 text-text-dim"
           />
           <input
             type="text"
@@ -51,24 +51,23 @@ export function HubHeader({
             aria-label="Buscar designs"
             onChange={(e) => setHubQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Escape' && setHubQuery('')}
-            className="h-8 w-56 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] pl-8 pr-7 text-[12px] text-[var(--color-text)] outline-none transition placeholder:text-[var(--color-text-dim)] focus:border-[var(--color-accent)]/70"
+            className="h-g8 w-g48 rounded-control border border-hairline bg-surface pl-g8 pr-g8 text-ui text-text placeholder:text-text-dim focus-ring"
           />
           {hubQuery && (
-            <button
-              type="button"
-              aria-label="Limpar busca"
+            <IconButton
+              size="sm"
+              label="Limpar busca"
               onClick={() => setHubQuery('')}
-              className="absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-dim)] outline-none hover:text-[var(--color-text)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
-            >
-              <Icon as={X} size={12} />
-            </button>
+              icon={<Icon as={X} size={12} />}
+              className="absolute right-g1 top-1/2 -translate-y-1/2"
+            />
           )}
         </div>
 
         <div
           role="group"
           aria-label="Ordenar por"
-          className="flex h-8 items-center rounded-full border border-[var(--color-border)] p-0.5"
+          className="flex h-g8 items-center gap-g0h rounded-control border border-hairline p-g0h"
         >
           {SORTS.map((s) => (
             <button
@@ -77,10 +76,10 @@ export function HubHeader({
               aria-pressed={hubSort === s.value}
               onClick={() => setHubSort(s.value)}
               className={cx(
-                'h-full rounded-full px-3 text-[12px] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]',
+                'h-full rounded-control px-g3 text-ui transition-colors duration-(--duration-fast) focus-ring',
                 hubSort === s.value
-                  ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
-                  : 'text-[var(--color-text-dim)] hover:text-[var(--color-text)]',
+                  ? 'bg-fill-active text-text'
+                  : 'text-text-dim hover:bg-fill-hover hover:text-text active:bg-fill-active',
               )}
             >
               {s.label}
@@ -88,11 +87,11 @@ export function HubHeader({
           ))}
         </div>
 
-        <Button variant="ghost" className="h-8 py-0" onClick={() => setAskOpen(true)}>
+        <Button variant="secondary" onClick={() => setAskOpen(true)}>
           <Icon as={Sparkles} size={14} />
           Pedir ao Claude
         </Button>
-        <Button className="h-8 py-0" loading={creating} onClick={onCreate}>
+        <Button variant="primary" loading={creating} onClick={onCreate}>
           <Icon as={Plus} size={14} />
           Novo design
         </Button>

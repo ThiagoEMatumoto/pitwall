@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import { activeMarker, cx } from '@/features/brand'
+import { cx } from '@/features/brand'
 
 // One sidebar entry. With `dropId` it accepts a dragged card; `label` is what
 // the drag announcements read out.
@@ -31,24 +31,33 @@ export function NavRow({
       ref={setNodeRef}
       data-drop-over={isOver || undefined}
       className={cx(
-        'group relative flex items-center rounded-md transition-colors duration-150',
+        'group relative flex items-center rounded-control transition-colors duration-(--duration-fast)',
         isOver
-          ? 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-[var(--color-text)] ring-1 ring-inset ring-[var(--color-accent)]/70'
+          ? 'bg-accent/15 text-text ring-1 ring-inset ring-accent/70'
           : active
-            ? `bg-[var(--color-surface-2)] text-[var(--color-text)] ${activeMarker}`
-            : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]',
+            ? 'bg-fill-active text-text'
+            : 'text-text-dim hover:bg-fill-hover hover:text-text active:bg-fill-active',
       )}
     >
       <button
         type="button"
         aria-current={active ? 'page' : undefined}
         onClick={onSelect}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+        className="flex h-g8 min-w-0 flex-1 items-center gap-g2 rounded-control px-g2 text-left text-ui focus-ring"
       >
-        {leading}
+        {/* Caixa fixa: ícone de seção e ponto de pasta alinham o rótulo na mesma
+            coluna. O ícone ativo herda o accent; o ponto tem cor própria. */}
+        <span
+          className={cx(
+            'flex size-g4 shrink-0 items-center justify-center',
+            active && 'text-accent',
+          )}
+        >
+          {leading}
+        </span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {count !== undefined && (
-          <span className="shrink-0 text-[11px] tabular-nums opacity-70">{count}</span>
+          <span className="shrink-0 text-caption text-text-dim numeric-tabular">{count}</span>
         )}
       </button>
       {trailing}
