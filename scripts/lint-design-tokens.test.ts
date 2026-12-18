@@ -213,6 +213,33 @@ describe('lintContent — escala nomeada de fonte e raio (só em pasta migrada)'
   })
 })
 
+describe('lintContent — escala nomeada de sombra (só em pasta migrada)', () => {
+  const migratedRulesOf = (content: string) =>
+    (lintContent(content, { migrated: true }) as Violation[]).map((v) => v.rule)
+
+  it.each(['shadow-sm', 'shadow-md', 'shadow-lg', 'hover:shadow-xl', 'shadow-2xl', 'shadow-inner'])(
+    'acusa %s',
+    (cls) => {
+      expect(migratedRulesOf(`<div className="${cls}" />`)).toEqual(['named-shadow'])
+    },
+  )
+
+  it.each([
+    'shadow-elevation-1',
+    'shadow-elevation-3',
+    'shadow-none',
+    'box-shadow-lg',
+    'drop-shadow-lg',
+    "const shadow = readShadow(style)",
+  ])('não acusa %s', (code) => {
+    expect(migratedRulesOf(code.includes('=') ? code : `<div className="${code}" />`)).toEqual([])
+  })
+
+  it('fora de pasta migrada não acusa', () => {
+    expect(rulesOf('<div className="shadow-lg" />')).toEqual([])
+  })
+})
+
 describe('isMigratedPath', () => {
   it('casa pelo prefixo da pasta, com a barra', () => {
     expect(isMigratedPath('src/features/pista/PistaCard.tsx')).toBe(true)

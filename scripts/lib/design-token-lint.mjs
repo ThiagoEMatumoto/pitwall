@@ -47,6 +47,13 @@ const RULES = [
     pattern:
       /(?<![\w-])rounded(?:-(?:ss|se|es|ee|tl|tr|br|bl|s|e|t|r|b|l))?(?:-(?:xs|sm|md|lg|[2-4]?xl))?(?![\w[-])/g,
   },
+  {
+    // shadow-sm…2xl e shadow-inner: nas pastas migradas só shadow-elevation-1/2/3.
+    // O shadow puro fica de fora porque colide com identificador ('shadow').
+    id: 'named-shadow',
+    migratedOnly: true,
+    pattern: /(?<![\w-])shadow-(?:2xs|xs|sm|md|lg|2?xl|inner)(?![\w-])/g,
+  },
 ]
 
 const COMMENT_LINE_PREFIXES = ['//', '*', '/*', '{/*']
