@@ -15,7 +15,9 @@
 //   ainda inexistente (chat-transcript-service.ts, startTailPoll);
 // - permissão e pergunta pendentes: tela real da CLI que o stub desenha no PTY ao
 //   receber uma linha com PEDE-PERMISSAO (o arquivo da tela é trocado antes de cada
-//   pedido: permissão 2.1.286 ou pergunta 2.1.317);
+//   pedido: permissão 2.1.286 ou pergunta 2.1.317 estreitada). O stub não redesenha na
+//   largura nova, então cada combinação pede a tela com a janela larga e só depois
+//   estreita; quem fica sem card pula hover e foco com nota;
 // - permissão enviada: o stub espera 3 s antes de limpar a tela depois do dígito
 //   (patch no script gerado, só no sandbox), o que segura o card "Enviado".
 //
@@ -33,6 +35,7 @@ import { writeRoomClaudeStub } from '../driver/room-stub'
 import {
   SESSION_CHAT_MARKER,
   SESSION_CHAT_PROMPT,
+  narrowQuestionScreen,
   sessionChatJsonl,
 } from '../driver/session-chat-transcript'
 import { pistaLayout } from './wave2-measure'
@@ -59,7 +62,12 @@ const ACT = 8000
 const CHAT_REPO = 'demo-chat'
 const FIXTURES = join(REPO_ROOT, 'shared/tui/__fixtures__')
 const PERM_FIXTURE = join(FIXTURES, 'claude-2.1.286-permission-bash.ansi')
-const QUESTION_FIXTURE = join(FIXTURES, 'claude-2.1.317-question-multi-other.ansi')
+// A captura .ansi da pergunta tem 120 colunas e saltos até a coluna 108: no pane do chat
+// ela quebrava e o parser não a reconhecia. O stub desenha a versão estreita da mesma tela.
+const QUESTION_FIXTURE = join(FIXTURES, 'claude-2.1.317-question-multi-other.txt')
+// Largura em que o stub desenha: ele não redesenha no SIGWINCH, e a 900 px com 3 panes o
+// pane do chat tem ~16 colunas, onde nenhuma tela de menu é reconhecida.
+const DRAW = WIDTHS[WIDTHS.length - 1]
 const PERM_LINE = 'Agora pode rodar o curl de verificação do endpoint de faturas. PEDE-PERMISSAO'
 const QUESTION_LINE =
   'Antes de aplicar nas multas, me pergunte as cores do relatório. PEDE-PERMISSAO'
@@ -92,6 +100,7 @@ const fake = createFakeHome({ parentDir: SANDBOX })
 // A tela que o stub desenha no próximo PEDE-PERMISSAO: o cenário troca o arquivo.
 const LIVE_SCREEN = join(SANDBOX, 'tela-viva.ansi')
 copyFileSync(PERM_FIXTURE, LIVE_SCREEN)
+const QUESTION_SCREEN = narrowQuestionScreen(readFileSync(QUESTION_FIXTURE, 'utf8'))
 const roomStub = writeRoomClaudeStub(fake, LIVE_SCREEN)
 const ANSWER_BRANCH = '[1-9]) menu=0;'
 const stubSrc = readFileSync(roomStub, 'utf8')
@@ -396,29 +405,51 @@ async function center(target: Locator) {
   await sleep(500)
 }
 
-// Pede uma tela de decisão ao stub e espera o card pendente. Com o stub ainda num
-// menu (status waiting), responde "1" antes, senão a linha nova seria engolida.
-async function requestDecision(kind: 'permissao' | 'pergunta'): Promise<boolean> {
-  const card = kind === 'permissao' ? permCard : questionCard
-  if (
-    (await card().count()) &&
-    (await card().getAttribute('data-pending', { timeout: 3000 })) === 'true'
-  )
-    return true
-  if ((await chatStatus()) === 'waiting') await answerDecision()
-  copyFileSync(kind === 'permissao' ? PERM_FIXTURE : QUESTION_FIXTURE, LIVE_SCREEN)
-  await writePty(chatSession!.id, `${kind === 'permissao' ? PERM_LINE : QUESTION_LINE}\r`)
-  return waitFor(
-    `${kind} pendente`,
-    async () =>
-      (await card().count()) > 0 &&
-      (await card().getAttribute('data-pending', { timeout: 3000 })) === 'true',
-    25_000,
+async function pendingCard(kind: 'permissao' | 'pergunta'): Promise<boolean> {
+  const card = kind === 'permissao' ? permCard() : questionCard()
+  return (
+    (await card.count()) > 0 &&
+    (await card.getAttribute('data-pending', { timeout: 3000 })) === 'true'
   )
 }
-async function answerDecision() {
+// Tira o stub de qualquer menu: com status waiting ele engole tudo que não é dígito.
+async function resetStub() {
+  if ((await chatStatus()) !== 'waiting') return
   await writePty(chatSession!.id, '1')
   await waitFor('stub fora do menu', async () => (await chatStatus()) === 'idle', 15_000)
+}
+// Pede uma tela de decisão ao stub e espera o card pendente.
+async function requestDecision(kind: 'permissao' | 'pergunta'): Promise<boolean> {
+  await resetStub()
+  if (kind === 'pergunta') writeFileSync(LIVE_SCREEN, QUESTION_SCREEN)
+  else copyFileSync(PERM_FIXTURE, LIVE_SCREEN)
+  await writePty(chatSession!.id, `${kind === 'permissao' ? PERM_LINE : QUESTION_LINE}\r`)
+  return waitFor(`${kind} pendente`, () => pendingCard(kind), 25_000)
+}
+// Cada combinação parte do zero: o stub desenha com o pane largo (DRAW) e só depois a
+// janela vai para a largura medida. Um card que não sobrevive ao estreitar ganha uma
+// segunda tentativa; sem ele, quem chamou pula os passos que dependem do card.
+const decisionLog: Array<Record<string, unknown>> = []
+async function prepareDecision(
+  kind: 'permissao' | 'pergunta',
+  W: { w: number; h: number },
+  at: string,
+): Promise<boolean> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await setWin(DRAW.w, DRAW.h)
+    const drawn = await requestDecision(kind)
+    let kept = drawn
+    if (drawn && W.w !== DRAW.w) {
+      await setWin(W.w, W.h)
+      await sleep(1500)
+      kept = await pendingCard(kind).catch(() => false)
+    }
+    decisionLog.push({ at, kind, attempt, drawn, kept })
+    if (kept) return true
+  }
+  if (W.w !== DRAW.w) await setWin(W.w, W.h)
+  notes.push(`${at}: ${kind} pendente não ficou na tela após 2 tentativas`)
+  return false
 }
 
 // Medidas de tipografia e do card pendente, dentro do chat visível.
@@ -546,9 +577,6 @@ try {
         await groupHeader().click({ timeout: ACT })
       await sleep(400)
     })
-    await step(`${T.name} pedir permissão`, async () => {
-      if (!(await requestDecision('permissao'))) throw new Error('permissão não ficou pendente')
-    })
 
     for (const W of WIDTHS) {
       await setWin(W.w, W.h)
@@ -563,16 +591,28 @@ try {
         await center(toolRows().first())
         await shot(`${sfx}-ferramentas.png`)
       })
-      // (c) respondidos do transcript: plano aprovado e pergunta respondida.
+      // (c) respondidos do transcript: plano decidido (recolhido e aberto) e pergunta
+      // respondida. Decidido, o plano é uma linha; o texto só aparece ao abrir.
       await step(`${sfx} respondidos`, async () => {
-        await center(chatRows().getByText('Plano pronto — sua decisão').first())
+        const plan = chatRows().getByTestId('plan-decided').first()
+        await center(plan)
+        if ((await plan.getAttribute('aria-expanded', { timeout: 3000 })) === 'true')
+          await plan.click({ timeout: ACT })
+        await sleep(300)
         await shot(`${sfx}-plano-respondido.png`)
+        await plan.click({ timeout: ACT })
+        await sleep(400)
+        await plan.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+        await sleep(300)
+        await shot(`${sfx}-plano-aberto.png`)
+        await plan.click({ timeout: ACT })
+        await sleep(300)
         await center(chatRows().getByText('Pergunta respondida').first())
         await shot(`${sfx}-pergunta-respondida.png`)
       })
-      // (b) permissão pendente, no fim da conversa.
+      // (b) permissão pendente, no fim da conversa, desenhada nesta combinação.
       await step(`${sfx} permissão pendente`, async () => {
-        if (!(await requestDecision('permissao'))) throw new Error('sem card pendente')
+        if (!(await prepareDecision('permissao', W, sfx))) throw new Error('sem card pendente')
         await scrollChat('bottom')
         await shot(`${sfx}-permissao-pendente.png`)
         measures.push({
@@ -585,12 +625,16 @@ try {
       await step(`${sfx} hover`, async () => {
         const row = toolRows().first()
         await center(row)
-        await row.hover({ timeout: ACT })
+        await row.hover({ timeout: 3000 })
         await sleep(400)
         await shot(`${sfx}-hover-ferramenta.png`, await clipAround(row, 48, W))
         await scrollChat('bottom')
+        if (!(await pendingCard('permissao').catch(() => false))) {
+          notes.push(`${sfx} hover-botao pulado: sem card pendente`)
+          return
+        }
         const approve = permCard().getByTestId('permission-approve')
-        await approve.hover({ timeout: ACT })
+        await approve.hover({ timeout: 3000 })
         await sleep(400)
         await shot(`${sfx}-hover-botao.png`, await clipAround(permCard(), 24, W))
         await page.mouse.move(2, 2)
@@ -598,23 +642,33 @@ try {
       // (e) foco de teclado: foco no card e Tab até o primeiro botão.
       await step(`${sfx} foco`, async () => {
         await scrollChat('bottom')
-        await permCard().evaluate((el) => (el as HTMLElement).focus())
+        if (!(await pendingCard('permissao').catch(() => false))) {
+          notes.push(`${sfx} foco-teclado pulado: sem card pendente`)
+          return
+        }
+        await permCard().evaluate((el) => (el as HTMLElement).focus(), undefined, {
+          timeout: 3000,
+        })
         await page.keyboard.press('Tab')
         await sleep(300)
         await shim()
-        const fr = await permCard().evaluate((card) => {
-          const a = document.activeElement as HTMLElement | null
-          const cs = a ? getComputedStyle(a) : null
-          return {
-            dentroDoCard: !!a && card.contains(a) && a !== card,
-            tag: a?.tagName ?? null,
-            texto: (a?.textContent ?? '').trim().slice(0, 30),
-            focusVisible: !!a?.matches(':focus-visible'),
-            outlineStyle: cs?.outlineStyle ?? null,
-            outlineWidth: cs?.outlineWidth ?? null,
-            outlineColor: cs?.outlineColor ?? null,
-          }
-        })
+        const fr = await permCard().evaluate(
+          (card) => {
+            const a = document.activeElement as HTMLElement | null
+            const cs = a ? getComputedStyle(a) : null
+            return {
+              dentroDoCard: !!a && card.contains(a) && a !== card,
+              tag: a?.tagName ?? null,
+              texto: (a?.textContent ?? '').trim().slice(0, 30),
+              focusVisible: !!a?.matches(':focus-visible'),
+              outlineStyle: cs?.outlineStyle ?? null,
+              outlineWidth: cs?.outlineWidth ?? null,
+              outlineColor: cs?.outlineColor ?? null,
+            }
+          },
+          undefined,
+          { timeout: 3000 },
+        )
         focusRings.push({ at: sfx, ...fr })
         await shot(`${sfx}-foco-teclado.png`, await clipAround(permCard(), 24, W))
         await blur()
@@ -628,10 +682,23 @@ try {
         const open = await waitFor(`menção ${sfx}`, async () => (await menu.count()) > 0, 8000)
         await sleep(400)
         const rowsShown = open ? (await menu.innerText()).split('\n').slice(0, 6) : []
+        // O menu é portal no body, sobre o transcript: tem de caber na janela.
+        const naJanela = open
+          ? await menu.evaluate((el) => {
+              const r = el.getBoundingClientRect()
+              return (
+                r.left >= -1 &&
+                r.top >= -1 &&
+                r.right <= window.innerWidth + 1 &&
+                r.bottom <= window.innerHeight + 1
+              )
+            })
+          : null
         await shot(`${sfx}-mencao.png`)
         mentions.push({
           at: sfx,
           open,
+          naJanela,
           linhas: rowsShown,
           cortados: await clippedButtons([{ label: 'composer', target: composerSurface() }]),
         })
@@ -654,7 +721,8 @@ try {
 
     // Permissão respondida pelo card: "Enviado" enquanto o stub segura a tela.
     await step(`${T.name} permissão enviada`, async () => {
-      if (!(await requestDecision('permissao'))) throw new Error('sem card pendente')
+      if (!(await prepareDecision('permissao', DRAW, `${T.name}-enviada`)))
+        throw new Error('sem card pendente')
       await scrollChat('bottom')
       await permCard().getByTestId('permission-approve').click({ timeout: ACT })
       const sent = visibleOne(page.getByTestId('permission-sent'))
@@ -666,36 +734,40 @@ try {
       await waitFor('stub ocioso após aprovar', async () => (await chatStatus()) === 'idle', 15_000)
     })
 
-    // Pergunta pendente (tela real da CLI 2.1.317), nas duas larguras.
-    await step(`${T.name} pergunta pendente`, async () => {
-      await setWin(1600, 1000)
-      const ok = await requestDecision('pergunta')
-      for (const W of [...WIDTHS].reverse()) {
-        await setWin(W.w, W.h)
+    // Pergunta pendente (tela do 2.1.317, estreitada), desenhada em cada largura.
+    for (const W of WIDTHS) {
+      const at = `${T.name}-${W.tag}`
+      await step(`${at} pergunta pendente`, async () => {
+        const ok = await prepareDecision('pergunta', W, at)
         await scrollChat('bottom')
         const card = questionCard()
         const present = (await card.count()) > 0
-        if (present) await shot(`${T.name}-${W.tag}-pergunta-pendente.png`)
+        if (present) await shot(`${at}-pergunta-pendente.png`)
         questionMeasures.push({
-          at: `${T.name}-${W.tag}`,
+          at,
           pedido: ok,
           present,
           pending: present ? await card.getAttribute('data-pending', { timeout: 3000 }) : null,
           ...(present
-            ? await card.evaluate((el) => {
-                const probe = document.createElement('div')
-                probe.style.borderTopStyle = 'solid'
-                probe.style.borderTopColor = 'var(--color-flag-attention)'
-                el.appendChild(probe)
-                const flag = getComputedStyle(probe).borderTopColor
-                probe.remove()
-                return { border: getComputedStyle(el).borderTopColor, flag }
-              })
+            ? await card.evaluate(
+                (el) => {
+                  const probe = document.createElement('div')
+                  probe.style.borderTopStyle = 'solid'
+                  probe.style.borderTopColor = 'var(--color-flag-attention)'
+                  el.appendChild(probe)
+                  const flag = getComputedStyle(probe).borderTopColor
+                  probe.remove()
+                  return { border: getComputedStyle(el).borderTopColor, flag }
+                },
+                undefined,
+                { timeout: 3000 },
+              )
             : {}),
+          cortados: present ? await clippedButtons([{ label: 'pergunta', target: card }]) : [],
         })
-      }
-      if ((await chatStatus()) === 'waiting') await answerDecision()
-    })
+      })
+    }
+    await step(`${T.name} sair da pergunta`, resetStub)
   }
   await closeOverlays(page).catch(() => {})
 } catch (e) {
@@ -717,6 +789,7 @@ for (const T of THEMES)
       'conversa',
       'ferramentas',
       'plano-respondido',
+      'plano-aberto',
       'pergunta-respondida',
       'permissao-pendente',
       'hover-ferramenta',
@@ -775,6 +848,7 @@ check('anel-de-foco', focusRings.length > 0 && ringBad.length === 0 ? 'PASS' : '
 })
 const clipped = [
   ...M.flatMap((m) => m.cortados ?? []),
+  ...Q.flatMap((q) => q.cortados ?? []),
   ...mentions.flatMap((m: any) => m.cortados ?? []),
 ]
 check(
@@ -782,7 +856,7 @@ check(
   M.length > 0 && mentions.length > 0 && clipped.length === 0 ? 'PASS' : 'FAIL',
   { problemas: clipped.slice(0, 10) },
 )
-const mentionBad = mentions.filter((m) => !m.open).map((m) => m.at)
+const mentionBad = mentions.filter((m) => !m.open || m.naJanela === false).map((m) => m.at)
 check('menu-mencao', mentions.length > 0 && mentionBad.length === 0 ? 'PASS' : 'FAIL', {
   problemas: mentionBad,
   linhas: mentions[0]?.linhas ?? null,
@@ -816,6 +890,7 @@ writeFileSync(
       focusRings,
       mentions,
       questionMeasures,
+      decisionLog,
     },
     null,
     2,

@@ -181,3 +181,26 @@ export function sessionChatJsonl(): string {
       .join('\n') + '\n'
   )
 }
+
+const RULE_LINE = /^─{3,}$/
+
+// Tela da pergunta para o stub da Room. A captura do 2.1.317
+// (claude-2.1.317-question-multi-other.txt) tem 120 colunas, com saltos até a coluna
+// 108; o pane do chat tem ~45 (3 panes a 1600 px) e o stub não redesenha na largura,
+// então a tela quebrava e o parser não a reconhecia. Daqui sai a mesma tela, do
+// primeiro separador para baixo, cabendo em `cols`: réguas encurtadas, descrições
+// cortadas na vírgula e o rodapé sem a dica de setas. CRLF porque o stub roda em raw.
+export function narrowQuestionScreen(captured: string, cols = 36): string {
+  const lines = captured.split('\n').map((l) => l.replace(/\s+$/, ''))
+  const start = lines.findIndex((l) => RULE_LINE.test(l))
+  const narrow = lines.slice(Math.max(0, start)).map((l) => {
+    if (RULE_LINE.test(l)) return '─'.repeat(cols)
+    if (/to navigate/.test(l)) return 'Enter to select · Esc to cancel'
+    if (l.length <= cols) return l
+    const cut = l.slice(0, cols)
+    const comma = cut.lastIndexOf(',')
+    return (comma > 0 ? cut.slice(0, comma) : cut).trimEnd()
+  })
+  while (narrow.length && narrow[narrow.length - 1] === '') narrow.pop()
+  return narrow.join('\r\n') + '\r\n'
+}
