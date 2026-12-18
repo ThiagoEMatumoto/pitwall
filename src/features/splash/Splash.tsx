@@ -1,5 +1,14 @@
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type AnimationEvent,
+  type CSSProperties,
+} from 'react'
 import { perfMark } from '@/lib/perf-probe'
+import { createIntroSound, type IntroSound } from './intro-sound'
 import { onSteadyFrames } from './steady-frames'
 import './Splash.css'
 import './intro-streaks.css'
@@ -10,6 +19,8 @@ export type SplashMode = 'full' | 'lite' | 'reduced'
 
 interface Props {
   mode: SplashMode
+  // O "ta-dum" (pref app.introSound, desligada por padrão).
+  sound: boolean
   // O app já montou e pintou por baixo: a saída só começa com ele pronto, senão
   // revelaria uma tela vazia.
   appReady: boolean
@@ -26,12 +37,40 @@ const EXIT_FALLBACK_MS = 700
 // ritmo: até lá, só o fundo. Inserir em vez de pausar: animation-play-state
 // alternado fez o animationend do relógio chegar no 1º quadro.
 const START_CEILING_MS = 400
+// Quem pula quer silêncio logo; no fim natural o som acompanha o fade da tela.
+// O fade da saída termina antes da saída mais curta (240ms no lite e no reduced):
+// o contexto fecha quando a intro desmonta, e fechar com som no ar dá estalo.
+const SKIP_SOUND_FADE_MS = 150
+const LEAVE_SOUND_FADE_MS = 200
 
-export const Splash = memo(function Splash({ mode, appReady, onEnded, onGone }: Props) {
+// A largada do som: o clarão no full; a entrada do logo no lite e no reduced. No
+// full o logo entra 40ms depois do clarão, e o som só toca uma vez.
+function isSoundCue(e: AnimationEvent<HTMLDivElement>): boolean {
+  return (
+    e.animationName === 'spl-flash' ||
+    (e.target instanceof Element && e.target.classList.contains('spl-lockup'))
+  )
+}
+
+export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onGone }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
+  const soundRef = useRef<IntroSound | null>(null)
+  const endedRef = useRef(false)
   const [running, setRunning] = useState(false)
   const [ended, setEnded] = useState(false)
   const leaving = ended && appReady
+
+  // O AudioContext nasce na montagem, com só o fundo na tela: abrir o dispositivo
+  // de áudio no meio da cena custaria quadros.
+  useEffect(() => {
+    if (!sound) return
+    const s = createIntroSound()
+    soundRef.current = s
+    return () => {
+      soundRef.current = null
+      s?.dispose()
+    }
+  }, [sound])
 
   useEffect(() => onSteadyFrames(() => setRunning(true), START_CEILING_MS), [])
   useEffect(() => {
@@ -48,12 +87,14 @@ export const Splash = memo(function Splash({ mode, appReady, onEnded, onGone }: 
   // O motivo vai na marca de perf: separa o fim natural do pulo e do teto.
   const endBy = useCallback((why: 'clock' | 'key' | 'pointer' | 'fallback') => {
     perfMark(`intro-end-by:${why}`)
+    endedRef.current = true
     setEnded(true)
   }, [])
   const skip = useCallback(
     (why: 'key' | 'pointer') => {
-      rootRef.current?.getAnimations?.({ subtree: true }).forEach((a) => a.finish())
       endBy(why)
+      soundRef.current?.fadeOut(SKIP_SOUND_FADE_MS)
+      rootRef.current?.getAnimations?.({ subtree: true }).forEach((a) => a.finish())
     },
     [endBy],
   )
@@ -86,6 +127,7 @@ export const Splash = memo(function Splash({ mode, appReady, onEnded, onGone }: 
   useEffect(() => {
     if (!leaving) return
     perfMark('intro-leave')
+    soundRef.current?.fadeOut(LEAVE_SOUND_FADE_MS)
     const t = setTimeout(gone, EXIT_FALLBACK_MS)
     return () => clearTimeout(t)
   }, [leaving, gone])
@@ -99,6 +141,13 @@ export const Splash = memo(function Splash({ mode, appReady, onEnded, onGone }: 
       data-mode={mode}
       data-leaving={leaving || undefined}
       onPointerDown={leaving ? undefined : () => skip('pointer')}
+      onAnimationStart={(e) => {
+        // O finish() do pulo também dispara animationstart nas que nem tinham
+        // começado: depois do fim, não é largada.
+        if (endedRef.current || !isSoundCue(e)) return
+        const played = soundRef.current?.play()
+        if (played && played !== 'repeat') perfMark(`intro-sound:${played}`)
+      }}
       onTransitionEnd={(e) => {
         if (e.target === e.currentTarget && e.propertyName === 'opacity') gone()
       }}

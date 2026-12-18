@@ -5,6 +5,7 @@ describe('boot prefs via argv', () => {
   it('round-trips what the main encodes', () => {
     const prefs: BootPrefs = {
       showIntro: false,
+      introSound: true,
       theme: { presetId: 'ember', accent: '#ff00aa' },
       gpuOff: true,
     }
@@ -23,9 +24,20 @@ describe('boot prefs via argv', () => {
 
   it('drops fields outside the contract one by one', () => {
     const arg = `--pitwall-boot=${encodeURIComponent(
-      JSON.stringify({ showIntro: 'no', theme: { accent: '#fff' }, gpuOff: 1 }),
+      JSON.stringify({
+        showIntro: 'no',
+        introSound: 'yes',
+        theme: { accent: '#fff' },
+        gpuOff: 1,
+      }),
     )}`
     expect(parseBootArg([arg])).toEqual(DEFAULT_BOOT_PREFS)
+  })
+
+  it('keeps the intro sound off unless the main says true', () => {
+    expect(DEFAULT_BOOT_PREFS.introSound).toBe(false)
+    const legacy = `--pitwall-boot=${encodeURIComponent(JSON.stringify({ showIntro: true }))}`
+    expect(parseBootArg([legacy]).introSound).toBe(false)
   })
 
   it('keeps a theme without a custom accent', () => {

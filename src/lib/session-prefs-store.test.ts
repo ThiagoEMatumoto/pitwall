@@ -111,3 +111,26 @@ describe('load() — defaultPaneMode', () => {
     expect(useSessionPrefsStore.getState().defaultPaneMode).toBe('terminal')
   })
 })
+
+describe('som da intro', () => {
+  beforeEach(() => {
+    prefsGet.mockReset()
+    prefsSet.mockReset()
+    useSessionPrefsStore.setState({ loaded: false, introSound: false })
+  })
+
+  it('desligado sem a pref gravada', async () => {
+    prefsGet.mockImplementation(async () => null)
+    await useSessionPrefsStore.getState().load()
+    expect(useSessionPrefsStore.getState().introSound).toBe(false)
+  })
+
+  it('lê app.introSound e grava o toggle', async () => {
+    prefsGet.mockImplementation(async (key: string) => (key === 'app.introSound' ? true : null))
+    await useSessionPrefsStore.getState().load()
+    expect(useSessionPrefsStore.getState().introSound).toBe(true)
+    await useSessionPrefsStore.getState().setIntroSound(false)
+    expect(prefsSet).toHaveBeenCalledWith('app.introSound', false)
+    expect(useSessionPrefsStore.getState().introSound).toBe(false)
+  })
+})

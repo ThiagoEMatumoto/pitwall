@@ -1,8 +1,9 @@
 // O que o renderer precisa saber no 1º frame, antes de qualquer IPC: se a intro
-// roda, com qual tema e se a GPU está desligada. O main lê do banco ao criar a
+// roda, com som ou não, com qual tema e se a GPU está desligada. O main lê do banco ao criar a
 // janela e passa por additionalArguments; o preload expõe em window.api.boot.
 
 export const SHOW_INTRO_ON_BOOT_KEY = 'app.showIntroOnBoot'
+export const INTRO_SOUND_KEY = 'app.introSound'
 export const THEME_PREF_KEY = 'theme'
 export const BOOT_ARG_PREFIX = '--pitwall-boot='
 
@@ -14,12 +15,14 @@ export interface BootThemePref {
 
 export interface BootPrefs {
   showIntro: boolean
+  introSound: boolean
   theme: BootThemePref | null
   gpuOff: boolean
 }
 
 export const DEFAULT_BOOT_PREFS: BootPrefs = {
   showIntro: true,
+  introSound: false,
   theme: null,
   gpuOff: false,
 }
@@ -49,6 +52,8 @@ export function parseBootArg(argv: readonly string[]): BootPrefs {
   const r = raw as Record<string, unknown>
   return {
     showIntro: r.showIntro !== false,
+    // Desligado salvo o valor explícito true.
+    introSound: r.introSound === true,
     theme: toBootThemePref(r.theme),
     gpuOff: r.gpuOff === true,
   }

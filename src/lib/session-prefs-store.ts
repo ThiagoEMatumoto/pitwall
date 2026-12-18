@@ -11,7 +11,7 @@ import {
 } from '../../shared/hibernate'
 // Intro de boot: default ligada. O main a lê ao criar a janela (window.api.boot);
 // daqui só o Settings a muda.
-import { SHOW_INTRO_ON_BOOT_KEY } from '../../shared/boot-prefs'
+import { INTRO_SOUND_KEY, SHOW_INTRO_ON_BOOT_KEY } from '../../shared/boot-prefs'
 
 const DEFAULT_MODEL_KEY = 'session.defaultModel'
 const DEFAULT_EFFORT_KEY = 'session.defaultEffort'
@@ -70,6 +70,7 @@ interface SessionPrefsState {
   // Lido pelo tick do main (0 = desligado); aqui só se escreve.
   hibernateAfterMin: number
   showIntroOnBoot: boolean
+  introSound: boolean
   loaded: boolean
   load: () => Promise<void>
   setDefaultModel: (m: ModelDefault) => Promise<void>
@@ -81,6 +82,7 @@ interface SessionPrefsState {
   setLazyRestore: (on: boolean) => Promise<void>
   setHibernateAfterMin: (min: number) => Promise<void>
   setShowIntroOnBoot: (v: boolean) => Promise<void>
+  setIntroSound: (v: boolean) => Promise<void>
 }
 
 // Defaults de criação de sessão (modelo + effort) e preferência de teclado do
@@ -96,6 +98,7 @@ export const useSessionPrefsStore = create<SessionPrefsState>((set, get) => ({
   lazyRestore: DEFAULT_LAZY_RESTORE,
   hibernateAfterMin: DEFAULT_HIBERNATE_AFTER_MIN,
   showIntroOnBoot: true,
+  introSound: false,
   loaded: false,
 
   load: async () => {
@@ -108,6 +111,7 @@ export const useSessionPrefsStore = create<SessionPrefsState>((set, get) => ({
       keyboard,
       paneMode,
       showIntro,
+      introSound,
       lazyRestore,
       hibernateAfterMin,
     ] = await Promise.all([
@@ -118,6 +122,7 @@ export const useSessionPrefsStore = create<SessionPrefsState>((set, get) => ({
       prefsApi.get<string>(KEYBOARD_MODE_KEY),
       prefsApi.get<string>(DEFAULT_PANE_MODE_KEY),
       prefsApi.get<boolean>(SHOW_INTRO_ON_BOOT_KEY),
+      prefsApi.get<boolean>(INTRO_SOUND_KEY),
       prefsApi.get<boolean>(LAZY_RESTORE_PREF),
       prefsApi.get<unknown>(HIBERNATE_AFTER_MIN_PREF),
     ])
@@ -135,6 +140,7 @@ export const useSessionPrefsStore = create<SessionPrefsState>((set, get) => ({
       hibernateAfterMin: sanitizeHibernateAfterMin(hibernateAfterMin),
       // Ausente (undefined) = default ligado; só desliga com o valor explícito false.
       showIntroOnBoot: showIntro !== false,
+      introSound: introSound === true,
       loaded: true,
     })
   },
@@ -185,6 +191,11 @@ export const useSessionPrefsStore = create<SessionPrefsState>((set, get) => ({
   setShowIntroOnBoot: async (v) => {
     set({ showIntroOnBoot: v })
     await prefsApi.set(SHOW_INTRO_ON_BOOT_KEY, v)
+  },
+
+  setIntroSound: async (v) => {
+    set({ introSound: v })
+    await prefsApi.set(INTRO_SOUND_KEY, v)
   },
 }))
 
