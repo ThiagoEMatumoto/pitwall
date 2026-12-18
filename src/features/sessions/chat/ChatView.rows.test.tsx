@@ -1,3 +1,4 @@
+import { Profiler } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../../../../shared/types/chat'
@@ -52,7 +53,12 @@ import {
   parseTranscriptLines,
 } from '../../../../electron/main/services/chat-transcript'
 import { buildLongMotherLines } from '../../../../electron/main/services/__fixtures__/long-mother-jsonl'
-import { applyTranscriptUpdate, CHAT_WINDOW_ROWS } from './chat-logic'
+import {
+  applyTranscriptUpdate,
+  CHAT_FIRST_PAINT_ROWS,
+  CHAT_GROW_ROWS,
+  CHAT_WINDOW_ROWS,
+} from './chat-logic'
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -490,6 +496,125 @@ describe('janela de linhas (contadores da sonda)', () => {
     expect(screen.getAllByLabelText('rodando')).toHaveLength(
       last.querySelectorAll('[aria-label="rodando"]').length,
     )
+  })
+
+  // Abrir o chat: o primeiro commit monta só o fim e a janela cresce por cima em fatias.
+  // O Profiler lê as linhas montadas a cada commit (o act processa as transições).
+  function openRecording(sessionId: string, onCommit?: (rows: number) => void) {
+    const commits: number[] = []
+    const markdown = renders('MarkdownViewer')
+    let markdownAtFirstCommit = -1
+    render(
+      <Profiler
+        id="chat"
+        onRender={() => {
+          commits.push(rowsEl().children.length)
+          if (markdownAtFirstCommit < 0) markdownAtFirstCommit = renders('MarkdownViewer') - markdown
+          onCommit?.(rowsEl().children.length)
+        }}
+      >
+        <ChatView sessionId={sessionId} />
+      </Profiler>,
+    )
+    return { commits, markdownAtFirstCommit }
+  }
+
+  it('abrir monta só o fim no primeiro commit e cresce em fatias até a janela', () => {
+    transcript.messages = parseChatMessages(turns(100).join('\n'))
+    const { commits, markdownAtFirstCommit } = openRecording('g1')
+
+    expect(commits[0]).toBe(CHAT_FIRST_PAINT_ROWS)
+    expect(markdownAtFirstCommit).toBeLessThanOrEqual(CHAT_FIRST_PAINT_ROWS)
+    const grew = commits.slice(1).map((n, i) => n - commits[i])
+    expect(grew.every((n) => n >= 0 && n <= CHAT_GROW_ROWS)).toBe(true)
+    expect(rowsEl().children).toHaveLength(CHAT_WINDOW_ROWS)
+    expect(screen.getByText(/^pronto 99\./)).toBeInTheDocument()
+    expect(rowsEl().querySelectorAll(':scope > .chat-row-in')).toHaveLength(0)
+  })
+
+  it('colado no fim, segue colado enquanto a janela cresce', () => {
+    transcript.messages = parseChatMessages(turns(100).join('\n'))
+    let el: HTMLElement | undefined
+    const seen: Array<{ rows: number; stuck: boolean; anchoring: string }> = []
+    let prev = 0
+    openRecording('g2', (rows) => {
+      // A medida entra depois dos efeitos do 1º commit; daí em diante, cada fatia conta.
+      if (el && rows > prev)
+        seen.push({ rows, stuck: el.scrollTop === el.scrollHeight, anchoring: el.style.overflowAnchor })
+      prev = rows
+      el ??= measured()
+    })
+
+    expect(rowsEl().children).toHaveLength(CHAT_WINDOW_ROWS)
+    expect(el!.scrollTop).toBe(CHAT_WINDOW_ROWS * 40)
+    expect(seen.length).toBeGreaterThan(1)
+    expect(seen.every((c) => c.stuck)).toBe(true)
+    // Anchoring nativo desligado só enquanto cresce.
+    expect(seen.filter((c) => c.rows < CHAT_WINDOW_ROWS).every((c) => c.anchoring === 'none')).toBe(true)
+    expect(seen.at(-1)?.anchoring).toBe('')
+  })
+
+  it('lendo enquanto a janela cresce, o que está na tela não se move', () => {
+    transcript.messages = parseChatMessages(turns(100).join('\n'))
+    let el: HTMLElement | undefined
+    let scrolled = false
+    openRecording('g3', (rows) => {
+      el ??= measured()
+      if (scrolled || rows <= CHAT_FIRST_PAINT_ROWS) return
+      scrolled = true
+      // Sobe pra reler no meio do crescimento. Evento cru: o fireEvent abriria um act
+      // aninhado no meio deste, e as fatias seguintes escapariam dele.
+      el.scrollTop = 700
+      el.dispatchEvent(new Event('scroll'))
+    })
+
+    expect(rowsEl().children).toHaveLength(CHAT_WINDOW_ROWS)
+    const after = CHAT_WINDOW_ROWS - CHAT_FIRST_PAINT_ROWS - CHAT_GROW_ROWS
+    expect(el!.scrollTop).toBe(700 + after * 40)
+    expect(el!.style.overflowAnchor).toBe('')
+    expect(screen.getByRole('button', { name: /Ir para o fim/ })).toBeInTheDocument()
+  })
+
+  it('perto do topo enquanto a janela cresce, não puxa a janela anterior de uma vez', () => {
+    transcript.messages = parseChatMessages(turns(100).join('\n'))
+    let el: HTMLElement | undefined
+    let scrolled = false
+    openRecording('g5', (rows) => {
+      el ??= measured()
+      if (scrolled || rows <= CHAT_FIRST_PAINT_ROWS) return
+      scrolled = true
+      el.scrollTop = 100
+      el.dispatchEvent(new Event('scroll'))
+    })
+
+    expect(rowsEl().children).toHaveLength(CHAT_WINDOW_ROWS)
+    const after = CHAT_WINDOW_ROWS - CHAT_FIRST_PAINT_ROWS - CHAT_GROW_ROWS
+    expect(el!.scrollTop).toBe(100 + after * 40)
+  })
+
+  it('a conversa encolhe no meio do crescimento (rewind): o fim segue montado', () => {
+    transcript.messages = parseChatMessages(turns(100).join('\n'))
+    const seen: number[] = []
+    let shrunk = false
+    openRecording('g6', (rows) => {
+      seen.push(rows)
+      if (shrunk || rows <= CHAT_FIRST_PAINT_ROWS) return
+      shrunk = true
+      transcript.messages = parseChatMessages(turns(10).join('\n'))
+      transcript.listeners.forEach((refresh) => refresh())
+    })
+
+    const afterShrink = seen.slice(seen.findIndex((n) => n > CHAT_FIRST_PAINT_ROWS) + 1)
+    expect(afterShrink.length).toBeGreaterThan(0)
+    expect(afterShrink.every((n) => n > 0)).toBe(true)
+    expect(rowsEl().children).toHaveLength(40)
+    expect(screen.getByText(/^pronto 9\./)).toBeInTheDocument()
+  })
+
+  it('conversa menor que a primeira pintura não cresce: todo commit tem todas as linhas', () => {
+    transcript.messages = parseChatMessages(turns(5).join('\n'))
+    const { commits } = openRecording('g4')
+    expect(commits.every((n) => n === 20)).toBe(true)
   })
 
   it('troca de sessão: a janela volta pro fim da conversa nova', () => {

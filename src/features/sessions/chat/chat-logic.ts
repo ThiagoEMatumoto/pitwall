@@ -262,6 +262,12 @@ export function isAtBottom(
 // janela, não o histórico. As anteriores entram de janela em janela ao rolar pra cima.
 export const CHAT_WINDOW_ROWS = 150
 
+// Ao abrir o chat, o primeiro commit monta só as últimas linhas: montar a janela inteira
+// de uma vez era uma long task no toggle Terminal→Chat. O resto da janela entra por cima,
+// uma fatia por transição.
+export const CHAT_FIRST_PAINT_ROWS = 30
+export const CHAT_GROW_ROWS = 30
+
 // Primeira linha montada. `current` null = janela ainda sem posição (abertura, troca de
 // sessão). Colado no fim, só apara depois de duas janelas montadas: aparar a cada
 // mensagem desmontaria uma linha do topo por linha que chega. Quem subiu pra reler não

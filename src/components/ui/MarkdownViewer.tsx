@@ -2,7 +2,7 @@ import { memo, type AnchorHTMLAttributes } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import rehypeHighlight from 'rehype-highlight'
+import rehypeHighlightShared from './rehype-highlight-shared'
 import { shellApi } from '@/lib/ipc'
 import { perfCount } from '@/lib/perf-probe'
 import { CopyButton } from './CopyButton'
@@ -62,7 +62,7 @@ export const MarkdownViewer = memo(function MarkdownViewer({ content }: Props) {
     <div className="markdown-body">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeHighlight]}
+        rehypePlugins={[rehypeHighlightShared]}
         components={MARKDOWN_COMPONENTS}
       >
         {content}
