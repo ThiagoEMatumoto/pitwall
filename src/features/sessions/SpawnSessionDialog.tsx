@@ -361,7 +361,7 @@ export function SpawnSessionDialog({
               ))}
             </div>
             {isCodex && (
-              <div className="mt-1.5 text-[11px] text-[var(--color-text-dim)]">
+              <div className="mt-1.5 text-caption text-[var(--color-text-dim)]">
                 Experimental: abre no terminal, sem Chat View e sem retomar depois. O status vem da
                 tela (trabalhando enquanto imprime, ocioso quando para).
               </div>
@@ -433,7 +433,7 @@ export function SpawnSessionDialog({
                   />
                 </div>
                 <MotherSessionPicker value={motherSessionId} onChange={setMotherSessionId} />
-                <div className="text-[10px] text-[var(--color-text-dim)]">
+                <div className="text-caption text-[var(--color-text-dim)]">
                   A filha não abre aba: nasce no painel lateral, com apelido gerado a partir da
                   tarefa. O nome acima é ignorado.
                 </div>
@@ -503,7 +503,7 @@ export function SpawnSessionDialog({
                 ))}
               </div>
               {advisorModel && (
-                <div className="mt-1 text-[10px] text-[var(--color-text-dim)]">
+                <div className="mt-1 text-caption text-[var(--color-text-dim)]">
                   Experimental — só Anthropic API direta.
                 </div>
               )}
@@ -550,7 +550,7 @@ export function SpawnSessionDialog({
             ))}
           </div>
           {!isCodex && permission === 'bypassPermissions' && (
-            <div className="mt-1.5 text-[11px] text-[var(--color-danger)]">
+            <div className="mt-1.5 text-caption text-[var(--color-danger)]">
               Bypass pula TODAS as permissões — o Claude executa qualquer ação sem perguntar. Clique
               em "Confirmar bypass" para prosseguir.
             </div>
@@ -572,7 +572,7 @@ export function SpawnSessionDialog({
               <button
                 type="button"
                 onClick={clearRepoDefaults}
-                className="text-[11px] text-[var(--color-text-dim)] underline decoration-dotted hover:text-[var(--color-text)]"
+                className="text-caption text-[var(--color-text-dim)] underline decoration-dotted hover:text-[var(--color-text)]"
                 title="Remove o override deste repo e volta aos defaults globais"
               >
                 Padrões deste repo aplicados — limpar
@@ -630,7 +630,7 @@ export function SpawnSessionDialog({
           />
           {suggestions.length > 0 && (
             <div className="mt-2">
-              <div className="mb-1 text-[10px] text-[var(--color-text-dim)]">
+              <div className="mb-1 text-caption text-[var(--color-text-dim)]">
                 Features relacionadas:
               </div>
               <div className="flex flex-wrap gap-1.5">

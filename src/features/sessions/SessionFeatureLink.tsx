@@ -60,7 +60,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
           onClick={() => navigateToFeature(feature.id)}
           title={`Voltar para a feature: ${feature.title}`}
           aria-label={`Voltar para a feature ${feature.title}`}
-          className="flex min-w-0 shrink items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-[10px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+          className="flex min-w-0 shrink items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-caption text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
         >
           <Icon as={Target} size={10} />
           <span className={`${iconOnly ? 'max-w-20' : 'max-w-32'} truncate`}>{feature.title}</span>
@@ -96,7 +96,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
             onClick={toggle}
             title="Vincular esta sessão a uma frente de trabalho"
             aria-label="Vincular a uma frente"
-            className={`flex shrink-0 items-center gap-1 rounded-full border border-dashed border-[var(--color-border)] px-2 py-0.5 text-[10px] text-[var(--color-text-dim)] transition focus-visible:opacity-100 group-hover:opacity-100 hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${
+            className={`flex shrink-0 items-center gap-1 rounded-full border border-dashed border-[var(--color-border)] px-2 py-0.5 text-caption text-[var(--color-text-dim)] transition focus-visible:opacity-100 group-hover:opacity-100 hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${
               open ? 'opacity-100' : 'opacity-0'
             }`}
           >

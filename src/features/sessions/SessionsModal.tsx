@@ -178,7 +178,7 @@ export function SessionsModal({
                   <div className="truncate text-sm text-[var(--color-text)]">
                     {s.name || s.title || '(sem nome)'}
                   </div>
-                  <div className="flex min-w-0 items-center gap-2 text-[10px] text-[var(--color-text-dim)]">
+                  <div className="flex min-w-0 items-center gap-2 text-caption text-[var(--color-text-dim)]">
                     <span className="shrink-0">
                       {s.isLive ? STATUS_LABEL[s.status] : 'encerrada'} ·{' '}
                       {s.isLive ? 'ao vivo' : relativeTime(s.lastActivityAt)}

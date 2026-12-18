@@ -333,7 +333,7 @@ export function SessionHeader({
             aria-label={ctxCritical ? 'Passar o bastão — contexto quase cheio' : 'Passar o bastão'}
             className={
               ctxCritical
-                ? 'flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium'
+                ? 'flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-caption font-medium'
                 : 'rounded p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-accent)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--color-accent)]'
             }
             style={

@@ -57,7 +57,7 @@ export function AgentHud({ activity, status }: Props) {
     <div
       role="status"
       aria-label={[dot.label, relTime].filter(Boolean).join(' ')}
-      className="flex h-6 shrink-0 items-center gap-2 overflow-hidden border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[11px] text-[var(--color-text-dim)]"
+      className="flex h-6 shrink-0 items-center gap-2 overflow-hidden border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-caption text-[var(--color-text-dim)]"
     >
       <span
         data-testid="agent-hud-status"

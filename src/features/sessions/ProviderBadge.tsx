@@ -15,7 +15,7 @@ export function ProviderBadge({ provider, className = '' }: Props) {
       data-testid="provider-badge"
       data-provider={provider}
       title={PROVIDER_LABELS[provider]}
-      className={`shrink-0 rounded border border-[var(--color-info)]/50 px-1 text-[9px] font-medium uppercase leading-[14px] tracking-wide text-[var(--color-info)] ${className}`}
+      className={`shrink-0 rounded border border-info/50 px-1 text-caption font-medium text-info ${className}`}
     >
       {PROVIDER_BADGES[provider]}
     </span>

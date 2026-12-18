@@ -257,14 +257,14 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
             >
               <Icon as={TerminalSquare} size={14} className="shrink-0" />
               <span className="min-w-0 flex-1 truncate">{entry.repo.label}</span>
-              <span className="shrink-0 text-[10px] text-[var(--color-text-dim)]">
+              <span className="shrink-0 text-caption text-[var(--color-text-dim)]">
                 {entry.project.name}
               </span>
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-[var(--color-border)] px-3 py-2 text-[10px] text-[var(--color-text-dim)]">
+        <div className="flex items-center gap-3 border-t border-[var(--color-border)] px-3 py-2 text-caption text-[var(--color-text-dim)]">
           <span>↑↓ navegar</span>
           <span>↵ escolher</span>
           <span>esc fechar</span>

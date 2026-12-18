@@ -1662,7 +1662,7 @@ function TerminalHost({
         <div
           ref={hostRef}
           data-font-size={fontSize}
-          className={`h-full bg-[var(--color-bg)] p-2 ${mode === 'chat' ? 'invisible' : ''}`}
+          className={`h-full bg-bg p-2 ${mode === 'chat' ? 'invisible' : ''}`}
         />
 
         {mode === 'chat' && (

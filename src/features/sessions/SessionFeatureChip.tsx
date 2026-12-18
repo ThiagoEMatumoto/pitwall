@@ -100,7 +100,7 @@ export function SessionFeatureChip({
       className={
         density === 'dot'
           ? `${shared} inline-flex items-center rounded-full text-[var(--color-accent)] opacity-70 hover:opacity-100 ${className ?? ''}`
-          : `${shared} inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${className ?? ''}`
+          : `${shared} inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-1.5 py-0.5 text-caption text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)] ${className ?? ''}`
       }
     >
       <Icon as={Target} size={density === 'dot' ? 11 : 10} className="shrink-0" />

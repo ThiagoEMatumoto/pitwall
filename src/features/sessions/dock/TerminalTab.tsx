@@ -45,7 +45,7 @@ export function TerminalTab(props: IDockviewPanelHeaderProps<PaneParams>) {
           aria-label={pane.dormantReason === 'hibernated' ? 'Hibernada' : 'Dormindo'}
           className="mr-g1 flex"
         >
-          <Icon as={Moon} size={11} className="text-[var(--color-text-dim)]" />
+          <Icon as={Moon} size={11} className="text-text-dim" />
         </span>
       )}
       <SessionFeatureChip

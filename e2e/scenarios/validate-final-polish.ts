@@ -175,7 +175,7 @@ try {
     const title = await tab.first().locator('.dv-default-tab-content').boundingBox()
     const close = await tab.first().locator('.dv-default-tab-action').boundingBox()
     check(
-      'badge CODEX antes do título e do X',
+      'badge Codex antes do título e do X',
       !!badge && !!title && !!close && badge.x + badge.width <= title.x + 1 && badge.x < close.x,
       JSON.stringify({ badge: badge?.x, title: title?.x, close: close?.x }),
     )
