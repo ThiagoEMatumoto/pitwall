@@ -65,6 +65,11 @@
   /* text-hero-dim: só no hero (texto ≥40px); AA de texto grande, ≥3:1; tom do
      mockup aprovado. Fica abaixo do text-dim (teste de contraste trava os dois). */
   --color-text-hero-dim: color-mix(in srgb, var(--color-text-dim) 65%, var(--color-bg));
+  /* thumb-ink: fundo FIXO (não segue o tema) da caixa da miniatura de diagrama.
+     O PNG é exportado no esquema escuro com fundo transparente: traço claro sobre
+     o surface-2 do Claro some. Valor = surface-2 do esquema escuro; nenhum tema
+     (src/lib/themes.ts, :root[data-scheme='light']) o sobrescreve. */
+  --color-thumb-ink: #16161d;
 
   /* --- Tipografia --------------------------------------------------------------
      Escala 11/12/13/15/17/22/28. ui (13) é a base de controles e listas; body
