@@ -33,10 +33,12 @@ interface Props {
 // chega (animações suspensas), para a intro nunca prender a tela.
 const CLOCK_FALLBACK_MS = 3_500
 const EXIT_FALLBACK_MS = 700
-// A cena só entra (e as animações nascem) quando a janela apresenta quadros no
-// ritmo: até lá, só o fundo. Inserir em vez de pausar: animation-play-state
-// alternado fez o animationend do relógio chegar no 1º quadro.
+// A cena é pintada no quadro inicial, antes da largada. O relógio entra
+// separado só quando a janela estabiliza, para nunca contar o preparo da GPU.
 const START_CEILING_MS = 400
+// Em monitores de 240 Hz, três intervalos cabem em 13 ms. O primeiro quadro
+// da janela no Wayland ainda pode bloquear o compositor logo em seguida.
+const START_STABLE_MS = 80
 // Quem pula quer silêncio logo; no fim natural o som acompanha o fade da tela.
 // O fade da saída termina antes da saída mais curta (240ms no lite e no reduced):
 // o contexto fecha quando a intro desmonta, e fechar com som no ar dá estalo.
@@ -72,7 +74,10 @@ export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onG
     }
   }, [sound])
 
-  useEffect(() => onSteadyFrames(() => setRunning(true), START_CEILING_MS), [])
+  useEffect(() => {
+    if (ended) return
+    return onSteadyFrames(() => setRunning(true), START_CEILING_MS, START_STABLE_MS)
+  }, [ended])
   useEffect(() => {
     if (running) perfMark('intro-start')
   }, [running])
@@ -139,6 +144,7 @@ export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onG
       ref={rootRef}
       className="spl"
       data-mode={mode}
+      data-preparing={!running && !ended ? '' : undefined}
       data-leaving={leaving || undefined}
       onPointerDown={leaving ? undefined : () => skip('pointer')}
       onAnimationStart={(e) => {
@@ -154,7 +160,7 @@ export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onG
       aria-hidden
     >
       <div className="spl-drag" />
-      {running && <Scene full={full} />}
+      <Scene full={full} />
       {running && <span className="spl-clock" onAnimationEnd={() => endBy('clock')} />}
     </div>
   )

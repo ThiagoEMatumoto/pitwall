@@ -7,9 +7,10 @@ const STEADY_INTERVAL_MS = 34
 const STEADY_RUN = 3
 
 /** Chama `done` uma vez, nos quadros estáveis ou no teto; devolve o cancelamento. */
-export function onSteadyFrames(done: () => void, ceilingMs: number): () => void {
+export function onSteadyFrames(done: () => void, ceilingMs: number, minStableMs = 0): () => void {
   let last: number | null = null
   let run = 0
+  let stableSince = 0
   let frame = 0
   let ceiling: ReturnType<typeof setTimeout> | undefined
   let settled = false
@@ -25,8 +26,9 @@ export function onSteadyFrames(done: () => void, ceilingMs: number): () => void 
   }
   const tick = (now: number) => {
     run = last !== null && now - last <= STEADY_INTERVAL_MS ? run + 1 : 0
+    if (!run) stableSince = now
     last = now
-    if (run >= STEADY_RUN) finish()
+    if (run >= STEADY_RUN && now - stableSince >= minStableMs) finish()
     else frame = requestAnimationFrame(tick)
   }
   frame = requestAnimationFrame(tick)

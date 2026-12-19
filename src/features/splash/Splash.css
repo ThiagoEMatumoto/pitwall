@@ -36,6 +36,11 @@
   background: radial-gradient(ellipse 80% 70% at 50% 50%, transparent 55%, rgb(0 0 0 / 0.4));
 }
 
+/* A primeira pintura prepara as camadas. O relógio de saída ainda não existe. */
+.spl[data-mode][data-preparing] .spl-stage * {
+  animation-play-state: paused;
+}
+
 .spl[data-leaving] {
   opacity: 0;
   pointer-events: none;
@@ -197,8 +202,7 @@
   opacity: 0;
 }
 
-/* O clarão da convergência: quase a tela inteira por um instante. Núcleo branco
-   pequeno, o resto na cor do tema. */
+/* Clarão da convergência. Núcleo branco pequeno, o resto na cor do tema. */
 .spl-flash {
   width: 150vmax;
   height: 150vmax;
@@ -214,6 +218,23 @@
     transparent 76%
   );
   opacity: 0;
+}
+
+/* Em 2x, uma camada de 150vmax numa janela de 1440 px ocuparia mais
+   de 70 MiB só para o clarão. Limite os gradientes à área em torno da marca. */
+@media (min-resolution: 1.5dppx) {
+  .spl-flash {
+    width: min(110vmax, 980px);
+    height: min(110vmax, 980px);
+  }
+  .spl-aura {
+    width: 780px;
+    height: 780px;
+  }
+  .spl-bloom {
+    width: 580px;
+    height: 580px;
+  }
 }
 
 .spl-clock {
