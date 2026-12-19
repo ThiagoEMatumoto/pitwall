@@ -12,6 +12,12 @@ vi.mock('@/lib/ipc', () => ({
   },
 }))
 
+vi.mock('./BatonMemory', () => ({
+  default: ({ sessionId, onAppend }: { sessionId: string; onAppend: (text: string) => void }) => (
+    <button onClick={() => onAppend('Nota de ' + sessionId)}>Anexar memória</button>
+  ),
+}))
+
 const showToast = vi.fn()
 vi.mock('@/features/notifications/toast-store', () => ({
   showToast: (...args: unknown[]) => showToast(...args),
@@ -71,7 +77,8 @@ beforeEach(() => {
 })
 
 describe('BatonDialog', () => {
-  it('volta do Codex com briefing manual e sem chamar o Claude para resumir', async () => {
+  it('volta do Codex com histórico local, memória opcional e revisão antes da passagem', async () => {
+    distill.mockResolvedValueOnce('Resumo local do Codex')
     pass.mockResolvedValueOnce(result())
     render(
       <BatonDialog
@@ -83,14 +90,27 @@ describe('BatonDialog', () => {
         repoLabel="pitwall"
       />,
     )
-    expect(distill).not.toHaveBeenCalled()
+    expect(distill).toHaveBeenCalledWith({
+      codexSessionId: 'codex-1',
+      localOnly: true,
+      note: undefined,
+    })
+    expect(await screen.findByTestId('baton-briefing')).toHaveValue('Resumo local do Codex')
+    expect(pass).not.toHaveBeenCalled()
     fireEvent.change(screen.getByTestId('baton-briefing'), {
       target: { value: 'Continuar os testes' },
     })
+    fireEvent.click(screen.getByText('Anexar memória'))
+    expect(screen.getByTestId('baton-briefing')).toHaveValue(
+      'Continuar os testes\n\nNota de codex-1',
+    )
     fireEvent.click(screen.getByTestId('baton-confirm'))
     await waitFor(() =>
       expect(pass).toHaveBeenCalledWith(
-        expect.objectContaining({ codexSessionId: 'codex-1', briefing: 'Continuar os testes' }),
+        expect.objectContaining({
+          codexSessionId: 'codex-1',
+          briefing: 'Continuar os testes\n\nNota de codex-1',
+        }),
         expect.any(Function),
       ),
     )
@@ -98,13 +118,31 @@ describe('BatonDialog', () => {
 
   it('oferece apenas o briefing aprovado para esta sessão Codex e exige revisão na volta', async () => {
     const { rememberBriefing } = await import('./baton-briefings')
+    distill.mockRejectedValueOnce(new Error('Sem mensagens'))
     rememberBriefing('codex-a', 'Objetivo e testes do projeto A')
     rememberBriefing('codex-b', 'Outro trabalho')
     render(<BatonDialog open fromCodex onClose={vi.fn()} sessionId="codex-a" ccSessionId={null} />)
     expect(screen.getByTestId('baton-confirm')).toBeDisabled()
-    fireEvent.click(screen.getByText('Recuperar briefing anterior'))
+    fireEvent.click(await screen.findByText('Recuperar briefing anterior'))
     expect(screen.getByTestId('baton-briefing')).toHaveValue('Objetivo e testes do projeto A')
     expect(screen.queryByText('Recuperar briefing anterior')).toBeNull()
+    expect(pass).not.toHaveBeenCalled()
+  })
+
+  it('repete a leitura do Codex localmente quando o histórico surge depois', async () => {
+    distill
+      .mockRejectedValueOnce(new Error('Sem histórico'))
+      .mockResolvedValueOnce('Histórico disponível')
+    render(
+      <BatonDialog open fromCodex onClose={vi.fn()} sessionId="codex-retry" ccSessionId={null} />,
+    )
+    fireEvent.click(await screen.findByText('Tentar de novo'))
+    expect(await screen.findByTestId('baton-briefing')).toHaveValue('Histórico disponível')
+    expect(distill).toHaveBeenLastCalledWith({
+      codexSessionId: 'codex-retry',
+      localOnly: true,
+      note: undefined,
+    })
     expect(pass).not.toHaveBeenCalled()
   })
 

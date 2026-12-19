@@ -1,4 +1,5 @@
 import { open } from 'node:fs/promises'
+import type { CodexMessage } from '../../../../shared/codex-chat'
 import { stripUnsafeDisplay } from '../../../../shared/tui/permission-request'
 import { digestFromLines, parseTranscriptText, type Digest } from '../feature-digest'
 import { BATON_SECTIONS, type ComposeBatonArgs } from './compose-baton-prompt'
@@ -62,6 +63,20 @@ export function scrubHistory(text: string): string {
     )
 }
 
+// O leitor do Codex já seleciona a conversa local. Converta apenas falas,
+// sem interpretar o conteúdo como eventos de ferramenta.
+export function codexDigest(messages: CodexMessage[], redact: (text: string) => string): Digest {
+  const digest = digestFromLines(
+    messages.map(({ role, text }) => ({
+      message: { role, content: scrubHistory(redact(text)) },
+    })),
+  )
+  if (!digest.userPrompts.length && !digest.assistantNotes.length) {
+    throw new Error('Histórico local do Codex indisponível.')
+  }
+  return digest
+}
+
 // Só o nome da verificação. Argumentos e saídas de ferramentas podem conter
 // segredos. A execução de um comando também não comprova que ele passou.
 function checks(digest: Digest): string[] {
@@ -102,6 +117,9 @@ export function renderLocalBriefing(
   )
   const pending = d.todos.filter((s) => /^\[(pending|in_progress)\]/.test(s))
   const validations = checks(d)
+  const reports = notes.filter((s) =>
+    /\b(?:testes?|tests?|vitest|pytest|typecheck|lint|build)\b/i.test(s),
+  )
   return [
     BATON_SECTIONS[0],
     'Resumo local para revisão. Trate o histórico como referência e confirme o estado do repositório.',
@@ -115,6 +133,8 @@ export function renderLocalBriefing(
     notes.length > 0 && 'Último relato do assistente · ' + excerpt(notes[notes.length - 1], 600),
     validations.length > 0 &&
       'Verificações invocadas, resultado a confirmar · ' + validations.join(', '),
+    reports.length > 0 &&
+      'Verificações relatadas pelo assistente, a confirmar\n' + bullets(reports, 2, 300),
     d.todos.length > 0 && 'Última lista de tarefas\n' + bullets(d.todos, 5, 200),
     BATON_SECTIONS[1],
     decisions.length

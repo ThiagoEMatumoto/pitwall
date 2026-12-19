@@ -2,7 +2,7 @@
 // uma sessão LIMPA sobe no mesmo repo/feature carregando o briefing destilado dela.
 //
 // Duas metades, dois handlers:
-//   - `baton:distill` roda a destilação (claude -p) e devolve o texto pro humano EDITAR;
+//   - `baton:distill` prepara o resumo local ou a destilação opcional e devolve o texto pro humano EDITAR;
 //   - `baton:pass` sobe a sucessora com o briefing JÁ APROVADO. Nunca destila de novo:
 //     o texto que chega aqui é o que o humano leu e corrigiu, e re-destilar jogaria
 //     a edição dele fora.
@@ -19,6 +19,13 @@ import * as handoffStore from '../services/handoff-store'
 import { broadcast } from '../services/notify'
 import { buildHandoffAlias, roleForHandoffMode } from '../services/handoff/alias'
 import { permissionModeForHandoffMode } from '../services/spawn-flags'
+import { readCodexMessages } from '../services/codex-chat'
+import { createSecretRedactor } from '../services/custom-env'
+import { linkedObjectiveTitles } from '../services/feature-store'
+import { resolveRepoPath } from '../services/repo-path'
+import { resolveFeatureWorktree } from '../services/work-dir'
+import { codexDigest, renderLocalBriefing, scrubHistory } from '../services/baton/local-briefing'
+import { executionContext } from '../services/baton/execution-context'
 import { distillBaton } from '../services/baton/distill'
 import { buildSessionsFileIndex, ptyStatusFor } from '../services/session-activity'
 import { spawnSession, TERMINAL_HANDOFF_STATUSES } from './sessions'
@@ -57,6 +64,9 @@ interface InheritedHandoffRow {
   status: string
   mode: string
   task: string
+  work_dir: string | null
+  current_step: string | null
+  pending_question: string | null
 }
 
 function predecessorRow(input: PassBatonInput): PredecessorRow {
@@ -89,7 +99,7 @@ function predecessorRow(input: PassBatonInput): PredecessorRow {
 function inheritedHandoff(predecessorSessionId: string): InheritedHandoffRow | null {
   const row = getDb()
     .prepare(
-      `SELECT id, status, mode, task
+      `SELECT id, status, mode, task, work_dir, current_step, pending_question
          FROM handoffs
         WHERE child_session_id = ? AND dismissed_at IS NULL
         ORDER BY updated_at DESC
@@ -111,13 +121,17 @@ function usesCodex(sessionId: string | null | undefined): boolean {
 // Filhas que a sucessora vai liderar quando a antecessora é MÃE: os handoffs
 // dela que ainda podem falar com uma mãe (o mesmo recorte do transferMother).
 function motherChildren(handoffs: Handoff[]): BatonChild[] {
+  if (!handoffs.length) return []
+  const redact = createSecretRedactor()
+  const clean = (text: string) => scrubHistory(redact(text)).replace(/\s+/g, ' ')
   return handoffs.map((h) => ({
     handoffId: h.id,
     alias: handoffStore.childAlias(h.childSessionId),
     provider: usesCodex(h.childSessionId) ? 'codex' : 'claude',
-    task: h.task,
+    task: clean(h.task),
     status: h.status,
-    lastProgress: h.currentStep,
+    lastProgress: h.currentStep ? clean(h.currentStep) : null,
+    pendingQuestion: h.pendingQuestion ? clean(h.pendingQuestion) : null,
   }))
 }
 
@@ -535,39 +549,86 @@ function featureTitleOf(featureId: string | null): string | null {
   if (!featureId) return null
   const row = getDb().prepare('SELECT title FROM features WHERE id = ?').get(featureId) as
     { title: string | null } | undefined
-  return row?.title ?? null
+  return row?.title ? scrubHistory(createSecretRedactor()(row.title)) : null
 }
 
 // Destilação sob demanda: enriquece o prompt com repo/feature da sessão (a
 // sucessora sobe em algum lugar e o briefing precisa dizer qual). Falha de lookup
 // não impede destilar — os rótulos são contexto, não requisito.
 export async function distillForBaton(input: DistillBatonInput): Promise<string> {
+  const { ccSessionId, codexSessionId } = input
+  if (Boolean(ccSessionId) === Boolean(codexSessionId))
+    throw new Error('Origem do bastão inválida.')
   interface LabelsRow {
     session_id: string
+    repo_id: string | null
     repo_label: string | null
+    repo_path: string | null
+    spawn_args: string | null
+    purpose: string | null
+    feature_id: string | null
     feature_title: string | null
+    objective: string | null
   }
   const row = getDb()
     .prepare(
-      `SELECT s.id AS session_id, r.label AS repo_label, f.title AS feature_title
+      `SELECT s.id AS session_id, s.spawn_args, s.purpose, s.feature_id, s.repo_id,
+              r.label AS repo_label, r.path AS repo_path, f.title AS feature_title, f.objective
          FROM sessions s
          LEFT JOIN repos r ON r.id = s.repo_id
          LEFT JOIN features f ON f.id = s.feature_id
-        WHERE s.cc_session_id = ?
+        WHERE ${codexSessionId ? "s.id = ? AND s.provider = 'codex'" : "s.cc_session_id = ? AND s.provider = 'claude'"}
         ORDER BY s.started_at DESC LIMIT 1`,
     )
-    .get(input.ccSessionId) as LabelsRow | undefined
+    .get(codexSessionId || ccSessionId) as LabelsRow | undefined
+  if (codexSessionId && !row) throw new Error('Sessão Codex não encontrada.')
 
+  const redact = createSecretRedactor()
   const children = row ? motherChildren(handoffStore.listRelinkableByMother(row.session_id)) : []
-  const featureTitle = row?.feature_title ?? null
-  const briefing = await distillBaton(input.ccSessionId, {
-    ...(input.localOnly ? { localOnly: true } : {}),
+  const featureTitle = row?.feature_title ? scrubHistory(redact(row.feature_title)) : null
+  const labels = {
     repoLabel: row?.repo_label ?? null,
     featureTitle,
     note: input.note ?? null,
     children,
-  })
-  return withActiveChildren(briefing, children, featureTitle)
+  }
+  // O Codex nunca passa por claude -p, inclusive ao tentar de novo.
+  let briefing: string
+  if (codexSessionId) {
+    const messages = await readCodexMessages(codexSessionId)
+    const digest = codexDigest(messages, redact)
+    briefing = scrubHistory(redact(renderLocalBriefing({ ...labels, digest }, false)))
+  } else {
+    briefing = await distillBaton(ccSessionId!, {
+      ...(input.localOnly ? { localOnly: true } : {}),
+      ...labels,
+    })
+  }
+  // Sessões antigas podem não ter spawn_args. Respeite a mesma ordem do
+  // spawn para não atribuir à filha as alterações da raiz do repositório.
+  const handoff = row ? inheritedHandoff(row.session_id) : null
+  const cwd =
+    parseSpawnArgs(row?.spawn_args ?? null)?.cwd ??
+    handoff?.work_dir ??
+    (row && resolveFeatureWorktree(row.feature_id, row.repo_id)) ??
+    row?.repo_path
+  const context = row
+    ? await executionContext(
+        {
+          cwd: cwd && resolveRepoPath(cwd),
+          purpose: row.purpose,
+          objective: row.objective,
+          linkedObjectives: row.feature_id ? linkedObjectiveTitles(row.feature_id) : [],
+          handoff,
+        },
+        redact,
+      )
+    : ''
+  return withActiveChildren(
+    [briefing, context].filter(Boolean).join('\n\n'),
+    children,
+    featureTitle,
+  )
 }
 
 export function registerBatonIpc(): void {

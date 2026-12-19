@@ -92,7 +92,11 @@ vi.mock('../services/pty-manager', () => ({
     },
   },
 }))
-vi.mock('../services/custom-env', () => ({ sessionSpawnEnv: () => ({}) }))
+vi.mock('../services/custom-env', () => ({
+  sessionSpawnEnv: () => ({}),
+  createSecretRedactor: () => (text: string) => text.replaceAll('private-value', '[REDACTED]'),
+}))
+vi.mock('../services/codex-chat', () => ({ readCodexMessages: vi.fn() }))
 vi.mock('../services/feature-store', () => ({ get: () => null, linkedObjectiveTitles: () => [] }))
 vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: () => {} } }))
 let mcpAvailable = false
@@ -186,6 +190,7 @@ import { registerBatonIpc, withActiveChildren } from './baton'
 import { HANDOFF_CHILD_DENY } from '../services/spawn-flags'
 import { registerSessionIpc } from './sessions'
 import * as handoffStore from '../services/handoff-store'
+import { readCodexMessages } from '../services/codex-chat'
 import { distillBaton } from '../services/baton/distill'
 const markRunning = vi.mocked(handoffStore.markRunning)
 const transferMother = vi.mocked(handoffStore.transferMother)
@@ -823,6 +828,59 @@ describe('baton:distill', () => {
     resetSeams()
   })
 
+  it('lê só a sessão Codex solicitada, mesmo se o cliente não pedir destilação local', async () => {
+    distillLookupRow = {
+      session_id: 'codex-a',
+      repo_label: 'Repo A',
+      feature_title: 'Transferência',
+      objective: 'Paridade entre provedores',
+      purpose: 'Migrar private-value',
+    }
+    vi.mocked(readCodexMessages).mockResolvedValueOnce([
+      { role: 'user', text: 'Corrigir a migração\ntoken=exemplo1234' },
+      { role: 'assistant', text: 'Rodei os testes de unidade' },
+      { role: 'assistant', text: 'Decidimos guardar o histórico localmente' },
+    ])
+    const text = await handlers.get('baton:distill')!(null, { codexSessionId: 'codex-a' })
+    expect(readCodexMessages).toHaveBeenCalledWith('codex-a')
+    expect(distillMock).not.toHaveBeenCalled()
+    expect(text).toContain('Corrigir a migração')
+    expect(text).toContain('Rodei os testes de unidade')
+    expect(text).toContain('Decidimos guardar')
+    expect(text).toContain('Paridade entre provedores')
+    expect(text).not.toMatch(/private-value|exemplo1234/)
+  })
+
+  it('sem histórico Codex ou com identidade ambígua, não consulta Claude', async () => {
+    distillLookupRow = { session_id: 'codex-a' }
+    vi.mocked(readCodexMessages).mockResolvedValueOnce([])
+    await expect(
+      handlers.get('baton:distill')!(null, { codexSessionId: 'codex-a' }),
+    ).rejects.toThrow('Histórico local')
+    await expect(
+      handlers.get('baton:distill')!(null, { codexSessionId: 'codex-a', ccSessionId: PRED_CC }),
+    ).rejects.toThrow('Origem')
+    expect(distillMock).not.toHaveBeenCalled()
+  })
+
+  it('anexa contexto da sessão Claude com vínculo, progresso e questão pendente', async () => {
+    distillLookupRow = { session_id: 'sess-antiga', purpose: 'Conferir o trabalho' }
+    linkedHandoff({
+      current_step: 'Rodando testes',
+      pending_question: 'Qual branch?',
+      work_dir: '/dev/null/pitwall-worktree',
+    })
+    const text = await handlers.get('baton:distill')!(null, {
+      ccSessionId: PRED_CC,
+      localOnly: true,
+    })
+    expect(text).toContain('Conferir o trabalho')
+    expect(text).toContain('Auth refactor')
+    expect(text).toContain('Rodando testes')
+    expect(text).toContain('Qual branch?')
+    expect(text).toContain('pitwall-worktree')
+  })
+
   it('devolve o briefing destilado enriquecido com repo e feature', async () => {
     distillLookupRow = { repo_label: 'Repo 1', feature_title: 'Passagem de bastão' }
     const text = await handlers.get('baton:distill')!(null, {
@@ -854,7 +912,14 @@ describe('baton:distill', () => {
     distillLookupRow = { session_id: 'sess-antiga', repo_label: 'Repo 1', feature_title: 'MC v2' }
     motherOf = 'sess-antiga'
     motherHandoffs = [
-      { id: 'hc1', childSessionId: 'c1', task: 'Mapa', status: 'running', currentStep: 'testes' },
+      {
+        id: 'hc1',
+        childSessionId: 'c1',
+        task: 'Mapa',
+        status: 'running',
+        currentStep: 'testes',
+        pendingQuestion: 'Podemos integrar?\npassword=privado',
+      },
     ]
     childAliases = { c1: 'mauricio-mapa' }
     const text = (await handlers.get('baton:distill')!(null, { ccSessionId: PRED_CC })) as string
@@ -866,6 +931,8 @@ describe('baton:distill', () => {
     expect(text).toContain('## Filhas ativas')
     expect(text).toContain('Feature: MC v2')
     expect(text).toContain('"mauricio-mapa"')
+    expect(text).toContain('Podemos integrar?')
+    expect(text).not.toContain('privado')
   })
 })
 
