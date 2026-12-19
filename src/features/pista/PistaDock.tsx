@@ -288,10 +288,12 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
         />
         <div
           data-pista-content
-          className="relative flex min-w-0 items-center gap-g3 border border-transparent p-g2"
+          className="@container/pista relative flex min-w-0 items-center gap-g3 border border-transparent p-g2"
         >
           <div className="flex shrink-0 items-center gap-g1">
             <button
+              // A 900 px a Home deixa 644 px para o dock. Recuperar 16 px aqui
+              // mantém dois cards de 200 px e o intervalo de 12 px entre eles.
               ref={toggleRef}
               type="button"
               data-testid="pista-toggle"
@@ -299,7 +301,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
               title={`${expanded ? 'Recolher' : 'Expandir'} o Pista (${toggleKeys})`}
               aria-label={`${expanded ? 'Recolher' : 'Expandir'} o Pista · ${summary}`}
               aria-expanded={expanded}
-              className="focus-ring flex h-g8 shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g2 transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active"
+              className="focus-ring flex h-g8 shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g2 transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active @max-[700px]/pista:gap-g1 @max-[700px]/pista:px-g1"
             >
               <Icon as={expanded ? ChevronDown : ChevronUp} size={14} aria-hidden />
               <span className="text-label font-semibold text-text">Pista</span>
