@@ -3,6 +3,7 @@ import { CornerDownLeft, Crown, CornerDownRight, ExternalLink, Maximize2, Messag
 import { Icon } from '@/components/ui/Icon'
 import { ShortcutHints } from '@/components/ui/ShortcutHints'
 import { hintText, type ShortcutHint } from '@/components/ui/shortcut-hints'
+import { CodexChatView } from '@/features/sessions/chat/CodexChatView'
 import { ChatView } from '@/features/sessions/chat/ChatView'
 import { AttentionMenuPanel } from '@/features/session-switcher/AttentionPopover'
 import { liveSessionLabel } from '@/features/session-switcher/session-label'
@@ -186,7 +187,6 @@ export function CrewPeek() {
       animateIn={targetKey === openedKeyRef.current}
       handoff={handoff}
       live={live}
-      // Sem Chat View no provider (Codex): o peek abre direto no terminal.
       mode={providerSupports(live?.provider).chatView ? peekMode : 'terminal'}
       origin={origin}
       siblings={siblings}
@@ -250,12 +250,14 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
   // A modal em terminal assume a PTY: enquanto ela segura a lease, a aba da mesma
   // sessão desmonta o xterm (placeholder "Aberto no mapa") e não manda resize.
   // Só quando o terminal mora AQUI (crewTerminalTarget = 'modal'): pelo dock, com
-  // aba aberta, o terminal da filha é a aba — inclusive no provider sem Chat View,
-  // que abre o peek já em modo terminal. Nesse caso o peek leva até a aba.
+  // aba aberta, o terminal da filha é a aba. Para Codex, preserve o atalho do
+  // dock para a aba viva mesmo quando o peek foi aberto no modo padrão.
   const panes = useAppStore((s) => s.panes)
   const terminalHere = mode === 'terminal' && crewTerminalTarget(live, panes, origin) === 'modal'
   const leaseId = terminalHere ? live?.id : undefined
-  const sendToTab = mode === 'terminal' && crewTerminalTarget(live, panes, origin) === 'pane'
+  const sendToTab =
+    (mode === 'terminal' || live?.provider === 'codex') &&
+    crewTerminalTarget(live, panes, origin) === 'pane'
   // Fora do terminal (chat ou terminal aberto na aba) o menu da filha é
   // respondido aqui mesmo, sem entrar nela.
   const menuItem = mode === 'terminal' && live ? null : peekAttentionItem(live, handoff)
@@ -710,6 +712,8 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
                 onClose={() => onClose()}
               />
             </div>
+          ) : live?.provider === 'codex' ? (
+            <CodexChatView sessionId={live.id} status={live.status} onToggleMode={showTerminal} />
           ) : (live?.id ?? handoff?.childSessionId) ? (
             <ChatView
               sessionId={(live?.id ?? handoff?.childSessionId)!}
