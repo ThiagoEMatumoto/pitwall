@@ -3,7 +3,7 @@
 // Não exercita o claude real: captura os callbacks que register*Ipc passam a
 // ipcMain.handle e o innerCmd que o ptyManager receberia.
 import { markBatonReady } from '../services/baton/readiness'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 
 // O denylist e a política da filha vivem no ARQUIVO apontado por --settings.
 function settingsOf(cmd: string): { permissions?: { deny?: string[] } } {
@@ -290,6 +290,20 @@ describe('baton:pass — sucessora sem herança', () => {
     expect(systemPromptOf(spawns[0].innerCmd)).toContain('O parser de bastão está pela metade.')
   })
 
+  it('arquivos de contexto Claude são privados e exclusivos até no mesmo milissegundo', () => {
+    vi.useFakeTimers()
+    try {
+      pass()
+      pass({ briefing: 'outro contexto' })
+      const file = /--append-system-prompt-file '([^']+)'/.exec(spawns[0].innerCmd)![1]
+      if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
+      expect(systemPromptOf(spawns[0].innerCmd)).toContain(BRIEFING)
+      expect(systemPromptOf(spawns[1].innerCmd)).toContain('outro contexto')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('sobe sessão LIMPA: sem --resume e com --session-id novo', () => {
     const result = pass()
     expect(spawns[0].innerCmd).not.toContain('--resume')
@@ -338,6 +352,19 @@ describe('baton:pass — herança do papel de filha de handoff', () => {
     predecessor()
     linkedHandoff()
   })
+
+  it.each([{ mode: 'plan' }, { mother_session_id: 'nova-mae' }])(
+    'não relinka a filha se mudar a permissão ou a mãe durante o login (%o)',
+    async (change) => {
+      linkedHandoff({ mother_session_id: 'mae' })
+      mcpAvailable = codexRunning = true
+      const result = pass({ provider: 'codex' })
+      linkedHandoff({ mother_session_id: 'mae', ...change })
+      markBatonReady(spawns[0].sessionId)
+      await expect(result).rejects.toThrow('vínculos mudaram')
+      expect(markRunning).not.toHaveBeenCalled()
+    },
+  )
 
   it('filha Claude de mãe Codex reporta pelo MCP, sem endereço de peer', () => {
     linkedHandoff({ mother_session_id: 'mae-codex' })
@@ -557,6 +584,7 @@ describe('baton:pass — antecessora é mãe', () => {
     expect(result.relinkedChildren).toBe(4)
     expect(spawns[0].innerCmd).toContain('codex')
     const cmd = spawns[0].innerCmd
+    expect(JSON.parse(String(insertedSessions[0][11])).systemPromptText).toBeNull()
     expect(cmd).not.toContain('handoff_list')
     expect(cmd).not.toContain('--session-id')
     const value = cmd.match(/'developer_instructions=(".*?")'$/)![1]

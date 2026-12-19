@@ -315,8 +315,8 @@ export function passBaton(input: PassBatonInput): PassBatonResult | Promise<Pass
       : null
 
   const target = input.provider === 'codex' ? { provider: 'codex' as const } : {}
-  const motherUsesCodex =
-    !!handoffRow && usesCodex(handoffStore.get(handoffRow.id)?.motherSessionId)
+  const motherId = handoffRow ? handoffStore.get(handoffRow.id)?.motherSessionId : null
+  const motherUsesCodex = usesCodex(motherId)
   const kickoff = buildKickoff({
     motherUsesCodex,
     ...target,
@@ -383,7 +383,16 @@ export function passBaton(input: PassBatonInput): PassBatonResult | Promise<Pass
               (child) => child.id === h.id && child.childSessionId === h.childSessionId,
             ),
           )
-        if (!sameChildren || inheritedHandoff(predecessor.id)?.id !== handoffRow?.id) {
+        // A mãe pode ter passado o próprio bastão, ou a permissão ter
+        // mudado enquanto a filha conectava com o perfil anterior.
+        const inherited = inheritedHandoff(predecessor.id)
+        const currentMother = inherited ? handoffStore.get(inherited.id)?.motherSessionId : null
+        if (
+          !sameChildren ||
+          inherited?.id !== handoffRow?.id ||
+          inherited?.mode !== handoffRow?.mode ||
+          currentMother !== motherId
+        ) {
           throw new Error(
             'Os vínculos mudaram durante a transferência. Confira a equipe antes de tentar novamente.',
           )

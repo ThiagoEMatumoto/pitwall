@@ -343,14 +343,14 @@ function loginShellSpawn(innerCmd: string): { command: string; args: string[] } 
   return { command: shell, args: ['-l', '-i', '-c', `exec ${innerCmd}`] }
 }
 
-// Escreve um arquivo temporário em <userData>/tmp/<prefix>-<ts>.md (mkdir
+// Escreve um arquivo temporário em <userData>/tmp/<prefix>-<uuid>.md (mkdir
 // recursivo). Retorna o path. Base compartilhada pra system-prompts injetados
 // via --append-system-prompt-file (feature context e/ou handoff).
 function writeTempPromptFile(prefix: string, content: string): string {
   const tmpDir = join(app.getPath('userData'), 'tmp')
-  mkdirSync(tmpDir, { recursive: true })
-  const tmpPath = join(tmpDir, `${prefix}-${Date.now()}.md`)
-  writeFileSync(tmpPath, content, 'utf8')
+  mkdirSync(tmpDir, { recursive: true, mode: 0o700 })
+  const tmpPath = join(tmpDir, `${prefix}-${randomUUID()}.md`)
+  writeFileSync(tmpPath, content, { flag: 'wx', mode: 0o600 })
   return tmpPath
 }
 
@@ -714,7 +714,9 @@ export function spawnSession(input: SpawnSessionInput): Session {
       advisorModel,
       permissionMode,
       disallowedTools,
-      systemPromptText: input.systemPromptText?.trim() || null,
+      // O Codex não tem resume no Pitwall. O briefing privado não deve
+      // sobreviver ao arquivo temporário como cópia em sessions.spawn_args.
+      systemPromptText: provider.supports.resume ? input.systemPromptText?.trim() || null : null,
       handoffChild: Boolean(input.handoffChild),
     },
   })
