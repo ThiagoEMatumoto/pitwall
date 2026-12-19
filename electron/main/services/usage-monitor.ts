@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { UsageStatus, UsageWindow } from '../../../shared/types/ipc'
+import { readCodexUsage } from './codex-usage'
 import { getNotifPrefs, notify } from './notifications'
 
 const HIGH_USAGE_THRESHOLD = 90
@@ -195,6 +196,8 @@ export function notifyUsageConsumption(): void {
 }
 
 export function startUsageMonitor(): void {
+  // A leitura local do Codex é independente do login, da cota e do backoff da Anthropic.
+  ipcMain.handle('usage:codex', () => readCodexUsage())
   ipcMain.handle('usage:get', async () => {
     if (lastStatus) return lastStatus
     return maybeFetch()

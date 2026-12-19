@@ -361,6 +361,7 @@ const api: Api = {
   },
   usage: {
     get: () => invoke('usage:get'),
+    getCodex: () => invoke('usage:codex'),
     refresh: () => invoke('usage:refresh'),
     onStatus: (handler) => subscribe<UsageStatus>('usage:status', handler),
   },

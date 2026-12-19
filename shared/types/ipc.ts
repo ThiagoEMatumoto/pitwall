@@ -2645,6 +2645,7 @@ export interface Api {
   }
   usage: {
     get(): Promise<UsageStatus>
+    getCodex(): Promise<UsageStatus>
     refresh(): Promise<UsageStatus>
     onStatus(handler: (status: UsageStatus) => void): () => void
   }
