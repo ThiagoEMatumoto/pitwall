@@ -17,7 +17,8 @@ import type { DelegateTarget } from './DelegateDialog'
 
 export interface BatonTarget {
   sessionId: string
-  ccSessionId: string
+  ccSessionId: string | null
+  fromCodex: boolean
   repoLabel: string | undefined
 }
 
@@ -26,9 +27,9 @@ export interface NewSessionRequest {
   repoId: string | null
 }
 
-// Bastão só pra quem tem transcript a destilar (mesma regra do header do pane).
+// O Codex usa o id interno e o briefing manual, como no header do terminal.
 export function canPassBaton(n: SessionGraphNode): boolean {
-  return n.provider === 'claude' && !!n.ccSessionId && n.status !== 'ended'
+  return n.status !== 'ended' && (n.provider === 'codex' || !!n.ccSessionId)
 }
 
 function fail(title: string) {
@@ -268,7 +269,8 @@ export function useMapCommands(scope: CanvasScope, input: () => MapInput) {
     if (!canPassBaton(n)) return
     setBatonTarget({
       sessionId: n.sessionId,
-      ccSessionId: n.ccSessionId!,
+      ccSessionId: n.ccSessionId,
+      fromCodex: n.provider === 'codex',
       repoLabel: n.repoLabel ?? undefined,
     })
   }

@@ -104,7 +104,6 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
         open
         onClose={onClose}
         repo={chosen.repo}
-        providerChoice
         onConfirmChild={({ task, motherSessionId, featureId, permission }) => {
           const repoId = chosen.repo.id
           // O main compõe o briefing (o MESMO que a filha despachada por MCP
@@ -136,16 +135,7 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
           })()
           onClose()
         }}
-        onConfirm={(
-          name,
-          featureId,
-          model,
-          effort,
-          permission,
-          advisorModel,
-          initialCommand,
-          provider,
-        ) => {
+        onConfirm={(options) => {
           const { repo, project } = chosen
           void (async () => {
             try {
@@ -154,34 +144,12 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
               if (isMapVisible()) {
                 const sessionId = await useAppStore.getState().spawnSessionBackground({
                   repoId: repo.id,
-                  name,
-                  featureId,
-                  initialCommand,
-                  permissionMode: permission,
-                  model,
-                  effort,
-                  advisorModel,
-                  provider,
+                  ...options,
                 })
                 useCardViewStore.getState().requestTerminal(sessionId)
                 return
               }
-              await openSession(
-                repo,
-                project.name,
-                project.icon,
-                project.color,
-                undefined,
-                featureId,
-                name,
-                initialCommand,
-                model,
-                effort,
-                undefined,
-                permission,
-                advisorModel,
-                provider,
-              )
+              await openSession(repo, project.name, project.icon, project.color, undefined, options)
               // De fora de Projetos (Home, Features…) a aba nascia escondida:
               // leva o usuário até ela (o dockview já ativa o painel novo).
               useAppStore.getState().setArea('projects')

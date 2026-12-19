@@ -1509,6 +1509,7 @@ function SessionMapInner() {
                   onClose={cmd.closeBaton}
                   sessionId={cmd.batonTarget.sessionId}
                   ccSessionId={cmd.batonTarget.ccSessionId}
+                  fromCodex={cmd.batonTarget.fromCodex}
                   repoLabel={cmd.batonTarget.repoLabel}
                 />
               )}

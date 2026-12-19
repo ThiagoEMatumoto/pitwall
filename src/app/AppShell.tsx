@@ -126,7 +126,7 @@ function usePanelTitle(api: IDockviewPanelProps['api']): string | undefined {
 
 function TerminalPanel(props: IDockviewPanelProps<PaneParams>) {
   const closePane = useAppStore((s) => s.closePane)
-  const openSession = useAppStore((s) => s.openSession)
+  const openSiblingSession = useAppStore((s) => s.openSiblingSession)
   const endSession = useAppStore((s) => s.endSession)
   const setPaneMode = useAppStore((s) => s.setPaneMode)
   const wakeDormantPane = useAppStore((s) => s.wakeDormantPane)
@@ -174,7 +174,7 @@ function TerminalPanel(props: IDockviewPanelProps<PaneParams>) {
         // mostraria um toast espúrio cujo "Desfazer" restauraria a pane morta
         // ao lado da recém-reaberta.
         endSession(pane.session.id, { immediate: true })
-        void openSession(pane.repo, pane.projectName, pane.projectIcon, pane.projectColor)
+        void openSiblingSession(pane)
       }}
       onOpenSettings={requestOpenSettings}
     />
@@ -210,7 +210,7 @@ export function AppShell() {
   const toggleSavedSidebar = useAppStore((s) => s.toggleSidebar)
   const panes = useAppStore((s) => s.panes)
   const closePane = useAppStore((s) => s.closePane)
-  const openSession = useAppStore((s) => s.openSession)
+  const openSiblingSession = useAppStore((s) => s.openSiblingSession)
   const restoreBlocked = useAppStore((s) => s.restoreBlocked)
   const retryRestore = useAppStore((s) => s.retryRestore)
   const pendingLayout = useAppStore((s) => s.pendingLayout)
@@ -230,7 +230,8 @@ export function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [switcherOpen, setSwitcherOpen] = useState(false)
-  const [newSessionOpen, setNewSessionOpen] = useState(false)
+  // null = fechado, '' = escolher repo, id = repo já escolhido na paleta.
+  const [newSessionRepo, setNewSessionRepo] = useState<string | null>(null)
   const overrides = useKeybindingsStore((s) => s.overrides)
   const projectsView = useProjectsViewStore((s) => s.view)
   const sessionPanels = useSessionPanels(
@@ -738,7 +739,7 @@ export function AppShell() {
       if (matchCombo(e, resolveCombo('session.new', overrides))) {
         e.preventDefault()
         e.stopPropagation()
-        setNewSessionOpen(true)
+        setNewSessionRepo('')
         return
       }
       // Ctrl+J mostra/esconde o Pista; Ctrl+Shift+J leva o foco pro Crew Dock
@@ -970,7 +971,7 @@ export function AppShell() {
         if (pane) {
           e.preventDefault()
           nextPosition.current = isSplitBelow ? 'below' : 'right'
-          void openSession(pane.repo, pane.projectName, pane.projectIcon, pane.projectColor)
+          void openSiblingSession(pane)
         }
         return
       }
@@ -984,7 +985,7 @@ export function AppShell() {
         if (pane) {
           e.preventDefault()
           nextPosition.current = 'tab'
-          void openSession(pane.repo, pane.projectName, pane.projectIcon, pane.projectColor)
+          void openSiblingSession(pane)
         }
       }
 
@@ -1009,7 +1010,7 @@ export function AppShell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [closePane, openSession, overrides])
+  }, [closePane, openSiblingSession, overrides])
 
   return (
     <div className="flex h-full w-full overflow-hidden">
@@ -1138,7 +1139,7 @@ export function AppShell() {
             <PistaDock
               context={area === 'projects' ? 'projects' : 'other'}
               onOpenSwitcher={() => setSwitcherOpen(true)}
-              onNewSession={() => setNewSessionOpen(true)}
+              onNewSession={() => setNewSessionRepo('')}
               activePaneId={activePanelId}
             />
           </ErrorBoundary>
@@ -1157,12 +1158,17 @@ export function AppShell() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onNewSession={setNewSessionRepo}
         activeCcSessionId={activeCcSessionId}
       />
       <SessionSwitcher open={switcherOpen} onClose={() => setSwitcherOpen(false)} />
       <FeatureSwitcher />
       <QuickComposer />
-      <NewSessionFlow open={newSessionOpen} onClose={() => setNewSessionOpen(false)} />
+      <NewSessionFlow
+        open={newSessionRepo !== null}
+        initialRepoId={newSessionRepo || null}
+        onClose={() => setNewSessionRepo(null)}
+      />
       <div
         data-testid="toast-stack"
         className="pointer-events-none fixed flex flex-col items-end gap-g2"

@@ -46,6 +46,8 @@ import type {
   HandoffOutcome,
   DistillBatonInput,
   PassBatonInput,
+  PassBatonResult,
+  Session,
   BatonChildrenMissed,
   HandoffStatus,
   ObjectiveListFilter,
@@ -457,7 +459,14 @@ const api: Api = {
   },
   baton: {
     distill: (input: DistillBatonInput) => invoke('baton:distill', input),
-    pass: (input: PassBatonInput) => invoke('baton:pass', input),
+    pass: (input: PassBatonInput, onConnecting?: (session: Session) => void) => {
+      if (!onConnecting) return invoke<PassBatonResult>('baton:pass', input)
+      // Listener por solicitação, inclusive se houver dois diálogos em janelas diferentes.
+      const request = crypto.randomUUID()
+      const off = subscribe<Session>(`baton:connecting:${request}`, onConnecting)
+      return invoke<PassBatonResult>('baton:pass', input, request).finally(off)
+    },
+    cancelConnection: (id) => invoke('baton:cancel-connection', id),
     onChildrenMissed: (handler) => subscribe<BatonChildrenMissed>('baton:children-missed', handler),
   },
   motherPins: {

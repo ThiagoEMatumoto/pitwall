@@ -1,14 +1,24 @@
-// A live shell is not proof the client has connected. Only the authenticated
-// MCP endpoint for this successor can satisfy a pending team transfer.
-const waiting = new Map<string, () => void>()
+// Somente a descoberta autenticada das ferramentas na sessão correta libera
+// os vínculos. Abrir o terminal permite resolver login e confiança nessa espera.
+type Finish = (error?: Error) => void
+const waiting = new Map<string, { ready: () => void; cancel: () => void }>()
 
 export function markBatonReady(sessionId: string): void {
-  waiting.get(sessionId)?.()
+  waiting.get(sessionId)?.ready()
+}
+
+// Remove a espera ANTES de encerrar a PTY. Um cancelamento que chega depois
+// do tools/list jamais encerra uma sessão que já assumiu a equipe.
+export function cancelBatonConnection(sessionId: string): boolean {
+  const entry = waiting.get(sessionId)
+  if (!entry) return false
+  entry.cancel()
+  return true
 }
 
 export function waitForBatonClient(sessionId: string, isRunning: () => boolean): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    function finish(error?: Error) {
+    const finish: Finish = (error) => {
       waiting.delete(sessionId)
       clearTimeout(deadline)
       clearInterval(exitCheck)
@@ -27,12 +37,16 @@ export function waitForBatonClient(sessionId: string, isRunning: () => boolean):
       () =>
         finish(
           new Error(
-            'A nova sessão não conectou ao MCP em 30 s. A equipe continua na sessão original. Verifique o login e a confiança no projeto antes de tentar novamente.',
+            'O MCP não conectou em 5 minutos. A sessão original mantém a equipe. A nova sessão ficou aberta sem os vínculos.',
           ),
         ),
-      30_000,
+      5 * 60_000,
     )
-    waiting.set(sessionId, () => finish(isRunning() ? undefined : exited()))
+    waiting.set(sessionId, {
+      ready: () => finish(isRunning() ? undefined : exited()),
+      cancel: () =>
+        finish(new Error('Transferência cancelada. A equipe continua na sessão original.')),
+    })
     if (!isRunning()) finish(exited())
   })
 }

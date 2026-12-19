@@ -286,21 +286,14 @@ function RepoRow({ repo, project, onUpdate, onRemove }: RepoRowProps) {
         open={spawnOpen}
         onClose={() => setSpawnOpen(false)}
         repo={repo}
-        onConfirm={(name, featureId, model, effort, permission, advisorModel, initialCommand) => {
+        onConfirm={(options) => {
           void openSession(
             repo,
             project.name,
             project.icon,
             project.color,
             undefined,
-            featureId,
-            name,
-            initialCommand,
-            model,
-            effort,
-            undefined,
-            permission,
-            advisorModel,
+            options,
           )
           setSpawnOpen(false)
         }}

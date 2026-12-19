@@ -166,16 +166,11 @@ export function AskClaudeComposer() {
       showToast({ title: 'Escreva o pedido antes de abrir a sessão' })
       return
     }
-    await openSession(
-      null,
-      null,
-      null,
-      null,
-      undefined,
-      undefined,
-      `Design: ${sessionLabel}`,
-      prompt(),
-    )
+    await openSession(null, null, null, null, undefined, {
+      provider: 'claude',
+      name: `Design: ${sessionLabel}`,
+      initialCommand: prompt(),
+    })
     showToast({ title: `Sessão aberta para "${sessionLabel}"` })
   }
 

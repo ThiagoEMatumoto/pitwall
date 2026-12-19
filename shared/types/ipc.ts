@@ -2788,7 +2788,8 @@ export interface Api {
     distill(input: DistillBatonInput): Promise<string>
     // Sobe a sucessora com o briefing APROVADO, no mesmo repo/feature. Herda o papel
     // de filha de handoff quando houver. NÃO encerra a antecessora.
-    pass(input: PassBatonInput): Promise<PassBatonResult>
+    pass(input: PassBatonInput, onConnecting?: (session: Session) => void): Promise<PassBatonResult>
+    cancelConnection(sessionId: string): Promise<boolean>
     onChildrenMissed(handler: (payload: BatonChildrenMissed) => void): () => void
   }
   // Sessões como sistema conectado (mãe→filha, bastão, repos ligados, feature).

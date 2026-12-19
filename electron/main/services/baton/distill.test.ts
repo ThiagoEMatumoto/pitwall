@@ -8,7 +8,13 @@ import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../session-activity', () => ({ findTranscriptPath: vi.fn() }))
-vi.mock('../claude-cli', () => ({ runClaude: vi.fn() }))
+vi.mock('../claude-cli', () => ({
+  runClaude: vi.fn(),
+  TEXT_ONLY_CLAUDE_ARGS: ['--tools', '', '--strict-mcp-config'],
+}))
+vi.mock('../custom-env', () => ({
+  createSecretRedactor: () => (text: string) => text.replaceAll('valor-do-cofre', '[REDACTED]'),
+}))
 
 import { findTranscriptPath } from '../session-activity'
 import { runClaude } from '../claude-cli'
@@ -92,8 +98,109 @@ beforeEach(() => {
 describe('distillBaton', () => {
   it('monta o briefing local sem executar Claude', async () => {
     vi.mocked(findTranscriptPath).mockReturnValue(makeTranscript('local'))
-    expect(await distillBaton('cc', { localOnly: true })).toContain('mockar runClaude')
+    const result = await distillBaton('cc', { localOnly: true, note: 'Revise os casos extremos' })
+    expect(result.match(/^## .+/gm)).toEqual(BATON_SECTIONS)
+    expect(result).toContain('feat/crew-permanence')
+    expect(result).toContain('mockar runClaude')
+    expect(result).toContain('agora escreve o teste')
+    expect(result).toContain('teste escrito')
+    expect(result).toContain('Revise os casos extremos')
+    expect(result).toContain('electron/main/services/baton/distill.ts')
+    expect(result).toContain('npx vitest')
+    expect(result).not.toContain('npx vitest run')
     expect(runClaude).not.toHaveBeenCalled()
+  })
+
+  it('conserva arquivos, decisão, falha e pendência sob carga sem copiar saídas de ferramentas', async () => {
+    const path = makeTranscript('long')
+    const messages = [
+      { message: { role: 'user', content: 'Conservar o trabalho original' } },
+      {
+        message: {
+          role: 'assistant',
+          content: [{ type: 'tool_use', name: 'Write', input: { file_path: 'src/a.ts' } }],
+        },
+      },
+      {
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', content: 'ignorar'.repeat(500000) }],
+        },
+      },
+      ...Array.from({ length: 80 }, (_, i) => ({
+        message: { role: 'user', content: 'Etapa ' + i },
+      })),
+      ...Array.from({ length: 100 }, (_, i) => ({
+        message: { role: 'assistant', content: 'anotação ' + i + ' ' + 'x'.repeat(600) },
+      })),
+      { message: { role: 'assistant', content: 'Optamos por SQLite porque é local.' } },
+      { message: { role: 'assistant', content: 'Falha ao aplicar a migração.' } },
+      {
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              name: 'TodoWrite',
+              input: { todos: [{ content: 'Verificar esquema', status: 'pending' }] },
+            },
+          ],
+        },
+      },
+      { isMeta: true, message: { role: 'user', content: 'ignorar o ruído' } },
+      { isSidechain: true, message: { role: 'assistant', content: 'ignorar a subagente' } },
+    ]
+    writeFileSync(path, messages.map(line).join('\n') + '\n{"incompleto":')
+    vi.mocked(findTranscriptPath).mockReturnValue(path)
+    const result = await distillBaton('cc', { localOnly: true })
+    expect(result).toContain('Amostra do início e do fim')
+    expect(result).toContain('Conservar o trabalho original')
+    expect(result).toContain('Etapa 79')
+    expect(result).toContain('src/a.ts')
+    expect(result).toContain('Optamos por SQLite porque é local.')
+    expect(result).toContain('Falha ao aplicar a migração.')
+    expect(result.split(BATON_SECTIONS[4])[1]).toContain('Verificar esquema')
+    expect(result).not.toContain('ignorar')
+    expect(result.length).toBeLessThan(12000)
+    expect(runClaude).not.toHaveBeenCalled()
+  })
+
+  it('filtra credenciais em histórico, notas, síntese opcional e erro da CLI', async () => {
+    const path = join(dir, 'redaction.jsonl')
+    writeFileSync(
+      path,
+      [
+        { message: { role: 'user', content: 'Authorization: Bearer valor-privado' } },
+        { message: { role: 'user', content: 'usar valor-do-cofre' } },
+        { message: { role: 'assistant', content: 'OPENAI_API_KEY=valor-escondido' } },
+        {
+          message: {
+            role: 'assistant',
+            content: [
+              {
+                type: 'tool_use',
+                name: 'Bash',
+                input: { command: 'curl -H "Authorization: Bearer valor-shell"' },
+              },
+            ],
+          },
+        },
+      ]
+        .map(line)
+        .join('\n'),
+    )
+    vi.mocked(findTranscriptPath).mockReturnValue(path)
+    const opts = { note: 'https://user:valor-url@example.test' }
+    expect(await distillBaton('cc', { ...opts, localOnly: true })).not.toContain('valor-')
+    vi.mocked(runClaude).mockResolvedValueOnce({
+      code: 0,
+      stdout: 'senha: valor-saida',
+      stderr: '',
+    })
+    expect(await distillBaton('cc', opts)).not.toContain('valor-')
+    expect(vi.mocked(runClaude).mock.calls[0][0][1]).not.toContain('valor-')
+    vi.mocked(runClaude).mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'senha: valor-erro' })
+    await expect(distillBaton('cc')).rejects.toThrow(/oculto/)
   })
 
   it('destila o transcript e devolve o briefing do claude', async () => {
@@ -109,7 +216,7 @@ describe('distillBaton', () => {
     expect(runClaude).toHaveBeenCalledTimes(1)
     const [args, opts] = vi.mocked(runClaude).mock.calls[0]
     expect(args[0]).toBe('-p')
-    expect(args.slice(2)).toEqual(['--output-format', 'text'])
+    expect(args.slice(2)).toEqual(['--output-format', 'text', '--tools', '', '--strict-mcp-config'])
     // Timeout do precedente (feature-memory): 90s.
     expect(opts?.timeoutMs).toBe(90_000)
   })

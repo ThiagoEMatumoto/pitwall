@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { launchApp, REPO_ROOT, writeCopyPrefs } from '../driver/launch'
+import { goToArea } from '../driver/nav'
 import { createFakeHome } from '../driver/fake-home'
 import { cleanCopy, mcpAs, waitFor } from '../driver/crew-seed'
 import { writeRoomClaudeStub } from '../driver/room-stub'
@@ -26,6 +27,7 @@ try {
       ['repo', 'demo', 'Projeto', repo, 0, now])
   })
   writeCopyPrefs(userDataDir, {
+    vault_root: fake.root,
     claude_command: writeRoomClaudeStub(fake,
       join(REPO_ROOT, 'shared/tui/__fixtures__/claude-2.1.286-permission-bash.ansi')),
     codex_command: fake.fakeCliPath('codex'),
@@ -76,6 +78,29 @@ try {
       return { id, client }
     }
     const briefing = 'Acompanhe as quatro revisões em andamento. Aguarde o relatório de cada filha.'
+    // O login de pasta pode bloquear a descoberta do MCP. O usuário precisa
+    // interagir com a PTY antes do relink e conseguir cancelar sem perder o texto.
+    await goToArea(page, 'projects')
+    await page.keyboard.press('Control+Shift+KeyG')
+    await page.getByTestId('session-map').waitFor()
+    const card = page.locator(`[data-testid="session-card"][data-session-id="${mother.id}"]`)
+    await card.waitFor()
+    await page.locator('.react-flow__controls-fitview').click()
+    await card.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /Passar o bastão da mãe/ }).click()
+    await page.getByTestId('baton-mother-mode').waitFor()
+    const textarea = page.getByTestId('baton-briefing')
+    await textarea.fill(briefing)
+    await page.getByRole('combobox', { name: /Abrir com/ }).selectOption('codex')
+    await page.getByTestId('baton-confirm').click()
+    await page.getByTestId('baton-connection').locator('.xterm').waitFor()
+    await page.getByTestId('baton-cancel-connection').click()
+    await page.getByTestId('baton-pass-error').waitFor()
+    assert.equal(await textarea.inputValue(), briefing)
+    assert((await graph()).nodes.find((n) => n.sessionId === mother.id)?.isMother)
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    console.log('[baton] terminal visível antes do MCP, cancelamento preservou origem e briefing')
+
     const codex = await transfer({ ccSessionId: mother.ccSessionId, provider: 'codex', briefing })
     assert(await waitFor(page, 'Codex ocioso', async () =>
       (await graph()).nodes.some((node) => node.sessionId === codex.id && node.status === 'idle')))

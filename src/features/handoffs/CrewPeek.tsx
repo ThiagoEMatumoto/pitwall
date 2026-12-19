@@ -730,12 +730,13 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
           )}
         </div>
 
-        {batonOpen && graphNode?.ccSessionId && (
+        {batonOpen && graphNode && canPassBaton(graphNode) && (
           <BatonDialog
             open
             onClose={() => setBatonOpen(false)}
             sessionId={graphNode.sessionId}
             ccSessionId={graphNode.ccSessionId}
+            fromCodex={graphNode.provider === 'codex'}
             repoLabel={graphNode.repoLabel ?? undefined}
           />
         )}

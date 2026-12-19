@@ -110,21 +110,14 @@ export function SessionsModal({
         open={spawnOpen}
         onClose={() => setSpawnOpen(false)}
         repo={repo}
-        onConfirm={(name, featureId, model, effort, permission, advisorModel, initialCommand) => {
+        onConfirm={(options) => {
           void openSession(
             repo,
             projectName,
             projectIcon,
             projectColor,
             undefined,
-            featureId,
-            name,
-            initialCommand,
-            model,
-            effort,
-            undefined,
-            permission,
-            advisorModel,
+            options,
           )
           setSpawnOpen(false)
           onClose()

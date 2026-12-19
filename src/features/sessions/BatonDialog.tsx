@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Crown, Flag } from 'lucide-react'
 
 import { Button } from '@/components/ui/Button'
@@ -12,8 +12,11 @@ import { useAppStore } from '@/store/appStore'
 import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
 
-import type { PassBatonResult } from '../../../shared/types/ipc'
+import type { PassBatonInput, PassBatonResult, Session } from '../../../shared/types/ipc'
+import { priorBriefing, rememberBriefing } from './baton-briefings'
 import { isLedByMother } from '../../../shared/handoff-lead'
+
+const BatonConnection = lazy(() => import('./BatonConnection'))
 
 // Status de handoff sem volta: filha em done/rejected/failed não tem papel a
 // herdar. Espelha TERMINAL_HANDOFF_STATUSES do main (código do main não é
@@ -81,6 +84,7 @@ export function BatonDialog({
   repoLabel,
   fromCodex = false,
 }: Props) {
+  const prior = fromCodex && open ? priorBriefing(sessionId) : undefined
   const [codex, setCodex] = useState(false)
   const manualStart = codex || fromCodex
   const [phase, setPhase] = useState<Phase>('distilling')
@@ -91,6 +95,7 @@ export function BatonDialog({
   // Segundos desde o início da destilação: a chamada leva DEZENAS de segundos e
   // um spinner mudo dessa duração é indistinguível de travamento.
   const [elapsed, setElapsed] = useState(0)
+  const [connecting, setConnecting] = useState<Session | null>(null)
   const [passed, setPassed] = useState<PassBatonResult | null>(null)
 
   const liveSessions = useLiveSessionsCore()
@@ -157,6 +162,7 @@ export function BatonDialog({
     setBriefing('')
     setNote('')
     setTask('')
+    setConnecting(null)
     setPassed(null)
     setCodex(false)
     if (fromCodex) {
@@ -166,7 +172,7 @@ export function BatonDialog({
     return () => {
       distillRun.current++
     }
-  }, [open, distill, fromCodex])
+  }, [open, distill, fromCodex, sessionId])
 
   useEffect(() => {
     if (phase !== 'distilling') return
@@ -182,12 +188,17 @@ export function BatonDialog({
     try {
       // Vai o texto do TEXTAREA (editado), nunca o destilado original: o main
       // não destila de novo, então o que está na tela é o contrato.
-      const result = await batonApi.pass({
+      const input: PassBatonInput = {
         ...(fromCodex ? { codexSessionId: sessionId } : { ccSessionId: ccSessionId ?? undefined }),
         ...(codex ? { provider: 'codex' as const } : {}),
         briefing: text,
         task: task.trim() || undefined,
-      })
+      }
+      const result = manualStart
+        ? await batonApi.pass(input, (session) => setConnecting(session))
+        : await batonApi.pass(input)
+      if (codex) rememberBriefing(result.session.id, text)
+      setConnecting(null)
       const focused = await focusSuccessor(result.session.id)
       if (!focused) {
         showToast({
@@ -224,6 +235,7 @@ export function BatonDialog({
       })
       onClose()
     } catch (err) {
+      setConnecting(null)
       setError(messageOf(err))
       setPhase(briefing.trim() ? 'ready' : 'manual')
     }
@@ -234,6 +246,25 @@ export function BatonDialog({
     distillRun.current++
     setError(null)
     setPhase('manual')
+  }
+
+  if (open && connecting) {
+    const live = liveSessions.find((s) => s.id === connecting.id)
+    return (
+      <Suspense
+        fallback={
+          <Dialog open onClose={() => {}} showClose={false}>
+            Abrindo terminal…
+          </Dialog>
+        }
+      >
+        <BatonConnection
+          session={connecting}
+          repoLabel={live?.repo?.label ?? repoLabel}
+          repoPath={live?.repo?.path}
+        />
+      </Suspense>
+    )
   }
 
   const canConfirm =
@@ -298,7 +329,7 @@ export function BatonDialog({
         </label>
         <p className="text-caption text-text-dim">
           {fromCodex
-            ? 'Escreva o objetivo, decisões e próximo passo. O histórico do Codex não é importado.'
+            ? 'Inclua objetivo, decisões, arquivos alterados, testes e próximo passo. O histórico do Codex fica no provedor de origem.'
             : 'O primeiro resumo é local. Revise o conteúdo antes de enviar.'}{' '}
           Pause a sessão anterior para evitar edições simultâneas.
           {manualStart &&
@@ -361,8 +392,7 @@ export function BatonDialog({
           >
             <span className="text-text">Destilando o transcript… ({elapsed}s)</span>
             <span>
-              O Claude está relendo a conversa inteira: costuma levar dezenas de segundos e desiste
-              em 90s.
+              Preparando um resumo para revisão. Você também pode escrever o briefing à mão.
             </span>
             <span>
               <Button variant="ghost" data-testid="baton-write-manual" onClick={writeByHand}>
@@ -425,7 +455,7 @@ export function BatonDialog({
                   color: 'var(--color-danger)',
                 }}
               >
-                Não deu pra subir a sucessora: {error}
+                {error}
               </div>
             )}
             <div className="w-full">
@@ -436,10 +466,23 @@ export function BatonDialog({
                 {children.length > 0 &&
                   ' (os itens da lista de filhas vêm do banco e são regravados ao subir; escreva instruções fora deles)'}
               </label>
+              {prior && !briefing.trim() && (
+                <div className="mb-g2 flex items-center gap-g2 text-caption text-text-dim">
+                  <Button variant="ghost" onClick={() => setBriefing(prior)}>
+                    Recuperar briefing anterior
+                  </Button>
+                  Atualize o texto com o trabalho feito no Codex antes de confirmar.
+                </div>
+              )}
               <textarea
                 data-testid="baton-briefing"
                 value={briefing}
                 onChange={(e) => setBriefing(e.target.value)}
+                placeholder={
+                  fromCodex
+                    ? 'Objetivo e estado atual\nDecisões e motivos\nTentativas e falhas\nArquivos e testes\nPróximo passo'
+                    : undefined
+                }
                 rows={8}
                 spellCheck={false}
                 // Cresce com o texto entre 200px e 40vh: fixo em 18 linhas (~460px), empurrava
