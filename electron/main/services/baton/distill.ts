@@ -1,12 +1,11 @@
-// Destilação do bastão: transcript vivo -> digest -> claude -p -> briefing.
-// Mesma mecânica do Stage 1 da memória de features (feature-memory.ts:268-283) —
-// findTranscriptPath / buildDigest / runClaude, timeout de 90s. A diferença é que
-// aqui não há persistência nem fila: é síncrono e sob demanda, porque o humano
-// está esperando na tela da passagem de bastão.
+// A revisão local funciona sem CLI. A síntese opcional usa Claude apenas
+// para texto, sem ferramentas nem acesso ao servidor MCP.
 import { buildDigest, stripCodeFence } from '../feature-digest'
 import { findTranscriptPath } from '../session-activity'
-import { runClaude } from '../claude-cli'
-import { composeBatonPrompt, renderDigestForBaton, type BatonChild } from './compose-baton-prompt'
+import { createSecretRedactor } from '../custom-env'
+import { localDigest, renderLocalBriefing, scrubHistory } from './local-briefing'
+import { runClaude, TEXT_ONLY_CLAUDE_ARGS } from '../claude-cli'
+import { composeBatonPrompt, type BatonChild } from './compose-baton-prompt'
 
 // Igual ao SYNTH_TIMEOUT_MS da síntese de features: destilar um transcript grande
 // leva dezenas de segundos e um timeout curto só produziria falha intermitente.
@@ -36,7 +35,9 @@ export async function distillBaton(
     )
   }
 
-  const digest = buildDigest(transcriptPath)
+  const { digest, sampled } = opts.localOnly
+    ? await localDigest(transcriptPath)
+    : { digest: buildDigest(transcriptPath), sampled: false }
   // Transcript existe mas está vazio/ilegível (sessão recém-criada, arquivo truncado):
   // destilar isso gastaria 90s de LLM pra produzir um briefing inventado.
   if (digest.userTurns === 0 && digest.editCount === 0) {
@@ -45,36 +46,24 @@ export async function distillBaton(
     )
   }
 
-  if (opts.localOnly) {
-    return [
-      opts.featureTitle || opts.repoLabel,
-      opts.note?.trim(),
-      'Histórico local para referência. Confira o estado do repositório antes de continuar.',
-      renderDigestForBaton(digest).slice(-12000),
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-  }
+  const redact = createSecretRedactor()
+  const safeText = (text: string) => scrubHistory(redact(text))
+  const context = { ...opts, digest }
+  if (opts.localOnly) return safeText(renderLocalBriefing(context, sampled))
 
-  const prompt = composeBatonPrompt({
-    digest,
-    repoLabel: opts.repoLabel,
-    featureTitle: opts.featureTitle,
-    note: opts.note,
-    children: opts.children,
-  })
-  const args = ['-p', prompt, '--output-format', 'text']
+  const prompt = safeText(composeBatonPrompt(context))
+  const args = ['-p', prompt, '--output-format', 'text', ...TEXT_ONLY_CLAUDE_ARGS]
   if (opts.model) args.push('--model', opts.model)
 
   const result = await runClaude(args, { timeoutMs: DISTILL_TIMEOUT_MS })
   if (result.code !== 0) {
     // runClaude nunca rejeita: erro de exec, exit != 0 e timeout (execFile mata o
     // processo) chegam todos aqui como code != 0. A stderr é o que há de legível.
-    const detail = result.stderr.trim().slice(0, 300) || `exit ${result.code}`
+    const detail = safeText(result.stderr).trim().slice(0, 300) || `exit ${result.code}`
     throw new Error(`Destilação do bastão falhou (${detail}).`)
   }
 
-  const briefing = stripCodeFence(result.stdout).trim()
+  const briefing = safeText(stripCodeFence(result.stdout)).trim()
   if (!briefing) {
     throw new Error('Destilação do bastão devolveu um briefing vazio — tente de novo.')
   }
