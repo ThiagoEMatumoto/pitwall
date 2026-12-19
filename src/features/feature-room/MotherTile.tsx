@@ -1,18 +1,20 @@
 import { memo, useEffect, useState, type KeyboardEvent } from 'react'
 import { Crown, Maximize2, Pin } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { IconButton } from '@/components/ui/primitives'
 import { peekAttentionItem } from '@/features/handoffs/peek-attention'
 import { CardPromptBar } from '@/features/session-canvas/SessionCardLive'
 import { AttentionMenuPanel } from '@/features/session-switcher/AttentionPopover'
 import { useChatTail } from '@/features/sessions/chat/useChatTail'
 import { handoffWakeSummary } from '@/features/sessions/chat/HandoffUpdateCard'
 import { parseHandoffWakeEnvelope } from '../../../shared/handoff-wake-envelope'
-import { useAppStore } from '@/store/appStore'
+import { useLiveSessionCore } from '@/store/live-session-selectors'
 import type { ChatMessage } from '../../../shared/types/chat'
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
 import { sinceText } from './room-labels'
 import { nodeTitle } from './room-model'
+import { HOSTED_FOCUS } from './room-ui'
 
 export type TileLiveState = 'live' | 'paused'
 
@@ -38,30 +40,49 @@ function clip(text: string): string {
   return t.length > TEXT_MAX ? `${t.slice(0, TEXT_MAX)}…` : t
 }
 
-export function TailLine({ m, title }: { m: ChatMessage; title: string }) {
+type Author = 'você' | 'filhas' | 'mãe' | null
+
+// Linha de ferramenta não tem autor: não mostra nem conta para a troca.
+function authorOf(m: ChatMessage): Author {
+  if (m.kind === 'user') return parseHandoffWakeEnvelope(m.text) ? 'filhas' : 'você'
+  if (m.kind === 'assistant') return 'mãe'
+  return null
+}
+
+// "você:" e "filhas:" aparecem quando o autor muda. A mãe não leva nome: o título
+// do tile já diz de quem é o tile.
+function authorShown(msgs: ChatMessage[]): boolean[] {
+  let prev: Author = null
+  return msgs.map((m) => {
+    const a = authorOf(m)
+    if (a == null) return false
+    const changed = a !== prev
+    prev = a
+    return a !== 'mãe' && changed
+  })
+}
+
+export function TailLine({ m, showAuthor = true }: { m: ChatMessage; showAuthor?: boolean }) {
   if (m.kind === 'user') {
     const wake = parseHandoffWakeEnvelope(m.text)
     if (wake)
       return (
-        <div
-          className="text-[12.5px] text-[var(--color-text-dim)]"
-          data-testid="tile-handoff-update"
-        >
-          filhas: {clip(handoffWakeSummary(wake))}
+        <div className="text-label text-[var(--color-text-dim)]" data-testid="tile-handoff-update">
+          {showAuthor && 'filhas: '}
+          {clip(handoffWakeSummary(wake))}
         </div>
       )
-    return <div className="text-[12.5px] text-[var(--color-text-dim)]">você: {clip(m.text)}</div>
-  }
-  if (m.kind === 'assistant')
     return (
-      <div className="text-[12.5px]">
-        <b className="mr-1 font-semibold">{title}</b>
+      <div className="text-label text-[var(--color-text-dim)]">
+        {showAuthor && 'você: '}
         {clip(m.text)}
       </div>
     )
+  }
+  if (m.kind === 'assistant') return <div className="text-label">{clip(m.text)}</div>
   if (m.kind === 'tool_use' || m.kind === 'subagent')
     return (
-      <div className="font-mono text-[11.5px] text-[var(--color-text-dim)]">⎿ {clip(m.name)}</div>
+      <div className="font-mono text-caption text-[var(--color-text-dim)]">⎿ {clip(m.name)}</div>
     )
   return null
 }
@@ -89,29 +110,41 @@ export const MotherTile = memo(function MotherTile({
   onOpen,
   onPin,
 }: Props) {
-  const liveInfo = useAppStore((s) =>
-    s.liveSessions.find((l) => l.id === node.sessionId && l.status !== 'ended'),
-  )
+  // Só o core: o stream reescreve lastText/lastActivityAt a cada tick e o tile
+  // não lê nenhum dos dois daqui (o tail vem do chat, o "parada há" do grafo).
+  const core = useLiveSessionCore(node.sessionId)
+  const liveInfo = core?.status === 'ended' ? undefined : core
   const { messages } = useChatTail(node.sessionId, live, node.ccSessionId ?? null)
   const [echo, setEcho] = useState<{ text: string; at: number } | null>(null)
+  const [earlierOpen, setEarlierOpen] = useState(false)
   const title = nodeTitle(node)
   const repo = node.repoLabel ? stripUnsafeDisplay(node.repoLabel) : ''
   const feature = featureTitle ? stripUnsafeDisplay(featureTitle) : 'Sem feature'
   const need = ownNeed + kidsNeed
   const status =
     need > 0
-      ? { text: 'esperando você', cls: 'text-[var(--color-danger)] font-semibold' }
+      ? { text: 'esperando você', cls: 'font-semibold' }
       : node.status === 'working'
-        ? { text: 'trabalhando', cls: 'text-[var(--color-text-dim)]' }
+        ? { text: 'trabalhando', cls: '' }
         : {
             text:
               node.lastActivityAt != null
                 ? `parada ${sinceText(node.lastActivityAt, now)}`
                 : 'parada',
-            cls: 'text-[var(--color-warning)]',
+            cls: '',
           }
-  const menuItem = ownMenuWhy != null ? peekAttentionItem(liveInfo ?? null, null) : null
+  const menuItem =
+    ownMenuWhy != null && liveInfo
+      ? peekAttentionItem({ ...liveInfo, lastActivityAt: node.lastActivityAt }, null)
+      : null
   const tail = messages.filter((m) => SHOWN.has(m.kind)).slice(-5)
+  // Só a última fica à vista; as anteriores esperam num disclosure fechado.
+  const earlier = tail.slice(0, -1)
+  const last = tail.at(-1)
+  // As anteriores já saem como ficam com o disclosure aberto (tudo à vista).
+  const shown = authorShown(tail)
+  // Fechado, só a última está à vista: ela diz quem é.
+  const lastShowsAuthor = (shown.at(-1) ?? false) || !earlierOpen
   const echoReached =
     echo != null && tail.some((m) => m.kind === 'user' && m.text.trim() === echo.text)
 
@@ -154,94 +187,104 @@ export const MotherTile = memo(function MotherTile({
       role="listitem"
       aria-label={`${title}, ${feature}, ${status.text}. Enter abre a sala.`}
       onKeyDown={onTileKey}
-      className={`relative flex min-h-[250px] min-w-0 flex-col rounded-[10px] border bg-[var(--color-surface)] outline-none transition focus-visible:border-[var(--color-accent)] focus-visible:shadow-[0_0_0_1px_var(--color-accent)] ${
+      className={`focus-ring relative flex min-h-[250px] min-w-0 flex-col rounded-card border bg-[var(--color-surface)] transition ${
         need > 0
-          ? 'border-[var(--color-border)] border-t-[3px] border-t-[var(--color-danger)]'
+          ? 'border-[var(--color-border)] border-t-[3px] border-t-[var(--color-text-dim)]'
           : 'border-[var(--color-border)] hover:border-[var(--color-accent)]'
       }`}
     >
-      <header className="flex items-start gap-2 border-b border-[var(--color-border)] px-2.5 pb-1.5 pt-2">
+      <header className="flex items-start gap-g2 border-b border-[var(--color-border)] px-g2 pb-g1 pt-g2">
         {index < 9 && (
           <kbd
             title={`Tecla ${index + 1} foca este tile`}
-            className="mt-0.5 rounded border border-[var(--color-border)] px-1 font-mono text-[10.5px] text-[var(--color-text-dim)]"
+            className="mt-g0h rounded-control border border-[var(--color-border)] px-g1 font-mono text-caption text-[var(--color-text-dim)]"
           >
             {index + 1}
           </kbd>
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+          <div className="flex items-center gap-g1">
             <Icon as={Crown} size={12} className="shrink-0 text-[var(--color-accent)]" />
-            <span className="min-w-0 truncate" data-testid="mother-tile-title">
-              {title}
-            </span>
             <span
-              data-testid="mother-tile-status"
-              className={`ml-auto shrink-0 whitespace-nowrap text-[11.5px] font-normal ${status.cls}`}
+              className="min-w-0 truncate text-caption text-text-dim"
+              data-testid="mother-tile-title"
             >
-              {status.text}
+              {title}
             </span>
           </div>
           <div
-            className="truncate text-[11.5px] text-[var(--color-text-dim)]"
+            data-testid="mother-tile-status"
+            className={`truncate text-caption text-text-dim ${status.cls}`}
+          >
+            {status.text}
+          </div>
+          <div
+            className="truncate text-caption text-[var(--color-text-dim)]"
             title={`${feature}${repo ? ` · ${repo}` : ''}`}
           >
             {feature}
-            {repo && <span className="font-mono text-[11px]"> · {repo}</span>}
+            {repo && <span className="font-mono text-caption"> · {repo}</span>}
           </div>
         </div>
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          variant="secondary"
+          label={`${pinned ? 'Desafixar' : 'Fixar'} ${title}`}
+          icon={<Icon as={Pin} size={13} />}
           aria-pressed={pinned}
-          aria-label={`${pinned ? 'Desafixar' : 'Fixar'} ${title}`}
           title={pinned ? 'Desafixar' : 'Fixar: o tile fica no lugar e não reordena'}
           data-testid="mother-tile-pin"
           onClick={() => onPin(node)}
-          className={`flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md border ${
-            pinned
-              ? 'border-[var(--color-accent)] text-[var(--color-accent)]'
-              : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
-          }`}
-        >
-          <Icon as={Pin} size={13} />
-        </button>
-        <button
-          type="button"
-          aria-label={`Abrir a sala de ${title}`}
+          className={pinned ? 'border-[var(--color-accent)] text-[var(--color-accent)]' : undefined}
+        />
+        <IconButton
+          size="sm"
+          variant="secondary"
+          label={`Abrir a sala de ${title}`}
+          icon={<Icon as={Maximize2} size={13} />}
           title="Abrir a sala da feature (Enter)"
           data-testid="mother-tile-open"
           onClick={() => onOpen(node)}
-          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
-        >
-          <Icon as={Maximize2} size={13} />
-        </button>
+        />
       </header>
       <div
         data-testid="mother-tile-tail"
-        aria-live="polite"
-        className={`flex min-h-0 flex-1 flex-col justify-end gap-1 overflow-hidden px-2.5 py-2 max-[1279px]:[&>[data-msg]:nth-last-child(n+4)]:hidden ${
+        className={`flex max-h-g80 min-h-0 flex-col gap-g1 overflow-y-auto px-g2 py-g2 ${
           live ? '' : 'opacity-60'
         }`}
       >
-        {tail.map((m, i) => (
-          <div key={i} data-msg>
-            <TailLine m={m} title={title} />
-          </div>
-        ))}
-        {echo && !echoReached && (
-          <div
-            data-msg
-            data-testid="mother-tile-echo"
-            className="text-[12.5px] text-[var(--color-text-dim)]"
+        {earlier.length > 0 && (
+          <details
+            data-testid="mother-tile-earlier"
+            open={earlierOpen}
+            onToggle={(e) => setEarlierOpen(e.currentTarget.open)}
           >
-            você: {clip(echo.text)} <span className="italic">enviando…</span>
-          </div>
+            <summary className="focus-ring w-max cursor-pointer rounded-control text-caption text-text-dim transition-colors duration-(--duration-fast) hover:text-text">
+              {earlier.length} {earlier.length === 1 ? 'anterior' : 'anteriores'}
+            </summary>
+            <div className="mt-g1 flex flex-col gap-g1">
+              {earlier.map((m, i) => (
+                <div key={i} data-msg>
+                  <TailLine m={m} showAuthor={shown[i]} />
+                </div>
+              ))}
+            </div>
+          </details>
         )}
+        <div aria-live="polite" className="flex flex-col gap-g1">
+          {last && (
+            <div data-msg>
+              <TailLine m={last} showAuthor={lastShowsAuthor} />
+            </div>
+          )}
+          {echo && !echoReached && (
+            <div data-msg data-testid="mother-tile-echo" className="text-label text-text-dim">
+              você: {clip(echo.text)} <span className="italic">enviando…</span>
+            </div>
+          )}
+        </div>
         {!live && (
-          <span
-            className="text-[11px] text-[var(--color-text-dim)]"
-            data-testid="mother-tile-paused"
-          >
+          <span className="text-caption text-text-dim" data-testid="mother-tile-paused">
             pausado · fora da tela
           </span>
         )}
@@ -252,7 +295,7 @@ export const MotherTile = memo(function MotherTile({
           aria-label={`Pedido de ${title}`}
           data-testid="mother-tile-menu"
           title={stripUnsafeDisplay(ownMenuWhy)}
-          className="flex flex-col gap-1.5 border-t border-[var(--color-border)] px-2.5 py-2 text-[12px]"
+          className={`flex flex-col gap-g1 border-t border-[var(--color-border)] px-g2 py-g2 text-label ${HOSTED_FOCUS}`}
         >
           {menuItem ? (
             <AttentionMenuPanel item={menuItem} />
@@ -265,14 +308,14 @@ export const MotherTile = memo(function MotherTile({
             type="button"
             onClick={() => onOpen(node)}
             aria-label={`Ver contexto de ${title}`}
-            className="w-max text-[11.5px] text-[var(--color-text-dim)] underline hover:text-[var(--color-text)]"
+            className="focus-ring w-max text-caption text-text-dim underline transition-colors duration-(--duration-fast) hover:text-text"
           >
             Ver contexto
           </button>
         </div>
       )}
-      <footer className="flex flex-col gap-1.5 border-t border-[var(--color-border)] px-2.5 py-2">
-        <div className="flex items-center gap-2 text-[11.5px] text-[var(--color-text-dim)]">
+      <footer className="flex flex-col gap-g1 border-t border-[var(--color-border)] px-g2 py-g2">
+        <div className="flex items-center gap-g2 text-caption text-[var(--color-text-dim)]">
           <span data-testid="mother-tile-own">pedidos dela {ownNeed}</span>
           {kidsNeed > 0 ? (
             <button
@@ -280,7 +323,7 @@ export const MotherTile = memo(function MotherTile({
               data-testid="mother-tile-kids"
               onClick={() => onOpen(node)}
               aria-label={`${kidsNeed} pedidos das filhas de ${title}. Abrir sala`}
-              className="font-semibold text-[var(--color-danger)] hover:underline"
+              className="focus-ring rounded-control text-text-dim underline transition-colors duration-(--duration-fast) hover:text-text"
             >
               {kidsNeed} {kidsNeed === 1 ? 'pedido' : 'pedidos'} das filhas · Abrir sala
             </button>

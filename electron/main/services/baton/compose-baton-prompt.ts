@@ -73,7 +73,7 @@ export const BATON_SECTIONS = [
 // AINDA VIVA a "última mensagem" não é resumo nenhum — é só a última fala. As notas
 // cronológicas são justamente onde ficam os becos sem saída, então quando as duas
 // coisas existem anexamos as notas de volta.
-function renderDigestForBaton(d: Digest): string {
+export function renderDigestForBaton(d: Digest): string {
   const base = renderDigestForRecord(d)
   if (!d.finalSummary || d.assistantNotes.length === 0) return base
   const notes = d.assistantNotes.map((n) => `- ${n}`).join('\n')

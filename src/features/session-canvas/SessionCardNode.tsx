@@ -56,7 +56,7 @@ function FanChip({ data }: { data: SessionCardData }) {
     return (
       <span
         data-testid="card-children"
-        className="shrink-0 text-[11px] text-[var(--color-text-dim)]"
+        className="shrink-0 text-caption text-[var(--color-text-dim)]"
         title={`${label} delegada${n === 1 ? '' : 's'}`}
       >
         {label}
@@ -72,7 +72,7 @@ function FanChip({ data }: { data: SessionCardData }) {
         actions.toggleFan(data.node.sessionId)
       }}
       title={data.fanExpanded ? 'Recolher os fios das filhas' : 'Mostrar os fios até cada filha'}
-      className="nodrag flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--color-border)] px-1.5 text-[11px] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
+      className="focus-ring nodrag flex shrink-0 items-center gap-g0h rounded-full border border-[var(--color-border)] px-g1 text-caption text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
       aria-label={data.node.isMother ? label : undefined}
     >
       {/* Na mãe o badge já mostra a contagem: aqui fica só o chevron. */}
@@ -102,9 +102,9 @@ function Footer({ data }: { data: SessionCardData }) {
           ? `Sua última mensagem: ${footer.text}`
           : undefined
   return (
-    <div className="flex min-h-[18px] min-w-0 shrink-0 items-center gap-1.5 text-[11px] text-[var(--color-text-dim)]">
+    <div className="flex min-h-[18px] min-w-0 shrink-0 items-center gap-g1 text-caption text-[var(--color-text-dim)]">
       <span
-        className="flex min-w-0 flex-1 items-center gap-1"
+        className="flex min-w-0 flex-1 items-center gap-g1"
         title={title}
         data-testid="card-footer"
         data-kind={footer.kind}
@@ -132,7 +132,7 @@ function Footer({ data }: { data: SessionCardData }) {
             actions.summarize(node.sessionId)
           }}
           title="Resumir onde a sessão parou (claude -p, sob demanda)"
-          className={`nodrag flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[var(--color-accent)] transition hover:bg-[var(--color-surface-2)] disabled:opacity-50 ${
+          className={`focus-ring nodrag flex shrink-0 items-center gap-g0h rounded-control px-g1 py-g0h text-[var(--color-accent)] transition hover:bg-[var(--color-surface-2)] disabled:opacity-50 ${
             busy ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
           }`}
         >
@@ -149,12 +149,12 @@ function Footer({ data }: { data: SessionCardData }) {
 function StateLine({ data, ind }: { data: SessionCardData; ind: CardIndicator }) {
   const { node } = data
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
+    <div className="flex min-w-0 items-center gap-g1 text-caption">
       <StatusPill ind={ind} />
       {ind.reason && (
         <span
           data-testid="card-attention-reason"
-          className="min-w-0 truncate font-medium text-[var(--color-danger)]"
+          className="min-w-0 truncate font-medium text-[var(--color-flag-attention)]"
         >
           {ind.reason}
         </span>
@@ -193,7 +193,7 @@ function MotherChip({ data }: { data: SessionCardData }) {
     return (
       <span
         data-testid="card-mother"
-        className="min-w-0 shrink truncate text-[11px] text-[var(--color-text-dim)]"
+        className="min-w-0 shrink truncate text-caption text-[var(--color-text-dim)]"
         title={`Filha de ${mother.title}, que já encerrou`}
       >
         {label}
@@ -209,7 +209,7 @@ function MotherChip({ data }: { data: SessionCardData }) {
         actions.centerOn(mother.sessionId)
       }}
       title={`Filha de ${mother.title} — ir até a mãe`}
-      className="nodrag min-w-0 shrink truncate rounded-full border border-[var(--color-border)] px-1.5 text-[11px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+      className="focus-ring nodrag min-w-0 shrink truncate rounded-full border border-[var(--color-border)] px-g1 text-caption text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
     >
       {label}
     </button>
@@ -230,7 +230,7 @@ function ViewToggle({ data, view }: { data: SessionCardData; view: CardViewState
         e.stopPropagation()
         actions.toggleView(data.node.sessionId)
       }}
-      className="nodrag -ml-1 shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+      className="focus-ring nodrag -ml-g1 shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
     >
       <Icon as={collapsed ? ChevronRight : ChevronDown} size={14} />
     </button>
@@ -252,7 +252,7 @@ function TerminalToggle({ data }: { data: SessionCardData }) {
         actions.interact(node.sessionId)
       }}
       title="Terminal: o terminal real da sessão numa janela grande sobre o mapa (Enter ou duplo clique)"
-      className="nodrag flex shrink-0 items-center gap-1 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+      className="focus-ring nodrag flex shrink-0 items-center gap-g1 rounded-control border border-[var(--color-border)] px-g1 py-g0h text-caption text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
     >
       <Icon as={SquareTerminal} size={11} /> Terminal
     </button>
@@ -269,14 +269,14 @@ function Header({ data, view }: { data: SessionCardData; view: CardViewState }) 
   return (
     <div
       data-testid="card-header"
-      className="flex min-w-0 items-center gap-1"
+      className="flex min-w-0 items-center gap-g1"
       // O duplo clique (aqui ou no resto do cartão) abre o terminal na modal: é o
       // onNodeDoubleClick do mapa. Recolher é o chevron.
     >
       <ViewToggle data={data} view={view} />
       <span
         data-testid="card-title"
-        className="min-w-0 shrink truncate text-[14px] font-medium text-[var(--color-text)]"
+        className="min-w-0 shrink truncate text-ui font-medium text-[var(--color-text)]"
         title={node.title}
       >
         {cardTitle(node)}
@@ -293,7 +293,7 @@ function Header({ data, view }: { data: SessionCardData; view: CardViewState }) 
           }}
           title="Escrever o propósito desta sessão"
           aria-label="Escrever o propósito"
-          className="nodrag shrink-0 rounded p-0.5 text-[var(--color-text-dim)] opacity-0 transition hover:text-[var(--color-text)] focus-visible:opacity-100 group-hover:opacity-100"
+          className="focus-ring nodrag shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] opacity-0 transition hover:text-[var(--color-text)] focus-visible:opacity-100 group-hover:opacity-100"
         >
           <Icon as={Pencil} size={11} />
         </button>
@@ -311,18 +311,18 @@ function CollapsedBody({ data, ind }: { data: SessionCardData; ind: CardIndicato
   const { now } = useMapLive()
   const detail = ind.reason ?? ind.step ?? indicatorText(ind, now)
   return (
-    <div data-testid="card-header" className="flex h-full min-w-0 items-center gap-1.5 px-2.5">
+    <div data-testid="card-header" className="flex h-full min-w-0 items-center gap-g1 px-g2">
       <ViewToggle data={data} view="collapsed" />
       <span
         data-testid="card-status"
         data-tone={ind.tone}
         title={indicatorText(ind, now)}
-        className={`h-2 w-2 shrink-0 rounded-full ${ind.tone === 'needs-you' ? 'pw-pulse' : ''}`}
+        className={`h-g2 w-g2 shrink-0 rounded-full ${ind.tone === 'needs-you' ? 'pw-pulse' : ''}`}
         style={{ background: TONE_COLOR[ind.tone] }}
       />
       <span
         data-testid="card-title"
-        className="min-w-0 shrink truncate text-[13px] font-medium text-[var(--color-text)]"
+        className="min-w-0 shrink truncate text-ui font-medium text-[var(--color-text)]"
         title={node.title}
       >
         {cardTitle(node)}
@@ -330,7 +330,7 @@ function CollapsedBody({ data, ind }: { data: SessionCardData; ind: CardIndicato
       <MotherBadge node={node} compact />
       <BatonPassedChip node={node} compact />
       <span
-        className="min-w-0 flex-1 truncate text-[11px]"
+        className="min-w-0 flex-1 truncate text-caption"
         style={{
           color: ind.tone === 'needs-you' ? TONE_COLOR['needs-you'] : 'var(--color-text-dim)',
         }}
@@ -383,8 +383,8 @@ function BriefBody({
   const say = briefSay(ind, firstLineOf(lastText), node)
   const small = compensatedPx(zoom, 11, 18)
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 px-2.5 py-1.5">
-      <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 flex-col gap-g0h px-g2 py-g1">
+      <div className="flex min-w-0 items-center gap-g2">
         {/* Ponto compensado pelo zoom: com 6px fixos ele sumia (≈3,6px na tela a 0.6). */}
         <span
           data-testid="card-status"
@@ -408,7 +408,7 @@ function BriefBody({
       </div>
       {data.view !== 'collapsed' && (
         <div
-          className="flex min-w-0 items-center gap-1.5 leading-tight"
+          className="flex min-w-0 items-center gap-g1 leading-tight"
           style={{ fontSize: small }}
         >
           <span className="shrink-0 font-medium" style={{ color: TONE_COLOR[ind.tone] }}>
@@ -472,7 +472,7 @@ function RegularCard({ id, data, selected }: NodeProps<MapNode>) {
         data-view={card.view}
         data-tone={ind.tone}
         title={cardTitle(node)}
-        className={`h-full w-full rounded-lg border ${alertClass}`}
+        className={`h-full w-full rounded-card border ${alertClass}`}
         style={{
           ...frame,
           background: `color-mix(in srgb, ${color} ${ind.tone === 'ended' ? 14 : 45}%, var(--color-surface))`,
@@ -499,7 +499,7 @@ function RegularCard({ id, data, selected }: NodeProps<MapNode>) {
         // isto sobrava uma caixa alta vazia no aberto e no resumido. relative: as
         // âncoras dos fios seguem a borda desenhada, não a da vaga.
         ref={measureRef}
-        className={`group relative w-full rounded-lg border bg-[var(--color-surface)] transition ${
+        className={`group relative w-full rounded-card border bg-[var(--color-surface)] transition ${
           card.view === 'collapsed' || fill
             ? 'h-full overflow-hidden'
             : sizedByContent
@@ -513,7 +513,7 @@ function RegularCard({ id, data, selected }: NodeProps<MapNode>) {
         <div
           className={`w-full ${dimmed ? 'session-card-dimmed' : ''} ${
             detail === 'full' && card.view !== 'collapsed'
-              ? 'flex min-h-0 flex-1 flex-col gap-1.5 px-2.5 py-2'
+              ? 'flex min-h-0 flex-1 flex-col gap-g1 px-g2 py-g2'
               : 'h-full'
           }`}
         >
@@ -529,7 +529,7 @@ function RegularCard({ id, data, selected }: NodeProps<MapNode>) {
           type="source"
           position={Position.Right}
           title="Arraste até a lane de outro repo para delegar"
-          className="!h-2.5 !w-2.5 !border !border-[var(--color-accent)] !bg-[var(--color-surface)] opacity-0 transition group-hover:opacity-100"
+          className="!h-g2 !w-g2 !border !border-[var(--color-accent)] !bg-[var(--color-surface)] opacity-0 transition group-hover:opacity-100"
         />
       </div>
       {resizable && (

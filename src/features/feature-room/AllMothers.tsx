@@ -7,8 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Button, Sheet } from '@/components/ui/primitives'
 import { useCrewDockStore } from '@/features/handoffs/crew-dock-store'
 import { useCardViewStore } from '@/features/session-canvas/card-view-store'
 import { switcherInUse } from '@/features/session-canvas/FeatureSwitcher'
@@ -29,7 +28,7 @@ import { useFeatureRoomStore } from './feature-room-store'
 import { GlobalAttentionStrip } from './GlobalAttentionStrip'
 import { useMotherPinKeys, useMotherPinsStore } from '@/features/sessions/mother-pins-store'
 import { MotherTile } from './MotherTile'
-import { COMPACT, ROOM_FOCUS, useNow } from './room-ui'
+import { useNow } from './room-ui'
 import { StartMotherCard, focusMotherComposerWhenReady } from './StartMotherCard'
 
 // Teto de tiles com chat:watch-tail ao mesmo tempo; o resto fica pausado.
@@ -80,14 +79,14 @@ function GlobalStartMother({ onStarted }: { onStarted: () => void }) {
   }, [])
   const chosen = options.find((f) => f.id === featureId) ?? options[0] ?? null
   return (
-    <div className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1.5 text-[12.5px]">
+    <div className="flex flex-col gap-g3">
+      <label className="flex flex-col gap-g1 text-label">
         Feature
         <select
           data-testid="all-mothers-start-feature"
           value={chosen?.id ?? ''}
           onChange={(e) => setFeatureId(e.target.value)}
-          className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-[13px] text-[var(--color-text)]"
+          className="focus-ring rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1 text-ui text-[var(--color-text)]"
         >
           {options.map((f) => (
             <option key={f.id} value={f.id}>
@@ -105,7 +104,7 @@ function GlobalStartMother({ onStarted }: { onStarted: () => void }) {
           onStarted={onStarted}
         />
       ) : (
-        <p className="m-0 text-[12.5px] text-[var(--color-text-dim)]">
+        <p className="m-0 text-label text-[var(--color-text-dim)]">
           Nenhuma feature aberta. Crie uma feature para iniciar a mãe nela.
         </p>
       )}
@@ -271,14 +270,14 @@ export function AllMothers() {
       data-testid="all-mothers"
       aria-label="Todas as mães"
       onKeyDown={onKeyDown}
-      className={`flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-[14px] text-[var(--color-text)] outline-none ${ROOM_FOCUS}`}
+      className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-ui text-[var(--color-text)] outline-none"
     >
-      <header className="flex items-center gap-4 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
-        <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <h1 className="m-0 text-[15px] font-semibold">Todas as mães</h1>
+      <header className="flex items-center gap-g4 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-g4 py-g2">
+        <div className="flex min-w-0 flex-1 items-baseline gap-g3">
+          <h1 className="m-0 text-body font-semibold">Todas as mães</h1>
           <span
             data-testid="all-mothers-summary"
-            className="text-[12.5px] text-[var(--color-text-dim)]"
+            className="text-label text-[var(--color-text-dim)]"
           >
             {mothers.length} {mothers.length === 1 ? 'mãe' : 'mães'} · {featureCount}{' '}
             {featureCount === 1 ? 'feature' : 'features'}
@@ -287,26 +286,21 @@ export function AllMothers() {
         <span
           data-testid="all-mothers-badge"
           aria-label={`${badge} precisa de você`}
-          className="inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11.5px] font-bold tabular-nums"
-          style={
-            badge > 0
-              ? { background: 'var(--color-danger)', color: 'var(--color-bg)' }
-              : { background: 'var(--color-surface-2)', color: 'var(--color-text-dim)' }
-          }
+          className="inline-flex h-g5 min-w-g5 items-center justify-center rounded-full px-g1 text-caption font-bold tabular-nums"
+          style={{
+            background: 'var(--color-surface-2)',
+            color: badge > 0 ? 'var(--color-text)' : 'var(--color-text-dim)',
+            boxShadow: 'inset 0 0 0 1px var(--color-border)',
+          }}
         >
           {badge}
         </span>
-        <Button
-          variant="ghost"
-          className={COMPACT}
-          onClick={seeMap}
-          data-testid="all-mothers-see-map"
-        >
+        <Button variant="secondary" size="sm" onClick={seeMap} data-testid="all-mothers-see-map">
           Ver no mapa
         </Button>
         <Button
-          variant="ghost"
-          className={COMPACT}
+          variant="secondary"
+          size="sm"
           onClick={() => setStartOpen(true)}
           aria-haspopup="dialog"
           data-testid="all-mothers-start"
@@ -319,7 +313,7 @@ export function AllMothers() {
           data-testid="all-mothers-empty"
           role="region"
           aria-label="Sem sessões-mãe"
-          className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-[13.5px] text-[var(--color-text-dim)]"
+          className="flex flex-1 flex-col items-center justify-center gap-g3 p-g5 text-center text-ui text-[var(--color-text-dim)]"
         >
           <p className="m-0 max-w-[480px]">
             Nenhuma mãe ativa. A mãe é com quem você conversa: ela planeja, abre filhas e só te
@@ -349,7 +343,7 @@ export function AllMothers() {
             data-testid="all-mothers-grid"
             onFocus={onFocusIn}
             onBlur={onFocusOut}
-            className="grid min-h-0 flex-1 auto-rows-[minmax(250px,1fr)] grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-2.5 overflow-y-auto overflow-x-hidden px-4 pb-4 pt-3"
+            className="grid min-h-0 flex-1 auto-rows-[minmax(250px,auto)] grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start gap-g2 overflow-y-auto overflow-x-hidden px-g4 pb-g4 pt-g3"
           >
             {ordered.map((m, i) => {
               const items = needById.get(m.sessionId) ?? []
@@ -375,14 +369,14 @@ export function AllMothers() {
           </div>
         </>
       )}
-      <Dialog
+      <Sheet
         open={startOpen}
         onClose={() => setStartOpen(false)}
         title="Nova sessão-mãe"
-        widthClassName="w-[36rem]"
+        size="md"
       >
         <GlobalStartMother onStarted={() => setStartOpen(false)} />
-      </Dialog>
+      </Sheet>
     </main>
   )
 }

@@ -36,20 +36,20 @@ export function SelectionBreadcrumb() {
   return (
     <nav
       aria-label="Caminho da seleção"
-      className="absolute bottom-3 left-3 flex max-w-[60%] items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-1 text-xs text-[var(--color-text-dim)]"
+      className="absolute bottom-[10.5px] left-[10.5px] flex max-w-[60%] items-center gap-[1.75px] overflow-x-auto rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-[7px] py-[3.5px] text-label text-[var(--color-text-dim)]"
     >
       {path.map((id, i) => {
         const node = index?.get(id)?.node
         const label = i === 0 ? artboard.meta.name : node ? rowLabel(node) : id
         const last = i === path.length - 1
         return (
-          <span key={id} className="flex shrink-0 items-center gap-0.5">
+          <span key={id} className="flex shrink-0 items-center gap-[1.75px]">
             {i > 0 && <Icon as={ChevronRight} size={12} />}
             <button
               type="button"
               onClick={() => enter(i)}
               title={id === scopeId ? `${label} (escopo atual)` : `Entrar em ${label}`}
-              className={`max-w-[10rem] truncate rounded-md px-1.5 py-0.5 transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] ${
+              className={`max-w-[10rem] truncate rounded-control px-[5.25px] py-[1.75px] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] ${
                 id === scopeId
                   ? 'text-[var(--color-accent)]'
                   : last
@@ -63,9 +63,9 @@ export function SelectionBreadcrumb() {
         )
       })}
       {nodeIds.length > 1 && (
-        <span className="flex shrink-0 items-center gap-0.5">
+        <span className="flex shrink-0 items-center gap-[1.75px]">
           <Icon as={ChevronRight} size={12} />
-          <span className="px-1.5 py-0.5 text-[var(--color-text)]">
+          <span className="px-[5.25px] py-[1.75px] text-[var(--color-text)]">
             {nodeIds.length} selecionados
           </span>
         </span>

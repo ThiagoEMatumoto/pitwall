@@ -88,8 +88,8 @@ export function DocumentExportMenu() {
         data-testid="design-export-doc"
         disabled={busy}
         onClick={() => setOpen((v) => !v)}
-        title="Exportar o documento (PDF multipágina ou PNGs)"
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition disabled:opacity-40 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+        title="Exportar o documento (PDF multipágina ou PNGs) · Ctrl+Shift+E"
+        className="flex focus-ring h-g8 w-g8 shrink-0 items-center justify-center rounded-control transition disabled:opacity-40 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
       >
         <Icon as={Download} />
       </button>

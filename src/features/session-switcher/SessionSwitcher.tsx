@@ -280,7 +280,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="flex max-h-[70vh] w-[40rem] max-w-[90vw] flex-col overflow-hidden rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
+      <div className="flex max-h-[70vh] w-[40rem] max-w-[90vw] flex-col overflow-hidden rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] shadow-elevation-3">
         <div className="border-b border-[var(--color-border)] px-g3">
           <input
             ref={inputRef}

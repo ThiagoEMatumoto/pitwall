@@ -23,7 +23,7 @@ export function MotherBadge({ node, compact = false }: { node: SessionGraphNode;
     <span
       data-testid="card-mother-badge"
       title={`Mãe: lidera ${n} ${n === 1 ? 'filha' : 'filhas'} de handoff`}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 font-semibold uppercase leading-tight tracking-wide"
+      className="inline-flex shrink-0 items-center gap-g1 rounded-full px-g1 font-semibold leading-tight"
       style={{
         fontSize,
         color: 'var(--color-bg)',
@@ -54,7 +54,7 @@ export function BatonPassedChip({
   return (
     <span
       data-testid="card-baton-passed"
-      className="inline-flex shrink-0 items-center gap-1 text-[var(--color-violet)]"
+      className="inline-flex shrink-0 items-center gap-g1 text-[var(--color-violet)]"
       style={{ fontSize }}
       title="Bastão passado: a liderança das filhas foi para a sucessora; esta continua viva até você encerrar"
     >
@@ -66,7 +66,7 @@ export function BatonPassedChip({
           e.stopPropagation()
           endSessionAsked(node.sessionId)
         }}
-        className="nodrag rounded border border-[var(--color-border)] px-1 text-[var(--color-text-dim)] transition hover:border-[var(--color-danger)] hover:text-[var(--color-danger)]"
+        className="focus-ring nodrag rounded-control border border-[var(--color-border)] px-g1 text-[var(--color-text-dim)] transition hover:border-[var(--color-danger)] hover:text-[var(--color-danger)]"
       >
         Encerrar
       </button>

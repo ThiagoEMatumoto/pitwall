@@ -76,13 +76,13 @@ export function RoomMotherSplit({ mothers, activeId, onActivate, onPeek }: Props
       className="flex min-h-0 flex-1"
     >
       <div
-        className="grid min-h-0 min-w-0 flex-1 max-[900px]:!grid-cols-1 max-[900px]:overflow-auto"
+        className="grid min-h-0 min-w-0 flex-1 @max-[60rem]:!grid-cols-1 @max-[60rem]:overflow-auto"
         style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
       >
         {shown.map((id) => (
           <div
             key={id}
-            className="flex min-h-0 min-w-0 flex-col border-r border-[var(--color-border)] last:border-r-0 max-[900px]:min-h-[480px] max-[900px]:border-r-0 max-[900px]:border-b"
+            className="flex min-h-0 min-w-0 flex-col border-r border-[var(--color-border)] last:border-r-0 @max-[60rem]:min-h-[480px] @max-[60rem]:border-r-0 @max-[60rem]:border-b"
           >
             <RoomMotherPane
               mothers={mothers}

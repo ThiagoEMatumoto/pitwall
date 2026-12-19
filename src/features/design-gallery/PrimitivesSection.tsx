@@ -14,7 +14,7 @@ import { GallerySection } from './GallerySection'
 
 const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'destructive']
 const SIZES: ButtonSize[] = ['sm', 'md']
-const ICON_VARIANTS = ['ghost', 'secondary'] as const
+const ICON_VARIANTS = ['ghost', 'secondary', 'primary'] as const
 const SURFACE_MATERIALS: Material[] = ['base', 'elevated', 'floating']
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

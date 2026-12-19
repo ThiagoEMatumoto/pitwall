@@ -7,13 +7,33 @@ import type { ExcalidrawUtils } from "./excalidraw-lazy";
 export const THUMBNAIL_MAX_PX = 480;
 export const MAX_THUMBNAIL_DATAURL_BYTES = 512 * 1024;
 
-// O editor roda sempre em theme="dark" (os 4 temas do app são escuros), que
-// inverte as cores da cena na tela. Exportar com exportWithDarkMode dá o mesmo
-// desenho; sem fundo, quem mostra põe o "papel" com token do tema.
-export const DIAGRAM_EXPORT_APP_STATE = {
-  exportBackground: false,
-  exportWithDarkMode: true,
-} as const;
+import { useSyncExternalStore } from "react";
+import { getCurrentThemeTokens, onThemeChange } from "@/app/useTheme";
+import { schemeOf } from "@/lib/themes";
+
+export function useDiagramScheme() {
+  return schemeOf(useSyncExternalStore(onThemeChange, getCurrentThemeTokens));
+}
+
+export function diagramExportState(tokens = getCurrentThemeTokens()) {
+  return schemeOf(tokens) === "light"
+    ? {
+        exportWithDarkMode: false,
+        exportBackground: true,
+        viewBackgroundColor: tokens.surface,
+      }
+    : { exportWithDarkMode: true, exportBackground: false };
+}
+
+// Miniaturas panorâmicas mostram um detalhe central, sem deformar os traços.
+// A cena salva e a exportação manual continuam inteiras.
+export function thumbnailFrame(width: number, height: number) {
+  const maxWidth = THUMBNAIL_MAX_PX - 32;
+  const scale = Math.max(150 / height, Math.min(maxWidth / width, 268 / height));
+  const w = width * scale;
+  const h = height * scale;
+  return { x: (THUMBNAIL_MAX_PX - w) / 2, y: (300 - h) / 2, w, h };
+}
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -26,19 +46,41 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 // null = nada a gravar (cena vazia ou PNG acima do teto).
 export async function renderThumbnail(
-  utils: Pick<ExcalidrawUtils, "exportToBlob">,
+  utils: Pick<ExcalidrawUtils, "exportToCanvas">,
   elements: readonly unknown[],
   files: BinaryFiles | null,
 ): Promise<string | null> {
   const visible = elements.filter((e) => !(e as { isDeleted?: boolean }).isDeleted);
   if (visible.length === 0) return null;
-  const blob = await utils.exportToBlob({
+  const appState = diagramExportState();
+  const scene = await utils.exportToCanvas({
     elements: visible as never,
-    appState: DIAGRAM_EXPORT_APP_STATE,
+    appState,
     files,
-    mimeType: "image/png",
-    maxWidthOrHeight: THUMBNAIL_MAX_PX,
+    exportPadding: 0,
+    maxWidthOrHeight: THUMBNAIL_MAX_PX * 2,
   });
+  if (!scene.width || !scene.height) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = THUMBNAIL_MAX_PX;
+  canvas.height = 300;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle =
+    appState.viewBackgroundColor ||
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--color-thumb-ink")
+      .trim();
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const { x, y, w, h } = thumbnailFrame(scene.width, scene.height);
+  ctx.beginPath();
+  ctx.rect(16, 16, canvas.width - 32, canvas.height - 32);
+  ctx.clip();
+  ctx.drawImage(scene, x, y, w, h);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png"),
+  );
+  if (!blob) return null;
   const dataUrl = await blobToDataUrl(blob);
   return dataUrl.length > MAX_THUMBNAIL_DATAURL_BYTES ? null : dataUrl;
 }

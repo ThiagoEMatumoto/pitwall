@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { FileText, LayoutTemplate, MoreHorizontal, Plus } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  LayoutTemplate,
+  MoreHorizontal,
+  Plus,
+} from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { Menu } from '@/components/ui/Menu'
 import { activeMarker } from '@/features/brand'
@@ -11,16 +18,36 @@ import { InlineInput } from '../InlineInput'
 import { ArtboardSizeDialog } from '../ArtboardSizeDialog'
 import { formatArtboardSize, formatPresetSize, groupPresets } from '../artboard-format'
 
-function Header({ title, onAdd, addTitle }: { title: string; onAdd?: () => void; addTitle?: string }) {
+function Header({
+  open,
+  toggle,
+  title,
+  onAdd,
+  addTitle,
+}: {
+  open: boolean
+  toggle: () => void
+  title: string
+  onAdd?: () => void
+  addTitle?: string
+}) {
   return (
-    <div className="flex items-center justify-between px-3 py-1.5">
-      <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--color-text-dim)]">{title}</span>
+    <div className="flex items-center justify-between px-g3 py-[6px]">
+      <button
+        className="focus-ring flex items-center gap-g1 text-caption font-medium text-text-dim"
+        type="button"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <Icon as={open ? ChevronDown : ChevronRight} size={12} />
+        {title}
+      </button>
       {onAdd && (
         <button
           type="button"
           title={addTitle}
           onClick={onAdd}
-          className="flex h-5 w-5 items-center justify-center rounded text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+          className="focus-ring flex h-g5 w-g5 items-center justify-center rounded-control text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
         >
           <Icon as={Plus} size={12} />
         </button>
@@ -32,13 +59,16 @@ function Header({ title, onAdd, addTitle }: { title: string; onAdd?: () => void;
 const PRESET_GROUPS = groupPresets()
 
 const rowClass = (active: boolean) =>
-  `group flex w-full items-center gap-2 px-3 py-1 text-left text-[11px] transition ${
+  `group flex w-full items-center gap-g2 px-g3 py-g1 text-left text-caption transition ${
     active
       ? `bg-[var(--color-surface-2)] text-[var(--color-text)] ${activeMarker}`
       : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]'
   }`
 
 export function DocsPanel() {
+  const [docsOpen, setDocsOpen] = useState(true)
+  const [pagesOpen, setPagesOpen] = useState(true)
+  const [boardsOpen, setBoardsOpen] = useState(true)
   const allDocs = useDesignStore((s) => s.docs)
   const folders = useDesignStore((s) => s.folders)
   const moveDoc = useDesignStore((s) => s.moveDoc)
@@ -97,8 +127,10 @@ export function DocsPanel() {
   }
 
   return (
-    <div className="flex flex-col border-b border-[var(--color-border)]">
+    <div className="min-h-0 overflow-y-auto border-b border-[var(--color-border)]">
       <Header
+        open={docsOpen}
+        toggle={() => setDocsOpen((v) => !v)}
         title={folderId ? 'Nesta pasta' : 'Sem pasta'}
         onAdd={() => setCreating(true)}
         addTitle="Novo documento"
@@ -113,9 +145,11 @@ export function DocsPanel() {
           onCancel={() => setCreating(false)}
         />
       )}
-      <ul className="max-h-48 overflow-y-auto">
+      <ul hidden={!docsOpen} className="max-h-g48 overflow-y-auto">
         {docs.length === 0 && !creating && (
-          <li className="px-3 py-2 text-[11px] text-[var(--color-text-dim)]">Nenhum documento aqui.</li>
+          <li className="px-g3 py-g2 text-caption text-[var(--color-text-dim)]">
+            Nenhum documento aqui.
+          </li>
         )}
         {docs.map((d) =>
           renaming === d.id ? (
@@ -129,7 +163,11 @@ export function DocsPanel() {
             </li>
           ) : (
             <li key={d.id} className={rowClass(d.id === docId)}>
-              <button type="button" onClick={() => void openDoc(d.id)} className="flex min-w-0 flex-1 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void openDoc(d.id)}
+                className="flex min-w-0 flex-1 items-center gap-g2"
+              >
                 <Icon as={FileText} size={12} className="shrink-0 opacity-70" />
                 <span className="truncate">{d.title}</span>
                 <AgentWorkingDot docId={d.id} />
@@ -154,7 +192,7 @@ export function DocsPanel() {
                   title="Opções"
                   aria-label={`Opções de ${d.title}`}
                   onClick={() => setMenuFor(menuFor === d.id ? null : d.id)}
-                  className="flex h-5 w-5 items-center justify-center rounded opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-[var(--color-surface-2)]"
+                  className="focus-ring flex h-g5 w-g5 items-center justify-center rounded-control opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-[var(--color-surface-2)]"
                 >
                   <Icon as={MoreHorizontal} size={12} />
                 </button>
@@ -166,19 +204,37 @@ export function DocsPanel() {
 
       {doc && (
         <>
-          <Header title="Páginas" onAdd={() => void createPage(`Página ${doc.pages.length + 1}`)} addTitle="Nova página" />
-          <ul>
+          <Header
+            open={pagesOpen}
+            toggle={() => setPagesOpen((v) => !v)}
+            title="Páginas"
+            onAdd={() => void createPage(`Página ${doc.pages.length + 1}`)}
+            addTitle="Nova página"
+          />
+          <ul hidden={!pagesOpen}>
             {doc.pages.map((p) => (
               <li key={p.id}>
-                <button type="button" onClick={() => selectPage(p.id)} className={rowClass(p.id === pageId)}>
+                <button
+                  type="button"
+                  onClick={() => selectPage(p.id)}
+                  className={rowClass(p.id === pageId)}
+                >
                   <span className="truncate">{p.name}</span>
                 </button>
               </li>
             ))}
           </ul>
 
-          <div className="flex items-center justify-between px-3 py-1.5">
-            <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--color-text-dim)]">Artboards</span>
+          <div className="flex items-center justify-between px-g3 py-[6px]">
+            <button
+              type="button"
+              className="focus-ring flex items-center gap-g1 text-caption font-medium text-text-dim"
+              aria-expanded={boardsOpen}
+              onClick={() => setBoardsOpen((v) => !v)}
+            >
+              <Icon as={boardsOpen ? ChevronDown : ChevronRight} size={12} />
+              Artboards
+            </button>
             <Menu
               open={presetsOpen}
               onClose={() => setPresetsOpen(false)}
@@ -189,15 +245,17 @@ export function DocsPanel() {
                 type="button"
                 title="Novo artboard"
                 onClick={() => setPresetsOpen((o) => !o)}
-                className="flex h-5 items-center gap-0.5 rounded px-1 text-[11px] text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+                className="focus-ring flex h-g5 items-center gap-g0h rounded-control px-g1 text-caption text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
               >
                 <Icon as={Plus} size={12} /> Artboard
               </button>
             </Menu>
           </div>
-          <ul className="max-h-40 overflow-y-auto">
+          <ul hidden={!boardsOpen} className="max-h-g40 overflow-y-auto">
             {pageArtboards.length === 0 && (
-              <li className="px-3 py-1 text-[11px] text-[var(--color-text-dim)]">Nenhum artboard. Crie um acima.</li>
+              <li className="px-g3 py-g1 text-caption text-[var(--color-text-dim)]">
+                Nenhum artboard. Crie um acima.
+              </li>
             )}
             {pageArtboards.map((m) =>
               renamingArtboard === m.id ? (
@@ -220,11 +278,11 @@ export function DocsPanel() {
                       select(m.id, [])
                       fitToArtboard(m.id)
                     }}
-                    className="flex min-w-0 flex-1 items-center gap-2"
+                    className="flex min-w-0 flex-1 items-center gap-g2"
                   >
                     <Icon as={LayoutTemplate} size={12} className="shrink-0 opacity-70" />
                     <span className="truncate">{m.name}</span>
-                    <span className="ml-auto tabular-nums text-[10px] opacity-60">
+                    <span className="ml-auto tabular-nums text-caption opacity-60">
                       {formatArtboardSize(m)}
                     </span>
                   </button>
@@ -245,8 +303,9 @@ export function DocsPanel() {
                     <button
                       type="button"
                       title="Opções"
+                      aria-label={`Opções de ${m.name}`}
                       onClick={() => setArtboardMenuFor(artboardMenuFor === m.id ? null : m.id)}
-                      className="flex h-5 w-5 items-center justify-center rounded opacity-0 transition group-hover:opacity-100 hover:bg-[var(--color-surface-2)]"
+                      className="focus-ring flex h-g5 w-g5 items-center justify-center rounded-control opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--color-surface-2)]"
                     >
                       <Icon as={MoreHorizontal} size={12} />
                     </button>

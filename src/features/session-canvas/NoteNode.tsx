@@ -34,7 +34,7 @@ function NoteNodeImpl({ data, selected }: NodeProps<MapNode>) {
       data-note-id={note.id}
       onContextMenu={(e) => actions.openContextMenu(e, `n:${note.id}`)}
       onDoubleClick={() => actions.startEditNote(note.id)}
-      className="flex h-full w-full flex-col overflow-hidden rounded-md border text-[13px] leading-snug shadow-md"
+      className="flex h-full w-full flex-col overflow-hidden rounded-control border text-ui leading-snug shadow-elevation-1"
       style={{
         borderColor: selected
           ? 'var(--color-accent)'
@@ -47,16 +47,16 @@ function NoteNodeImpl({ data, selected }: NodeProps<MapNode>) {
       <Handle
         type="source"
         position={Position.Left}
-        className="!h-1 !w-1 !border-0 !bg-transparent"
+        className="!h-g1 !w-g1 !border-0 !bg-transparent"
       />
       <div
-        className="flex min-h-2 shrink-0 items-center px-2"
+        className="flex min-h-g2 shrink-0 items-center px-g2"
         style={{ background: `color-mix(in srgb, ${color} 45%, transparent)` }}
       >
         {sessionEnded && (
           <span
             data-testid="note-session-ended"
-            className="text-[10px] text-[var(--color-text-dim)]"
+            className="text-caption text-[var(--color-text-dim)]"
           >
             sessão encerrada
           </span>
@@ -75,10 +75,10 @@ function NoteNodeImpl({ data, selected }: NodeProps<MapNode>) {
             if (e.key === 'Escape') actions.cancelEdit()
           }}
           onBlur={() => actions.saveNote(note.id, draft)}
-          className="nodrag nowheel min-h-0 flex-1 resize-none bg-transparent px-2 py-1.5 font-mono text-[12px] text-[var(--color-text)] outline-none"
+          className="nodrag nowheel min-h-0 flex-1 resize-none bg-transparent px-g2 py-g1 font-mono text-label text-[var(--color-text)] outline-none"
         />
       ) : (
-        <div className="nowheel min-h-0 flex-1 overflow-y-auto px-2 py-1.5 text-[var(--color-text)]">
+        <div className="nowheel min-h-0 flex-1 overflow-y-auto px-g2 py-g1 text-[var(--color-text)]">
           {note.bodyMd.trim() ? (
             <MarkdownViewer content={note.bodyMd} />
           ) : (
@@ -158,7 +158,7 @@ function FixToFeature({ noteId, text }: { noteId: string; text: string }) {
         onDoubleClick={(e) => e.stopPropagation()}
         title="Fixar na feature"
         aria-label="Fixar na feature"
-        className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+        className="focus-ring flex items-center gap-g1 rounded-control px-g1 py-g0h text-caption text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
       >
         <Icon as={BookmarkPlus} size={11} />
         <span>Fixar na feature</span>

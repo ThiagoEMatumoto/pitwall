@@ -1,3 +1,4 @@
+import { useCommandContext } from '../command-palette/context-commands'
 import Database from 'better-sqlite3'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,6 +21,7 @@ vi.mock('../../../electron/main/services/transcript-path', () => ({
 }))
 const sendMessage = vi.fn()
 const resume = vi.fn()
+const dismiss = vi.fn()
 const attentionMenu = vi.fn()
 const attentionRespond = vi.fn()
 vi.mock('../../../electron/main/services/session-activity', () => ({
@@ -31,7 +33,7 @@ vi.mock('../../../electron/main/services/live-session-states', () => ({
 
 const special: Record<string, Record<string, unknown>> = {
   room: { get: (id: string) => Promise.resolve(roomSnapshot(id)) },
-  handoffs: { list: () => Promise.resolve(store.list()), sendMessage, resume },
+  handoffs: { list: () => Promise.resolve(store.list()), sendMessage, resume, dismiss },
   // adoptDraft: o que o appStore chama ao abrir a aba da filha antes do envio.
   sessions: { attentionMenu, attentionRespond, adoptDraft: () => Promise.resolve(null) },
   workspace: { savePanes: () => Promise.resolve() },
@@ -67,6 +69,7 @@ const { useSessionGraphStore } = await import('@/features/sessions/session-graph
 const { useAttentionListStore } = await import('@/store/attentionStore')
 const { useHandoffsStore } = await import('@/store/handoffsStore')
 const { useAppStore } = await import('@/store/appStore')
+const { useCrewDockStore } = await import('@/features/handoffs/crew-dock-store')
 
 type WorldLive = import('../../../electron/main/services/attention/room-world').WorldLive
 
@@ -102,6 +105,11 @@ async function mount(lives: WorldLive[]) {
 }
 
 const open = () => screen.getByTestId('room-queue-open')
+// As ações secundárias moram no "…" do item (portal): abre e devolve o menu.
+const openMore = () => {
+  fireEvent.click(within(open()).getByRole('button', { name: 'Mais ações' }))
+  return screen.getByRole('dialog', { name: 'Mais ações' })
+}
 
 describe('QueueItem — ações inline', () => {
   beforeEach(() => {
@@ -113,9 +121,24 @@ describe('QueueItem — ações inline', () => {
     harness.seedFeature(testDb, F)
     harness.seedSession(testDb, 'M', { repoId: 'r6', featureId: F })
     transcriptPath = null
-    for (const fn of [sendMessage, resume, attentionMenu, attentionRespond]) fn.mockReset()
+    for (const fn of [sendMessage, resume, dismiss, attentionMenu, attentionRespond])
+      fn.mockReset()
+    useCrewDockStore.getState().closePeek()
   })
   afterEach(() => testDb.close())
+
+  it('request: o whyNow sai do corpo e abre o "Por que está aqui?"', async () => {
+    store.ask(child('r1', 'A').id, 'qual branch?')
+    const { world } = await mount([
+      { id: 'M', status: 'idle' },
+      { id: 'A', status: 'working' },
+    ])
+    const item = world.attention.find((i) => i.kind === 'request')!
+    const why = within(open()).getByText(item.whyNow)
+    const details = within(open()).getByText('Por que está aqui?').closest('details')!
+    expect(details.contains(why)).toBe(true)
+    expect(details.querySelector('summary')!.nextElementSibling).toBe(why)
+  })
 
   // child_question só sai para needs_input legado (sem pedido tipado).
   it('child_question: sem texto o botão fica desabilitado; responder chama sendMessage({id,text})', async () => {
@@ -204,6 +227,43 @@ describe('QueueItem — ações inline', () => {
       async () => void fireEvent.click(within(open()).getByRole('button', { name: 'Retomar' })),
     )
     expect(resume).toHaveBeenCalledWith(h.id)
+  })
+
+  it('child_interrupted: Peek e Dispensar saem da vista para o "…" e fazem o mesmo de antes', async () => {
+    const h = child('r1', 'A')
+    store.failIfRunning(h.id, 'PTY morreu')
+    transcriptPath = '/tmp/a.jsonl'
+    let release!: () => void
+    dismiss.mockImplementation(() => new Promise<void>((r) => (release = r)))
+    await mount([{ id: 'M', status: 'idle' }])
+    expect(within(open()).getByRole('button', { name: 'Retomar' })).toBeInTheDocument()
+    expect(within(open()).queryByRole('button', { name: 'Peek' })).toBeNull()
+    expect(within(open()).queryByRole('button', { name: 'Dispensar' })).toBeNull()
+    const more = within(open()).getByTestId('room-item-more')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+
+    let menu = openMore()
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(within(menu).getByRole('button', { name: 'Peek' }))
+    expect(useCrewDockStore.getState().peekId).toBe(h.id)
+    expect(screen.queryByRole('dialog', { name: 'Mais ações' })).toBeNull()
+
+    menu = openMore()
+    await act(
+      async () => void fireEvent.click(within(menu).getByRole('button', { name: 'Dispensar' })),
+    )
+    expect(dismiss).toHaveBeenCalledWith(h.id)
+    // O menu fechou: o "carregando" do Dispensar fica no Feedback, e o "…" trava.
+    expect(within(open()).getByRole('status')).toHaveTextContent('Dispensando…')
+    expect(useCommandContext.getState().current).toBeNull()
+    expect(more).toBeDisabled()
+    await act(async () => release())
+    expect(useCommandContext.getState().current?.commands.map((c) => c.label)).toEqual([
+      'Peek',
+      'Dispensar',
+    ])
+    expect(more).toBeEnabled()
+    expect(within(open()).queryByRole('status')).toBeNull()
   })
 
   it('session_menu: renderiza o AttentionMenuPanel e Aprovar chama attentionRespond', async () => {

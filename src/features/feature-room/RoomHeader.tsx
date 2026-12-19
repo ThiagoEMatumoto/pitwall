@@ -1,7 +1,13 @@
 import { Kbd } from '@/components/ui/ShortcutHints'
-import { Button } from '@/components/ui/Button'
+import { Button } from '@/components/ui/primitives'
 import type { RoomObjectiveLink } from '../../../shared/types/feature-room'
-import { COMPACT } from './room-ui'
+
+// Contagem neutra: a cor da atenção é só da fila. Com algo pendente o número sobe para text.
+const badgeStyle = (n: number) => ({
+  background: 'var(--color-surface-2)',
+  color: n > 0 ? 'var(--color-text)' : 'var(--color-text-dim)',
+  boxShadow: 'inset 0 0 0 1px var(--color-border)',
+})
 
 export function objectiveChainText(links: RoomObjectiveLink[]): string {
   return links
@@ -41,33 +47,35 @@ export function RoomHeader({
 }: Props) {
   const chainText = objectiveChainText(chain)
   return (
-    <header className="flex items-center gap-4 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
+    <header className="@container flex min-w-0 items-center gap-g4 overflow-hidden border-b border-[var(--color-border)] bg-[var(--color-surface)] px-g4 py-g2">
       <Button
-        variant="ghost"
-        className={COMPACT}
+        variant="secondary"
+        size="sm"
         onClick={onBack}
         title="Voltar para Todas as mães (Esc)"
         aria-label={`Todas as mães, ${backBadge} precisa de você em outras features`}
         data-testid="room-back-all"
       >
-        ← Todas as mães
+        {/* Abaixo de 48rem os rótulos encurtam; o nome acessível segue o longo. */}
+        <span className="@max-[48rem]:hidden">← Todas as mães</span>
+        <span className="hidden @max-[48rem]:inline">←</span>
         {backBadge > 0 && (
           <span
             data-testid="room-back-badge"
-            className="ml-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums"
-            style={{ background: 'var(--color-danger)', color: 'var(--color-bg)' }}
+            className="ml-g1 inline-flex h-g5 min-w-g5 items-center justify-center rounded-full px-g1 text-caption font-bold tabular-nums"
+            style={badgeStyle(backBadge)}
           >
             {backBadge}
           </span>
         )}
       </Button>
-      <div className="flex min-w-0 flex-1 flex-col gap-px">
-        <h1 className="m-0 truncate text-[15px] font-semibold" data-testid="room-title">
+      <div className="flex min-w-g20 flex-1 flex-col gap-px">
+        <h1 className="m-0 truncate text-body font-semibold" data-testid="room-title">
           {title}
         </h1>
         {chainText && (
           <div
-            className="truncate text-[12px] text-[var(--color-text-dim)]"
+            className="truncate text-label text-[var(--color-text-dim)]"
             data-testid="room-objective"
             title={chainText}
           >
@@ -75,39 +83,41 @@ export function RoomHeader({
           </div>
         )}
       </div>
-      <Button variant="ghost" className={COMPACT} onClick={onSeeMap} data-testid="room-see-map">
-        Ver no mapa
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={onSeeMap}
+        aria-label="Ver no mapa"
+        data-testid="room-see-map"
+      >
+        <span className="@max-[48rem]:hidden">Ver no mapa</span>
+        <span className="hidden @max-[48rem]:inline">Mapa</span>
       </Button>
       <Button
-        variant="ghost"
-        className={COMPACT}
+        variant="secondary"
+        size="sm"
         onClick={onFeatures}
         aria-haspopup="dialog"
         aria-label={`Features (Ctrl+\`), ${needsYou} precisa de você`}
         title="Trocar de feature (Ctrl+`)"
         data-testid="room-features"
       >
-        Features <Kbd>Ctrl</Kbd>
-        <Kbd>`</Kbd>
+        Features
+        <span className="contents @max-[61rem]:hidden">
+          <Kbd>Ctrl</Kbd>
+          <Kbd>`</Kbd>
+        </span>
         <span
           data-testid="room-features-badge"
-          className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums"
-          style={
-            needsYou > 0
-              ? { background: 'var(--color-danger)', color: 'var(--color-bg)' }
-              : {
-                  background: 'var(--color-surface-2)',
-                  color: 'var(--color-text-dim)',
-                  boxShadow: 'inset 0 0 0 1px var(--color-border)',
-                }
-          }
+          className="inline-flex h-g5 min-w-g5 items-center justify-center rounded-full px-g1 text-caption font-bold tabular-nums"
+          style={badgeStyle(needsYou)}
         >
           {needsYou}
         </span>
       </Button>
       <Button
-        variant="ghost"
-        className={COMPACT}
+        variant="secondary"
+        size="sm"
         disabled={!canDelegate}
         title={canDelegate ? 'Criar filha' : 'Uma filha precisa de uma mãe'}
         onClick={onNewChild}
@@ -117,13 +127,15 @@ export function RoomHeader({
         + Filha
       </Button>
       <Button
-        variant="ghost"
-        className={COMPACT}
+        variant="secondary"
+        size="sm"
         onClick={onStartMother}
         aria-haspopup="dialog"
+        aria-label="Iniciar sessão-mãe"
         data-testid="room-start-mother"
       >
-        ＋ Iniciar sessão-mãe
+        <span className="@max-[48rem]:hidden">＋ Iniciar sessão-mãe</span>
+        <span className="hidden @max-[48rem]:inline">＋ Mãe</span>
       </Button>
     </header>
   )

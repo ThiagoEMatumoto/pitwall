@@ -31,18 +31,20 @@ export const MessageBubble = memo(function MessageBubble({
   perfCount('MessageBubble')
   if (role === 'user') {
     // Bolha do usuário: à direita, tinta da marca sólida e discreta, cauda
-    // inferior-direita (radius 16 16 4 16).
+    // inferior-direita (panel com o canto de control). Mesmo corpo da prosa do
+    // agente: o que diferencia os lados é a tinta, não o tamanho da letra.
     return (
       <div className="group flex flex-col items-end">
         <div
-          className={`max-w-[min(80%,62ch)] rounded-[16px_16px_4px_16px] border border-[color-mix(in_srgb,var(--color-accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_13%,var(--color-surface))] px-3.5 py-2.5 text-[13.5px] leading-[1.55] text-[var(--color-text)] transition-opacity duration-200 ${
+          data-chat-bubble=""
+          className={`max-w-[min(80%,62ch)] [overflow-wrap:break-word] hyphens-auto rounded-panel rounded-br-control border border-[color-mix(in_srgb,var(--color-accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_13%,var(--color-surface))] px-g3 py-g2 text-body text-[var(--color-text)] transition-opacity duration-(--duration-base) ${
             pending ? 'opacity-60' : ''
           }`}
         >
           <MarkdownViewer content={text} />
           {pending && (
-            <div className="mt-1 flex items-center justify-end gap-1 text-[10.5px] text-[var(--color-text-dim)]">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--color-text-dim)] motion-reduce:animate-none" />
+            <div className="mt-g1 flex items-center justify-end gap-g1 text-caption text-[var(--color-text-dim)]">
+              <span className="size-[6px] animate-pulse rounded-full bg-[var(--color-text-dim)] motion-reduce:animate-none" />
               enviando…
             </div>
           )}
@@ -54,7 +56,7 @@ export const MessageBubble = memo(function MessageBubble({
             disabled={rewindDisabled != null}
             title={rewindDisabled ?? 'Abre o rewind do Claude nesta mensagem; você escolhe o que restaurar'}
             onClick={onRewind}
-            className="mt-0.5 flex items-center gap-1 rounded px-1 text-[11px] text-[var(--color-text-dim)] opacity-0 transition hover:text-[var(--color-text)] focus:opacity-100 group-hover:opacity-100 disabled:hover:text-[var(--color-text-dim)]"
+            className="mt-g0h flex items-center gap-g1 rounded-control px-g1 text-caption text-[var(--color-text-dim)] opacity-0 transition hover:text-[var(--color-text)] focus:opacity-100 group-hover:opacity-100 disabled:hover:text-[var(--color-text-dim)] focus-ring"
           >
             <Icon as={Undo2} size={11} />
             Voltar a este ponto
@@ -69,10 +71,10 @@ export const MessageBubble = memo(function MessageBubble({
   // Interrompido fecha com um rodapé explícito — sem isso, uma resposta cortada
   // parece uma resposta que simplesmente terminou curta.
   return (
-    <div className="chat-prose max-w-[70ch] text-[14.5px] leading-[1.65] text-[var(--color-text)]">
+    <div className="chat-prose max-w-[70ch] text-body text-[var(--color-text)]">
       <MarkdownViewer content={text} />
       {interrupted && (
-        <div className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--color-warning)]">
+        <div className="mt-g2 flex items-center gap-g1 text-label text-[var(--color-warning)]">
           <Icon as={OctagonX} size={12} />
           Interrompido — a resposta parou aqui.
         </div>

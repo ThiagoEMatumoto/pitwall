@@ -45,18 +45,18 @@ export function ConfigCard({
   }
 
   return (
-    <div className="rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-sm">
-      <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-2">
+    <div className="rounded-control border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-ui">
+      <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
         <Icon as={Settings} size={14} className="shrink-0 text-[var(--color-accent)]" />
         <span className="font-medium text-[var(--color-text)]">Config</span>
       </div>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
+      <div className="flex flex-col gap-g2 px-g3 py-g2">
         {tabs.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <div className="flex flex-wrap items-center gap-x-g2 gap-y-g1 text-caption">
             {tabs.map((t) => (
               <span
                 key={t}
-                className={`rounded px-1.5 py-0.5 ${
+                className={`rounded-control px-g1 py-g0h ${
                   t === activeTab
                     ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
                     : 'text-[var(--color-text-dim)]'
@@ -67,7 +67,7 @@ export function ConfigCard({
             ))}
           </div>
         )}
-        <div className="flex items-center gap-2 rounded border border-[var(--color-border)] px-2 py-1.5">
+        <div className="flex items-center gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1">
           <Icon as={Search} size={13} className="shrink-0 text-[var(--color-text-dim)]" />
           <input
             type="text"
@@ -78,18 +78,18 @@ export function ConfigCard({
               if (e.key === 'Enter') submitFilter()
             }}
             placeholder="Buscar configurações…"
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+            className="min-w-0 flex-1 bg-transparent text-ui text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] focus-ring"
           />
           <button
             type="button"
             disabled={!clickable || onFocusSearch == null}
             onClick={() => onFocusSearch?.()}
-            className="shrink-0 rounded border border-[var(--color-border)] px-2 py-0.5 text-xs disabled:opacity-40"
+            className="shrink-0 rounded-control border border-[var(--color-border)] px-g2 py-g0h text-caption disabled:opacity-40 focus-ring"
           >
             /
           </button>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-g1">
           {items.map((item, ii) => {
             const isBool = item.value === 'true' || item.value === 'false'
             const content = (
@@ -98,13 +98,13 @@ export function ConfigCard({
                   <Icon
                     as={SquareCheck}
                     size={13}
-                    className={`mt-0.5 shrink-0 ${
+                    className={`mt-g0h shrink-0 ${
                       item.value === 'true' ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-dim)]'
                     }`}
                   />
                 )}
                 <span className="min-w-0 flex-1 truncate text-[var(--color-text)]/90">{item.label}</span>
-                <span className="shrink-0 text-xs text-[var(--color-text-dim)]">{item.value}</span>
+                <span className="shrink-0 text-caption text-[var(--color-text-dim)]">{item.value}</span>
               </>
             )
             if (isBool && clickable && onToggle != null) {
@@ -113,7 +113,7 @@ export function ConfigCard({
                   key={ii}
                   type="button"
                   onClick={() => onToggle(ii)}
-                  className={`flex w-full items-start gap-2 rounded border px-2 py-1 text-left transition hover:border-[var(--color-accent)]/40 ${
+                  className={`focus-ring flex w-full items-start gap-g2 rounded-control border px-g2 py-g1 text-left transition hover:border-[var(--color-accent)]/40 ${
                     item.highlighted ? 'border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10' : 'border-[var(--color-border)]'
                   }`}
                 >
@@ -124,7 +124,7 @@ export function ConfigCard({
             return (
               <div
                 key={ii}
-                className={`flex items-start gap-2 rounded border px-2 py-1 ${
+                className={`flex items-start gap-g2 rounded-control border px-g2 py-g1 ${
                   item.highlighted ? 'border-[var(--color-accent)]/60' : 'border-[var(--color-border)]'
                 } opacity-90`}
               >
@@ -133,19 +133,19 @@ export function ConfigCard({
             )
           })}
           {hasMoreBelow && (
-            <div className="px-2 text-xs text-[var(--color-text-dim)]">mais itens abaixo…</div>
+            <div className="px-g2 text-caption text-[var(--color-text-dim)]">mais itens abaixo…</div>
           )}
         </div>
         <button
           type="button"
           disabled={!clickable || onClose == null}
           onClick={() => onClose?.()}
-          className="flex w-fit items-center gap-1 rounded border border-[var(--color-border)] px-2.5 py-1 text-xs font-medium transition hover:border-[var(--color-danger)]/40 disabled:opacity-40"
+          className="flex w-fit items-center gap-g1 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption font-medium transition hover:border-[var(--color-danger)]/40 disabled:opacity-40 focus-ring"
         >
           <Icon as={X} size={12} />
           Fechar (Esc)
         </button>
-        <div className="text-xs text-[var(--color-text-dim)]">
+        <div className="text-caption text-[var(--color-text-dim)]">
           {sent
             ? 'Enviado…'
             : searchFocused

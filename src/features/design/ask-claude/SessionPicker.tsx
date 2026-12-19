@@ -22,7 +22,7 @@ export function SessionPicker({ targets, value, onChange, onOpenNew, disabled }:
         type="button"
         disabled={disabled}
         onClick={onOpenNew}
-        className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] px-2.5 py-1 text-xs text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] disabled:opacity-50"
+        className="inline-flex items-center gap-[6px] rounded-full border border-[var(--color-border)] px-[10px] py-g1 text-label text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] disabled:opacity-50"
       >
         <Icon as={Plus} size={13} />
         Abrir sessão para este design

@@ -109,6 +109,7 @@ export async function notifyMotherOfAliasChange(
 // primeiro, e continuaria escrevendo para a antecessora viva.
 
 export interface ChildMotherNotice {
+  viaMcp?: boolean
   handoffId: string
   // Endereço da sucessora (a nova mãe).
   alias: string
@@ -123,7 +124,9 @@ export function buildChildMotherNote(args: ChildMotherNotice): string {
     // A nota sai logo após o spawn: a sucessora ainda está subindo e o endereço
     // dela pode nem existir. É ela quem abre o canal (o kickoff manda escrever a
     // cada filha) — a filha que respondesse já cairia no vazio ou na antecessora.
-    `- Ela ainda está subindo e vai te escrever primeiro: espere essa mensagem e só então use SendMessage({ to: "${args.alias}" }).`,
+    args.viaMcp
+      ? '- A nova mãe usa Codex. Envie avanços, perguntas e conclusões pelo MCP do Pitwall.'
+      : `- Ela ainda está subindo e vai te escrever primeiro: espere essa mensagem e só então use SendMessage({ to: "${args.alias}" }).`,
     from
       ? `- "${from}" continua viva: mandar pra lá não dá erro, só chega em quem não lidera mais.`
       : null,
@@ -143,6 +146,7 @@ export interface ChildMotherDelivery {
 // sobre um menu de permissão aberto o aprovaria. Recusa vira motivo, não exceção —
 // o bastão já foi passado e o relink no banco já vale.
 export async function notifyChildrenOfNewMother(args: {
+  viaMcp?: boolean
   handoffs: Pick<Handoff, 'id' | 'childSessionId'>[]
   alias: string
   previousAlias?: string | null
@@ -164,6 +168,7 @@ export async function notifyChildrenOfNewMother(args: {
       await injectIntoChildGuarded(
         child,
         buildChildMotherNote({
+          viaMcp: args.viaMcp,
           handoffId: h.id,
           alias: args.alias,
           previousAlias: args.previousAlias,

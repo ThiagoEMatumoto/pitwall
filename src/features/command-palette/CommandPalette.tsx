@@ -37,6 +37,7 @@ import { sessionSearchText, sortByUrgency } from '../session-switcher/session-se
 import { statusView } from '../session-switcher/status-view'
 import { liveSessionLabel } from '../session-switcher/session-label'
 import { useEndedSessions, useVisibleLiveSessions } from '../session-switcher/useGlobalSessions'
+import { useCommandContext } from './context-commands'
 import { launcherCommandText, loadLauncherItems } from './launcher'
 import {
   capByGroup,
@@ -115,6 +116,7 @@ function sessionHint(s: LiveSessionInfo): ReactNode {
 }
 
 export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionId }: Props) {
+  const context = useCommandContext((s) => open ? s.current : null)
   const setArea = useAppStore((s) => s.setArea)
   const setActiveProject = useAppStore((s) => s.setActiveProject)
   const openSession = useAppStore((s) => s.openSession)
@@ -287,6 +289,21 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
       },
     ]
 
+    if (context) {
+      for (const command of context.commands) {
+        list.push({
+          id: `context:${context.id}:${command.label}`,
+          group: context.group,
+          label: command.label,
+          searchText: `${command.label} ${context.group}`,
+          icon: <Icon as={command.icon} className={command.danger ? 'text-danger' : undefined} />,
+          run: () => {
+            if (useCommandContext.getState().current === context) command.run()
+          },
+        })
+      }
+    }
+
     // Controles da sessão focada. Resumir/Resumo auto são IPC por ccSessionId, então
     // vão direto no voiceApi. O ditado NÃO: o MediaRecorder vive no renderer da pane,
     // então a palette só avisa — o Terminal daquela sessão liga o mic.
@@ -440,6 +457,7 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
     return list
   }, [
     mode,
+    context,
     launcherItems,
     chosenItem,
     projects,

@@ -251,10 +251,31 @@ describe('FeatureRoom', () => {
     expect(room()).toHaveTextContent('Nada precisa de você')
     expect(room()).toHaveTextContent('As sessões seguem; a fila acende se algo parar.')
     expect(screen.getAllByTestId('room-child-row')).toHaveLength(2)
-    // Trabalho e execução em indicadores separados.
+    // Trabalho e execução seguem separados, agora no title da linha.
     const row = screen.getAllByTestId('room-child-row')[0]
-    expect(row).toHaveTextContent('Em andamento')
-    expect(row).toHaveTextContent('trabalhando')
+    expect(row.title).toContain('Em andamento')
+    expect(row.title).toContain('trabalhando')
+  })
+
+  it('linha da filha: só losango, nome e Peek à vista; status e modo vão para o title', async () => {
+    harness.seedSession(testDb, 'M', { repoId: 'r6', featureId: F })
+    store.ask(child('r1', 'A', 'task A', 'plan').id, 'qual branch?')
+    await mount([
+      { id: 'M', status: 'idle' },
+      { id: 'A', status: 'idle' },
+    ])
+    const [row] = screen.getAllByTestId('room-child-row')
+    expect(row.title).toContain('Pergunta pendente')
+    expect(row.title).toContain('leitura')
+    const shown = row.cloneNode(true) as HTMLElement
+    for (const el of shown.querySelectorAll('.sr-only')) el.remove()
+    expect(shown).not.toHaveTextContent('Pergunta pendente')
+    expect(shown).not.toHaveTextContent('leitura')
+    expect(within(row).getByRole('button', { name: /^Peek em / })).toBeInTheDocument()
+    // Quem usa leitor de tela não depende do title: o status segue no nome do botão.
+    expect(within(row).getByRole('button', { pressed: false })).toHaveAccessibleName(
+      /Pergunta pendente/,
+    )
   })
 
   it("filha plan: rótulo 'leitura' com o aviso de que escreve pelo shell após aprovar", async () => {
@@ -293,6 +314,35 @@ describe('FeatureRoom', () => {
     expect(screen.getByText('2 precisa de você')).toHaveClass('sr-only')
     expect(screen.getByTestId('room-features-badge')).toHaveTextContent('2')
     expect(screen.getAllByTestId('room-queue-row')).toHaveLength(2)
+  })
+
+  it('um contador só: a legenda das filhas não repete "esperando você" (fica no title)', async () => {
+    harness.seedSession(testDb, 'M', { repoId: 'r6', featureId: F })
+    store.ask(child('r1', 'A').id, 'qual branch?')
+    child('r2', 'B')
+    await mount([
+      { id: 'M', status: 'idle' },
+      { id: 'A', status: 'working' },
+      { id: 'B', status: 'waiting', scan: permission },
+    ])
+    const progress = screen.getByTestId('room-progress')
+    const legend = progress.querySelector<HTMLElement>('[title]')!
+    expect(legend).toHaveTextContent('concluídas')
+    expect(legend).toHaveTextContent('andando')
+    expect(legend).not.toHaveTextContent('esperando você')
+    expect(legend.title).toMatch(/\d+ esperando você/)
+    // Quem usa leitor de tela segue ouvindo a contagem na barra.
+    expect(within(progress).getByRole('img')).toHaveAccessibleName(/\d+ esperando você/)
+  })
+
+  it('cabeçalho: os rótulos curtos do estreito mantêm o nome acessível longo', async () => {
+    harness.seedSession(testDb, 'M', { repoId: 'r6', featureId: F })
+    await mount([{ id: 'M', status: 'idle' }])
+    expect(screen.getByRole('button', { name: 'Iniciar sessão-mãe' })).toBe(
+      screen.getByTestId('room-start-mother'),
+    )
+    expect(screen.getByTestId('room-see-map')).toHaveAccessibleName('Ver no mapa')
+    expect(screen.getByTestId('room-back-all')).toHaveAccessibleName(/^Todas as mães/)
   })
 
   it('feature inexistente oferece a saída para o seletor', async () => {

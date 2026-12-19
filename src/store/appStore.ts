@@ -27,6 +27,7 @@ import type {
   WakeRequest,
 } from '../../shared/types/ipc'
 import type { StartMotherInput, StartMotherResult } from '../../shared/types/feature-room'
+import type { LiveSessionCore } from './live-session-selectors'
 import { liveSessionLabel } from '@/features/session-switcher/session-label'
 
 export type Area =
@@ -672,7 +673,10 @@ async function restoreFromSnapshots(
 // A Session que o <Terminal/> pede, derivada de uma sessão LIVE. Exportada
 // porque nem todo terminal nasce de uma pane: o quick look da equipe monta um
 // <Terminal/> em janela, anexado à MESMA PTY, sem criar pane nenhuma.
-export function sessionFromLiveSession(item: LiveSessionInfo, paneId: string | null): Session {
+export function sessionFromLiveSession(
+  item: LiveSessionCore & { lastActivityAt?: number | null },
+  paneId: string | null,
+): Session {
   return {
     id: item.id,
     repoId: item.repo?.id ?? null,
@@ -1582,18 +1586,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     // existiam — o snapshot pode estar atrás de um broadcast recente.
     const prev = new Map(get().liveSessions.map((s) => [s.ccSessionId, s]))
     const refreshed = list.map((sess) => {
-        const p = prev.get(sess.ccSessionId)
-        if (!p) return sess
-        return {
-          ...sess,
-          status: p.status,
-          // Anda junto com o status: os dois vêm do mesmo batch do stream.
-          attentionReason: p.attentionReason,
-          lastActivityAt: p.lastActivityAt ?? sess.lastActivityAt,
-          lastText: p.lastText ?? sess.lastText,
-          tokens: p.tokens ?? sess.tokens,
-        }
-      })
+      const p = prev.get(sess.ccSessionId)
+      if (!p) return sess
+      return {
+        ...sess,
+        status: p.status,
+        // Anda junto com o status: os dois vêm do mesmo batch do stream.
+        attentionReason: p.attentionReason,
+        lastActivityAt: p.lastActivityAt ?? sess.lastActivityAt,
+        lastText: p.lastText ?? sess.lastText,
+        tokens: p.tokens ?? sess.tokens,
+      }
+    })
     // Snapshot igual ao que já está no store não acorda os assinantes da lista.
     set((s) => {
       const next = reconcileLiveSessions(s.liveSessions, refreshed)

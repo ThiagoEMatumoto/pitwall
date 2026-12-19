@@ -1,5 +1,6 @@
 import { forwardRef, useState } from 'react'
-import { Button } from '@/components/ui/Button'
+import { Eye, Power, SquareTerminal, X } from 'lucide-react'
+import { Button, Surface } from '@/components/ui/primitives'
 import { AttentionMenuPanel } from '@/features/session-switcher/AttentionPopover'
 import { peekAttentionItem } from '@/features/handoffs/peek-attention'
 import { useCrewDockStore } from '@/features/handoffs/crew-dock-store'
@@ -16,15 +17,15 @@ import type {
 import type { Handoff, LiveSessionInfo } from '../../../shared/types/ipc'
 import { ITEM_TITLE, KIND_LABEL, sinceText } from './room-labels'
 import type { RoomQueueRow } from './room-model'
-import { COMPACT } from './room-ui'
+import { HOSTED_FOCUS } from './room-ui'
+import { QueueMenu } from './QueueMenu'
+import type { ContextCommand } from '../command-palette/context-commands'
 import { RequestBody } from './RequestBody'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
 
-const SEV_COLOR = {
-  blocking: 'var(--color-danger)',
-  action: 'var(--color-warning)',
-  info: 'var(--color-info)',
-} as const
+// A atenção na Room tem um matiz só: o do mais bloqueante. O resto fica apagado.
+const sevColor = (item: AttentionItem) =>
+  item.severity === 'blocking' ? 'var(--color-flag-attention-fill)' : 'var(--color-text-dim)'
 
 const has = (item: AttentionItem, kind: AttentionItemAction['kind']) =>
   item.actions.some((a) => a.kind === kind)
@@ -38,17 +39,19 @@ export interface QueueSubject {
   live: LiveSessionInfo | null
 }
 
-// Barra lateral da severidade (protótipo C): a cor diz o quanto bloqueia.
+// Barra lateral da severidade (protótipo C): acesa só no que bloqueia. Só nas
+// linhas fechadas; no item aberto a severidade vai no ponto do cabeçalho.
 function SevBar({ item }: { item: AttentionItem }) {
   return (
     <span
       aria-hidden
-      className="absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-r-[3px]"
-      style={{ background: SEV_COLOR[item.severity] }}
+      className="absolute bottom-g2 left-0 top-g2 w-g1 rounded-r-control"
+      style={{ background: sevColor(item) }}
     />
   )
 }
 
+// Linha fechada: plana, recua diante do item aberto. A SevBar é a única cor dela.
 export function CollapsedItem({
   row,
   subject,
@@ -62,36 +65,25 @@ export function CollapsedItem({
 }) {
   const item = row.head
   return (
-    <li
-      data-testid="room-queue-row"
-      data-kind={item.kind}
-      className="relative rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)]"
-    >
+    <li data-testid="room-queue-row" data-kind={item.kind} className="relative">
       <SevBar item={item} />
       <button
         type="button"
         aria-expanded={false}
         onClick={onOpen}
-        className="flex w-full items-center gap-2.5 rounded-[10px] py-2.5 pl-4 pr-3.5 text-left hover:bg-[var(--color-surface-2)]"
+        className="focus-ring flex w-full items-center gap-g2 rounded-card py-g2 pl-g4 pr-g3 text-left transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active"
       >
-        <span
-          className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.05em]"
-          style={{ color: SEV_COLOR[item.severity] }}
-        >
-          {kindLabel(item)}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
+        <span className="shrink-0 text-caption text-text-dim">{kindLabel(item)}</span>
+        <span className="min-w-0 flex-1 truncate text-ui font-semibold">
           {ITEM_TITLE[item.kind as ProducedAttentionKind](subject.who)}
-          {subject.repo && (
-            <span className="ml-1.5 font-normal text-[var(--color-text-dim)]">{subject.repo}</span>
-          )}
+          {subject.repo && <span className="ml-g1 font-normal text-text-dim">{subject.repo}</span>}
         </span>
         {item.createdAt != null && (
-          <span className="shrink-0 text-[12px] tabular-nums text-[var(--color-text-dim)]">
+          <span className="shrink-0 text-label numeric-tabular text-text-dim">
             {sinceText(item.createdAt, now)}
           </span>
         )}
-        <span aria-hidden className="text-[12px] text-[var(--color-text-dim)]">
+        <span aria-hidden className="text-label text-text-dim">
           ›
         </span>
       </button>
@@ -107,47 +99,59 @@ interface OpenProps {
   onNext: () => void
 }
 
-// O item aberto: quem, por que agora, o corpo do kind e as ações que a projeção
-// deu. A Room não decide o que é possível: sem a AttentionItemAction, sem botão.
+// O item aberto é o primário da tela (o cartão "Sua vez"): quem, por que agora, o
+// corpo do kind e as ações que a projeção deu. A Room não decide o que é possível:
+// sem a AttentionItemAction, sem botão.
 export const OpenItem = forwardRef<HTMLDivElement, OpenProps>(function OpenItem(
   { row, subject, now, hasNext, onNext },
   headRef,
 ) {
   const item = row.head
   const headId = `room-item-${item.dedupKey}`
+  // No pedido o whyNow repete a pergunta do corpo: ele desce para o "Por que está aqui?".
+  const whyInDetails = item.kind === 'request'
+  const whyNow = stripUnsafeDisplay(item.whyNow)
   return (
     <li
       data-testid="room-queue-row"
       data-kind={item.kind}
-      className="relative rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] py-3 pl-4 pr-3.5"
+      className="animate-sheet-in motion-reduce:animate-none"
     >
-      <SevBar item={item} />
-      <div data-testid="room-queue-open" aria-labelledby={headId} role="group">
+      <Surface
+        material="elevated"
+        elevation={2}
+        radius="panel"
+        data-testid="room-queue-open"
+        aria-labelledby={headId}
+        role="group"
+        className="flex flex-col gap-g3 p-g5"
+        style={{ borderColor: 'var(--color-flag-attention-fill)' }}
+      >
         <div
           ref={headRef}
           tabIndex={-1}
           id={headId}
-          className="flex flex-wrap items-center gap-2 rounded-md"
+          className="focus-ring flex items-center gap-g2 rounded-control"
         >
           <span
-            className="text-[11px] font-semibold uppercase tracking-[0.05em]"
-            style={{ color: SEV_COLOR[item.severity] }}
-          >
-            {kindLabel(item)}
-          </span>
-          <span className="text-[12.5px] text-[var(--color-text-dim)]">
-            <b className="font-semibold text-[var(--color-text)]">{subject.who}</b>
+            aria-hidden
+            className="size-g2 shrink-0 rounded-full"
+            style={{ background: sevColor(item) }}
+          />
+          <span className="shrink-0 text-caption font-semibold text-text">{kindLabel(item)}</span>
+          <span className="min-w-0 truncate text-label text-text-dim">
+            {subject.who}
             {subject.repo && (
               <>
                 {' · '}
-                <span className="font-mono text-[11.5px]">{subject.repo}</span>
+                <span className="font-mono">{subject.repo}</span>
               </>
             )}
           </span>
           {item.createdAt != null && (
             <span
               data-src={item.kind === 'request' ? 'handoff_requests.created_at' : undefined}
-              className="ml-auto text-[12px] tabular-nums text-[var(--color-text-dim)]"
+              className="ml-auto shrink-0 whitespace-nowrap text-label numeric-tabular text-text-dim"
             >
               {sinceText(item.createdAt, now)}
             </span>
@@ -157,36 +161,39 @@ export const OpenItem = forwardRef<HTMLDivElement, OpenProps>(function OpenItem(
               type="button"
               onClick={onNext}
               title="Próximo item (J)"
-              className={`${item.createdAt == null ? 'ml-auto' : ''} rounded px-1 text-[12px] text-[var(--color-text-dim)] hover:text-[var(--color-text)]`}
+              className={`${item.createdAt == null ? 'ml-auto' : ''} focus-ring shrink-0 whitespace-nowrap rounded-control px-g1 text-label text-text-dim transition-colors duration-(--duration-fast) hover:text-text`}
             >
               próximo ›
             </button>
           )}
         </div>
-        <h3 className="mb-0.5 mt-1.5 text-[15px] font-semibold leading-snug">
-          {ITEM_TITLE[item.kind as ProducedAttentionKind](subject.who)}
-        </h3>
-        <p className="m-0 text-[13px] leading-[1.45] text-[var(--color-text-dim)]">
-          {stripUnsafeDisplay(item.whyNow)}
-        </p>
-        <ItemBody item={item} subject={subject} />
+        <div className="flex flex-col gap-g1">
+          <h3 className="m-0 text-headline text-text">
+            {ITEM_TITLE[item.kind as ProducedAttentionKind](subject.who)}
+          </h3>
+          {!whyInDetails && <p className="m-0 text-ui text-text-dim">{whyNow}</p>}
+        </div>
+        <div className="flex flex-col gap-g2">
+          <ItemBody item={item} subject={subject} />
+        </div>
         {row.also.length > 0 && (
-          <p className="mb-0 mt-2 text-[12px] text-[var(--color-text-dim)]">
+          <p className="m-0 text-label text-text-dim">
             também: {row.also.map(kindLabel).join(', ')}
           </p>
         )}
-        <details className="mt-1.5 text-[12px] text-[var(--color-text-dim)]">
-          <summary className="w-max cursor-pointer rounded hover:text-[var(--color-text)]">
+        <details className="text-caption text-text-dim">
+          <summary className="focus-ring w-max cursor-pointer rounded-control transition-colors duration-(--duration-fast) hover:text-text">
             Por que está aqui?
           </summary>
-          <dl className="mb-0 mt-1.5 grid grid-cols-[auto_1fr] gap-x-2.5 gap-y-[3px]">
+          {whyInDetails && <p className="mb-0 mt-g1 text-text">{whyNow}</p>}
+          <dl className="mb-0 mt-g1 grid grid-cols-[auto_1fr] gap-x-g2 gap-y-g1">
             <dt>Entrou</dt>
-            <dd className="m-0 text-[var(--color-text)]">{item.entryRule}</dd>
+            <dd className="m-0 text-text">{item.entryRule}</dd>
             <dt>Sai quando</dt>
-            <dd className="m-0 text-[var(--color-text)]">{item.exitRule}</dd>
+            <dd className="m-0 text-text">{item.exitRule}</dd>
           </dl>
         </details>
-      </div>
+      </Surface>
     </li>
   )
 })
@@ -195,11 +202,11 @@ function ItemBody({ item, subject }: { item: AttentionItem; subject: QueueSubjec
   // Remonta ao trocar de item: o rascunho e o "Enviando…" são do item, não da fila.
   switch (item.kind) {
     case 'child_question':
-      return <QuestionBody key={item.dedupKey} item={item} handoff={subject.handoff} />
+      return <QuestionBody key={item.dedupKey} item={item} subject={subject} />
     case 'session_menu':
       return <MenuBody key={item.dedupKey} item={item} subject={subject} />
     case 'request':
-      return <RequestBody key={item.dedupKey} item={item} />
+      return <RequestBody key={item.dedupKey} item={item} who={subject.who} />
     default:
       return <ActionsBody key={item.dedupKey} item={item} subject={subject} />
   }
@@ -224,10 +231,19 @@ function useAction() {
   return { busy, error, run }
 }
 
-function Feedback({ error }: { error: string | null }) {
+type Action = ReturnType<typeof useAction>
+
+// O Dispensar mora no "…": o "carregando" dele aparece aqui, já que o menu fecha.
+function Feedback({ busy, error }: { busy: string | null; error: string | null }) {
+  if (busy === 'dismiss')
+    return (
+      <span role="status" className="text-label text-text-dim">
+        Dispensando…
+      </span>
+    )
   if (!error) return null
   return (
-    <span role="status" className="text-[12.5px] text-[var(--color-danger)]">
+    <span role="status" className="text-label text-danger">
       {error}
     </span>
   )
@@ -238,15 +254,75 @@ function openTerminal(item: AttentionItem, subject: QueueSubject) {
   else if (subject.live?.ccSessionId) openSessionByCc(subject.live.ccSessionId)
 }
 
-function QuestionBody({ item, handoff }: { item: AttentionItem; handoff: Handoff | null }) {
+type MoreAction = 'peek' | 'terminal' | 'dismiss' | 'end'
+
+// As ações secundárias do corpo, no "…". Cada corpo oferece as mesmas de antes
+// (`offer`); a projeção decide quais existem. Nenhuma → sem trigger.
+function ItemMore({
+  item,
+  subject,
+  offer,
+  action,
+}: {
+  item: AttentionItem
+  subject: QueueSubject
+  offer: readonly MoreAction[]
+  action?: Action
+}) {
+  const available: Record<MoreAction, boolean> = {
+    peek: !!item.handoffId,
+    terminal: has(item, 'open_session'),
+    dismiss: !!action && has(item, 'dismiss') && !!item.handoffId,
+    end: has(item, 'kill_session') && !!item.sessionId,
+  }
+  const shown = new Set(offer.filter((a) => available[a]))
+  if (shown.size === 0) return null
+  const commands: ContextCommand[] = []
+  if (shown.has('peek')) {
+    commands.push({ icon: Eye, label: 'Peek', run: () => useCrewDockStore.getState().openPeek(item.handoffId!) })
+  }
+  if (shown.has('terminal')) {
+    commands.push({ icon: SquareTerminal, label: 'Abrir terminal', run: () => openTerminal(item, subject) })
+  }
+  if (shown.has('dismiss') && action) {
+    commands.push({
+      icon: X,
+      label: 'Dispensar',
+      run: () => void action.run('dismiss', () => useHandoffsStore.getState().dismiss(item.handoffId!)),
+    })
+  }
+  if (shown.has('end')) {
+    commands.push({
+      icon: Power,
+      label: 'Encerrar sessão',
+      danger: true,
+      run: () => endSessionAsked(item.sessionId!),
+    })
+  }
+  return (
+    <div className="ml-auto flex">
+      <QueueMenu
+        id={item.dedupKey}
+        who={subject.who}
+        testId="room-item-more"
+        disabled={!!action?.busy}
+        commands={commands}
+      />
+    </div>
+  )
+}
+
+function QuestionBody({ item, subject }: { item: AttentionItem; subject: QueueSubject }) {
+  const handoff = subject.handoff
   const [text, setText] = useState('')
-  const { busy, error, run } = useAction()
+  const action = useAction()
+  const { busy, error, run } = action
   const question = handoff?.pendingQuestion
   const canSend = has(item, 'send_message') && !!handoff && text.trim().length > 0
   return (
     <>
       {question && (
-        <div className="mt-2.5 whitespace-pre-wrap rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-2 font-mono text-[12px] leading-relaxed">
+        <div className="whitespace-pre-wrap rounded-card border border-hairline bg-[var(--color-bg)] p-g2 font-mono text-label">
           {stripUnsafeDisplay(question)}
         </div>
       )}
@@ -256,12 +332,13 @@ function QuestionBody({ item, handoff }: { item: AttentionItem; handoff: Handoff
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={3}
-        className="mt-2 w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-2 text-[13px] text-[var(--color-text)] placeholder:text-[var(--color-text-dim)]"
+        className="focus-ring w-full resize-y rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] p-g2 text-ui text-text placeholder:text-text-dim"
       />
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-g2">
         {has(item, 'send_message') && (
           <Button
-            className={COMPACT}
+            variant="primary"
+            size="sm"
             disabled={!canSend}
             loading={busy === 'reply'}
             onClick={() =>
@@ -276,9 +353,8 @@ function QuestionBody({ item, handoff }: { item: AttentionItem; handoff: Handoff
             {busy === 'reply' ? 'Enviando…' : 'Responder e retomar'}
           </Button>
         )}
-        <PeekButton item={item} />
-        <DismissButton item={item} run={run} busy={busy} />
-        <Feedback error={error} />
+        <Feedback busy={busy} error={error} />
+        <ItemMore item={item} subject={subject} offer={['peek', 'dismiss']} action={action} />
       </div>
     </>
   )
@@ -288,20 +364,18 @@ function MenuBody({ item, subject }: { item: AttentionItem; subject: QueueSubjec
   const panelItem = peekAttentionItem(subject.live, subject.handoff)
   return (
     <>
-      <div className="mt-2.5 flex flex-col gap-1.5 text-[12.5px]">
+      <div className={`flex flex-col gap-g1 text-label ${HOSTED_FOCUS}`}>
         {panelItem ? (
           <AttentionMenuPanel item={panelItem} />
         ) : (
-          <p className="m-0 text-[var(--color-text-dim)]">
+          <p className="m-0 text-text-dim">
             Sem a tela ao vivo desta sessão aqui: abra-a para responder.
           </p>
         )}
       </div>
       {has(item, 'open_session') && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <Button variant="ghost" className={COMPACT} onClick={() => openTerminal(item, subject)}>
-            Abrir terminal
-          </Button>
+        <div className="flex flex-wrap items-center gap-g2">
+          <ItemMore item={item} subject={subject} offer={['terminal']} />
         </div>
       )}
     </>
@@ -309,73 +383,27 @@ function MenuBody({ item, subject }: { item: AttentionItem; subject: QueueSubjec
 }
 
 function ActionsBody({ item, subject }: { item: AttentionItem; subject: QueueSubject }) {
-  const { busy, error, run } = useAction()
+  const action = useAction()
+  const { busy, error, run } = action
   return (
-    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-g2">
       {has(item, 'reopen_child') && (
         <Button
-          className={COMPACT}
+          variant="primary"
+          size="sm"
           loading={busy === 'resume'}
           onClick={() => void run('resume', () => handoffsApi.resume(item.handoffId!))}
         >
           {busy === 'resume' ? 'Retomando…' : 'Retomar'}
         </Button>
       )}
-      <PeekButton item={item} />
-      {has(item, 'open_session') && (
-        <Button variant="ghost" className={COMPACT} onClick={() => openTerminal(item, subject)}>
-          Abrir terminal
-        </Button>
-      )}
-      <DismissButton item={item} run={run} busy={busy} />
-      {has(item, 'kill_session') && item.sessionId && (
-        // O Encerrar do app (com a janela de desfazer), não um kill seco.
-        <Button
-          variant="danger"
-          className={COMPACT}
-          onClick={() => endSessionAsked(item.sessionId!)}
-        >
-          Encerrar sessão
-        </Button>
-      )}
-      <Feedback error={error} />
+      <Feedback busy={busy} error={error} />
+      <ItemMore
+        item={item}
+        subject={subject}
+        offer={['peek', 'terminal', 'dismiss', 'end']}
+        action={action}
+      />
     </div>
-  )
-}
-
-function PeekButton({ item }: { item: AttentionItem }) {
-  if (!item.handoffId) return null
-  return (
-    <Button
-      variant="ghost"
-      className={COMPACT}
-      onClick={() => useCrewDockStore.getState().openPeek(item.handoffId!)}
-    >
-      Peek
-    </Button>
-  )
-}
-
-function DismissButton({
-  item,
-  run,
-  busy,
-}: {
-  item: AttentionItem
-  run: (name: string, fn: () => Promise<unknown>) => Promise<void>
-  busy: string | null
-}) {
-  if (!has(item, 'dismiss') || !item.handoffId) return null
-  return (
-    <Button
-      variant="ghost"
-      className={COMPACT}
-      loading={busy === 'dismiss'}
-      onClick={() =>
-        void run('dismiss', () => useHandoffsStore.getState().dismiss(item.handoffId!))
-      }
-    >
-      Dispensar
-    </Button>
   )
 }

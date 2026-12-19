@@ -192,17 +192,17 @@ export function AskClaudeComposer() {
     <div
       role="dialog"
       aria-label="Ask Claude"
-      className="pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex justify-center p-3"
+      className="pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex justify-center p-g3"
     >
-      <div className="flex w-full max-w-3xl flex-col gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-lg">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-text-dim)]">
+      <div className="flex w-full max-w-3xl flex-col gap-g2 rounded-panel border border-[var(--color-border)] material-floating p-g3 shadow-elevation-2">
+        <div className="flex flex-wrap items-center gap-[6px] text-label text-[var(--color-text-dim)]">
           <Icon as={Sparkles} size={13} className="text-[var(--color-accent)]" />
           {ctx.artboardName ? (
             <button
               type="button"
               onClick={() => ctx.artboardId && fitToArtboard(ctx.artboardId)}
               title="Enquadrar artboard"
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] px-2 py-0.5 hover:text-[var(--color-text)]"
+              className="inline-flex items-center gap-g1 rounded-full border border-[var(--color-border)] px-g2 py-g0h hover:text-[var(--color-text)]"
             >
               <Icon as={Frame} size={11} />
               {ctx.artboardName}
@@ -215,7 +215,7 @@ export function AskClaudeComposer() {
           {ctx.selection.map((item) => (
             <span
               key={item.id}
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] px-2 py-0.5"
+              className="inline-flex items-center gap-g1 rounded-full border border-[var(--color-border)] px-g2 py-g0h"
               title={`${item.tag}#${item.id}`}
             >
               <Icon as={Layers} size={11} />
@@ -227,7 +227,7 @@ export function AskClaudeComposer() {
             type="button"
             onClick={close}
             title="Fechar (Esc)"
-            className="rounded-md p-1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+            className="rounded-control p-g1 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
           >
             <Icon as={X} size={13} />
           </button>
@@ -245,10 +245,10 @@ export function AskClaudeComposer() {
               ? 'Crie a landing page de … (Enter envia, Shift+Enter quebra linha)'
               : 'O que Claude deve fazer neste design? Enter envia, Shift+Enter quebra linha'
           }
-          className="w-full resize-none rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] focus:border-[var(--color-accent)]"
+          className="w-full resize-none rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2 text-ui text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] focus:border-[var(--color-accent)]"
         />
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-g2">
           <SessionPicker
             targets={targets}
             value={target}
@@ -260,7 +260,7 @@ export function AskClaudeComposer() {
             <div
               role="radiogroup"
               aria-label="Modo de envio"
-              className="inline-flex overflow-hidden rounded-full border border-[var(--color-border)] text-xs"
+              className="inline-flex overflow-hidden rounded-full border border-[var(--color-border)] text-label"
             >
               {(
                 [
@@ -274,7 +274,7 @@ export function AskClaudeComposer() {
                   role="radio"
                   aria-checked={submit === opt.value}
                   onClick={() => setSubmit(opt.value)}
-                  className={`px-2.5 py-1 transition ${
+                  className={`px-[10px] py-g1 transition ${
                     submit === opt.value
                       ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]'
                       : 'text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -290,8 +290,7 @@ export function AskClaudeComposer() {
             type="button"
             disabled={busy || !text.trim()}
             onClick={() => void send()}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-[var(--color-bg)] transition disabled:opacity-50"
-            style={{ background: 'var(--gradient-brand)' }}
+            className="inline-flex items-center gap-[6px] rounded-full px-g3 py-g1 text-label font-medium focus-ring bg-accent-solid text-on-accent-solid transition disabled:opacity-50"
           >
             <Icon as={Send} size={12} />
             {target ? (submit ? 'Enviar' : 'Inserir') : 'Abrir sessão'}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Button } from '@/components/ui/Button'
+import { Button } from '@/components/ui/primitives'
 import { chatApi, roomApi } from '@/lib/ipc'
 import { useAppStore } from '@/store/appStore'
 import type { MotherPreflight } from '../../../shared/types/feature-room'
@@ -233,39 +233,39 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
       aria-labelledby={heading ? `${ids}-h` : undefined}
       aria-busy={busy || undefined}
       onSubmit={submit}
-      className="flex w-full max-w-[560px] flex-col gap-3 rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
+      className="flex w-full max-w-[560px] flex-col gap-g3 rounded-panel border border-[var(--color-border)] bg-[var(--color-surface)] p-g4"
     >
       {heading && (
         <div>
-          <h2 id={`${ids}-h`} className="m-0 text-[17px] font-semibold">
+          <h2 id={`${ids}-h`} className="m-0 text-headline font-semibold">
             Esta feature ainda não tem uma mãe
           </h2>
-          <p className="mb-0 mt-1 text-[13.5px] text-[var(--color-text-dim)]">
+          <p className="mb-0 mt-g1 text-ui text-[var(--color-text-dim)]">
             A mãe é com quem você conversa: ela planeja, abre filhas por repo e te traz só o que
             precisa de decisão.
           </p>
         </div>
       )}
 
-      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0" disabled={busy}>
-        <legend className="mb-1.5 p-0 text-[12.5px]">Repo onde a mãe roda</legend>
+      <fieldset className="m-0 flex flex-col gap-g1 border-0 p-0" disabled={busy}>
+        <legend className="mb-g1 p-0 text-label">Repo onde a mãe roda</legend>
         {preflight === null && !preflightFailed && (
-          <span className="text-[12.5px] text-[var(--color-text-dim)]">Lendo os repos…</span>
+          <span className="text-label text-[var(--color-text-dim)]">Lendo os repos…</span>
         )}
         {preflightFailed && (
-          <span role="alert" className="text-[12.5px] text-[var(--color-danger)]">
+          <span role="alert" className="text-label text-[var(--color-danger)]">
             Não foi possível ler os repos da feature.
           </span>
         )}
         {preflight && repos.length === 0 && (
           <span
-            className="text-[12.5px] text-[var(--color-text-dim)]"
+            className="text-label text-[var(--color-text-dim)]"
             data-testid="start-mother-no-repo"
           >
             Vincule um repo à feature para iniciar a mãe nele.
           </span>
         )}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-g1">
           {repos.map((r) => (
             <button
               key={r.repoId}
@@ -274,10 +274,10 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
               data-testid="start-mother-repo"
               title={r.hasWorktree ? 'Roda no worktree da feature' : 'Roda na raiz do repo'}
               onClick={() => setRepoId(r.repoId)}
-              className={`rounded-md border px-2.5 py-1 font-mono text-[12.5px] ${
+              className={`focus-ring rounded-control border px-g2 py-g1 font-mono text-label transition-colors duration-(--duration-fast) ${
                 r.repoId === repoId
                   ? 'border-[var(--color-accent)] text-[var(--color-text)]'
-                  : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
+                  : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:bg-fill-hover hover:text-text active:bg-fill-active'
               }`}
             >
               {stripUnsafeDisplay(r.label)}
@@ -286,7 +286,7 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
         </div>
       </fieldset>
 
-      <label className="flex flex-col gap-1.5 text-[12.5px]">
+      <label className="flex flex-col gap-g1 text-label">
         Objetivo (vem da feature, pode ajustar)
         <textarea
           data-testid="start-mother-purpose"
@@ -300,11 +300,11 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
             setPurpose(e.target.value)
             if (error === EMPTY_PURPOSE_ERROR) setError(null)
           }}
-          className="resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-[13.5px] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+          className="focus-ring resize-y rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2 text-ui text-[var(--color-text)]"
         />
       </label>
 
-      <p className="m-0 rounded-md border border-dashed border-[var(--color-border)] px-3 py-2 text-[12px] text-[var(--color-text-dim)]">
+      <p className="m-0 rounded-control border border-dashed border-[var(--color-border)] px-g3 py-g2 text-label text-[var(--color-text-dim)]">
         <b className="text-[var(--color-text)]">Já vai junto:</b> arquitetura do repo · contexto da
         feature (objetivo, OKR, pulso) · regras de orquestração da mãe (MCP Pitwall). Nasce ligada a{' '}
         <b className="text-[var(--color-text)]">{featureTitle}</b>
@@ -321,7 +321,7 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
         <p
           role="alert"
           data-testid="start-mother-blocked"
-          className="m-0 text-[12.5px] text-[var(--color-danger)]"
+          className="m-0 text-label text-[var(--color-danger)]"
         >
           {preflight?.mcpBlockReason}
         </p>
@@ -331,7 +331,7 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
           id={`${ids}-err`}
           role="alert"
           data-testid="start-mother-error"
-          className="m-0 text-[12.5px] text-[var(--color-danger)]"
+          className="m-0 text-label text-[var(--color-danger)]"
         >
           {error}
         </p>
@@ -340,7 +340,7 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
       {pending && (
         <ol
           data-testid="start-mother-steps"
-          className="m-0 flex list-none flex-col gap-1 p-0 text-[12.5px]"
+          className="m-0 flex list-none flex-col gap-g1 p-0 text-label"
         >
           {STEPS.map((s, i) => {
             const state =
@@ -378,17 +378,17 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
         <p
           role="alert"
           data-testid="start-mother-failure"
-          className="m-0 text-[12.5px] text-[var(--color-danger)]"
+          className="m-0 text-label text-[var(--color-danger)]"
         >
           {stripUnsafeDisplay(failure)}
         </p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-g2">
         {failure && (
           <Button
             type="button"
-            variant="ghost"
+            variant="secondary"
             data-testid="start-mother-dismiss"
             onClick={() => {
               useFeatureRoomStore.getState().setPendingMother(null)
@@ -399,7 +399,7 @@ export function StartMotherCard({ featureId, featureTitle, onStarted, heading = 
           </Button>
         )}
         {error && !busy && error !== EMPTY_PURPOSE_ERROR && (
-          <Button type="submit" variant="ghost" data-testid="start-mother-retry">
+          <Button type="submit" variant="secondary" data-testid="start-mother-retry">
             Tentar de novo
           </Button>
         )}

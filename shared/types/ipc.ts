@@ -384,6 +384,7 @@ export interface CreateHandoffInput {
 // quem a encerra é o humano, quando quiser.
 
 export interface DistillBatonInput {
+  localOnly?: boolean
   // cc_session_id da sessão a destilar.
   ccSessionId: string
   // Contexto que o humano acrescenta antes de destilar; prevalece sobre o inferido
@@ -392,8 +393,10 @@ export interface DistillBatonInput {
 }
 
 export interface PassBatonInput {
-  // cc_session_id da ANTECESSORA.
-  ccSessionId: string
+  provider?: AgentProviderId
+  // Codex has no Claude transcript id. Resolve its internal session instead.
+  ccSessionId?: string
+  codexSessionId?: string
   // Briefing já destilado E editado/aprovado pelo humano — o main não destila de
   // novo (isso descartaria a edição dele).
   briefing: string

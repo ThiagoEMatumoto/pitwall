@@ -41,7 +41,7 @@ function SizingRow({ axis, target }: { axis: Axis; target: InspectorTarget }) {
   const key = `${target.nodes[0].id}:${axis}`
   return (
     <Row label={axis === 'width' ? 'Largura' : 'Altura'}>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-g1">
         <Segmented
           value={sizing.mode}
           options={SIZING_OPTIONS}
@@ -87,7 +87,7 @@ export function LayoutSection({ target }: Props) {
       </Row>
       {pos.mode !== 'static' && (
         <Row label="Offset">
-          <div className="flex gap-1">
+          <div className="flex gap-g1">
             <NumberField
               label="X"
               value={pos.left}
@@ -106,8 +106,8 @@ export function LayoutSection({ target }: Props) {
       <SizingRow axis="width" target={target} />
       <SizingRow axis="height" target={target} />
 
-      <div className="mt-1 flex items-center justify-between">
-        <span className="text-[11px] text-[var(--color-text-dim)]">Auto layout</span>
+      <div className="mt-g1 flex items-center justify-between">
+        <span className="text-caption text-[var(--color-text-dim)]">Auto layout</span>
         <input
           type="checkbox"
           checked={layout.enabled}
@@ -136,7 +136,7 @@ export function LayoutSection({ target }: Props) {
             />
           </Row>
           <Row label="Padding">
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 gap-g1">
               {PADDING_SIDES.map((side, i) => (
                 <NumberField
                   key={side}

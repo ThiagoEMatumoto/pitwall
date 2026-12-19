@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/primitives'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFeatureRoomStore } from '@/features/feature-room/feature-room-store'
 import { markRoomHintSeen, roomHintText, roomHintSeen } from '@/features/feature-room/room-hint'
@@ -354,7 +355,7 @@ function SwitcherOverlay({
     <div
       ref={overlayRef}
       data-modal-overlay
-      className="fixed inset-0 z-[1100] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[1100] flex items-center justify-center p-g4"
       data-testid="feature-switcher"
     >
       <div
@@ -369,17 +370,17 @@ function SwitcherOverlay({
         }}
       />
       {/* A dica fica fora da rolagem: com muitas features ela sumia no fim da lista. */}
-      <div className="relative flex w-[36rem] max-w-full flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
+      <div className="relative flex w-[36rem] max-w-full flex-col overflow-hidden rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] shadow-elevation-3">
         <div
           data-testid="feature-switcher-hint"
-          className="shrink-0 border-b border-[var(--color-border)] px-3 py-2 text-[11px] text-[var(--color-text-dim)]"
+          className="shrink-0 border-b border-[var(--color-border)] px-g3 py-g2 text-caption text-[var(--color-text-dim)]"
         >
           {hint}
         </div>
         {roomHint && (
           <div
             data-testid="feature-switcher-room-hint"
-            className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-accent)]/10 px-3 py-1.5 text-[11px] text-[var(--color-text)]"
+            className="shrink-0 border-b border-[var(--color-border)] bg-[var(--color-accent)]/10 px-g3 py-g1 text-caption text-[var(--color-text)]"
           >
             {roomHintText([modLabel, keyLabel].filter(Boolean).join('+'))}
           </div>
@@ -391,7 +392,7 @@ function SwitcherOverlay({
           aria-activedescendant={activeKey ? optionId(activeKey) : undefined}
           tabIndex={-1}
           // 8 linhas à vista (estilo Alt+Tab): o resto rola, e a ativa entra na vista.
-          className="flex flex-col gap-0.5 overflow-y-auto p-1.5 outline-none"
+          className="flex flex-col gap-g0h overflow-y-auto p-g1 outline-none"
           style={{ maxHeight: `calc(${VISIBLE_ROWS} * ${ROW_REM}rem + 0.75rem)` }}
         >
           {shown.map((entry) => (
@@ -429,7 +430,7 @@ function SwitcherOption({ entry, active }: { entry: SwitcherEntry; active: boole
       title={tooltip}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => confirmKey?.(entry.key)}
-      className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-[12px] ${
+      className={`flex shrink-0 cursor-pointer items-center gap-g2 rounded-control border px-g2 text-label ${
         active
           ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/15'
           : 'border-transparent hover:bg-[var(--color-surface-2)]'
@@ -444,14 +445,14 @@ function SwitcherOption({ entry, active }: { entry: SwitcherEntry; active: boole
         {entry.title}
       </span>
       <span
-        className="min-w-0 flex-1 truncate text-[11px] text-[var(--color-text-dim)]"
+        className="min-w-0 flex-1 truncate text-caption text-[var(--color-text-dim)]"
         data-testid="feature-switcher-pulse"
       >
         {entry.pulse}
       </span>
       {entry.motherId && (
         <span
-          className="flex max-w-[30%] shrink-0 items-center gap-1 text-[11px] text-[var(--color-text-dim)]"
+          className="flex max-w-[30%] shrink-0 items-center gap-g1 text-caption text-[var(--color-text-dim)]"
           data-testid="feature-switcher-mother"
         >
           <Icon as={Crown} size={11} />
@@ -459,7 +460,7 @@ function SwitcherOption({ entry, active }: { entry: SwitcherEntry; active: boole
           {entry.motherTone && (
             <span
               aria-hidden
-              className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+              className="inline-block h-g1 w-g1 shrink-0 rounded-full"
               style={{ background: TONE_COLOR[entry.motherTone] }}
             />
           )}
@@ -468,7 +469,7 @@ function SwitcherOption({ entry, active }: { entry: SwitcherEntry; active: boole
       {/* Só o que tem: "0 trabalhando · 0 precisa de você" em toda linha era ruído. */}
       {entry.working > 0 && (
         <span
-          className="shrink-0 tabular-nums text-[11px] text-[var(--color-text-dim)]"
+          className="shrink-0 tabular-nums text-caption text-[var(--color-text-dim)]"
           title={`${entry.working} trabalhando`}
           data-testid="feature-switcher-working"
         >
@@ -477,7 +478,7 @@ function SwitcherOption({ entry, active }: { entry: SwitcherEntry; active: boole
       )}
       {entry.needsYou > 0 && (
         <span
-          className="shrink-0 rounded-full px-1.5 text-[10px] font-semibold tabular-nums text-[var(--color-bg)]"
+          className="shrink-0 rounded-full px-g1 text-caption font-semibold tabular-nums text-[var(--color-bg)]"
           style={{ background: TONE_COLOR['needs-you'] }}
           title={`${entry.needsYou} precisa de você`}
           data-testid="feature-switcher-attention"
@@ -492,7 +493,7 @@ function SwitcherOption({ entry, active }: { entry: SwitcherEntry; active: boole
 // Onde o usuário descobre o atalho: a barra do mapa. Clicar abre o seletor sem
 // modificador segurado (Enter ou clique confirma).
 const BUTTON_CLASS =
-  'pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[12px] text-[var(--color-text-dim)] shadow-lg transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
+  'pointer-events-auto flex shrink-0 items-center gap-g1 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-g2 py-g1 text-label text-[var(--color-text-dim)] shadow-elevation-2 transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
 
 export function FeatureSwitcherButton({ className = BUTTON_CLASS }: { className?: string }) {
   const overrides = useKeybindingsStore((s) => s.overrides)
@@ -502,7 +503,7 @@ export function FeatureSwitcherButton({ className = BUTTON_CLASS }: { className?
   const note = switcherKeyNote(combo)
   const label = `Trocar feature (${shortcut}${note ? `, ${note}` : ''})`
   return (
-    <button
+    <Button variant="ghost" size="sm"
       type="button"
       data-testid="map-feature-switcher"
       onClick={() => openFromButton?.('map-button')}
@@ -513,7 +514,7 @@ export function FeatureSwitcherButton({ className = BUTTON_CLASS }: { className?
       <Icon as={Layers} size={13} />
       <span className="@max-3xl:hidden">Trocar feature</span>
       <Kbd>{shortcut}</Kbd>
-    </button>
+    </Button>
   )
 }
 

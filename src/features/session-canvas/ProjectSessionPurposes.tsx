@@ -37,11 +37,11 @@ export function ProjectSessionPurposes({ projectId }: { projectId: string }) {
   if (tree.length === 0) return null
 
   return (
-    <div className="ml-4 mt-1 border-t border-[var(--color-border)]/40 pt-1">
-      <div className="px-1 py-1 text-[10px] font-medium uppercase tracking-wide text-[var(--color-text-dim)]">
+    <div className="ml-g4 mt-g1 border-t border-[var(--color-border)]/40 pt-g1">
+      <div className="px-g1 py-g1 text-caption font-medium font-medium text-[var(--color-text-dim)]">
         Sessões ({total})
       </div>
-      <ul className="flex flex-col gap-px text-xs">
+      <ul className="flex flex-col gap-px text-caption">
         {tree.map((item) => (
           <SessionTreeRow key={item.sessionId} item={item} depth={0} />
         ))}
@@ -59,7 +59,7 @@ function SessionTreeRow({ item, depth }: { item: SessionTreeItem; depth: number 
     <li data-testid="sidebar-session-item" data-session-id={item.sessionId} data-depth={depth}>
       {item.node ? (
         <>
-          <div className="group flex min-w-0 items-start gap-0.5">
+          <div className="group flex min-w-0 items-start gap-g0h">
             <SessionButton node={item.node} needsYou={item.needsYou} />
             <MotherPinToggle
               pinned={item.node.isPinnedMother === true}
@@ -71,8 +71,8 @@ function SessionTreeRow({ item, depth }: { item: SessionTreeItem; depth: number 
               size={11}
               className={
                 item.node.isPinnedMother
-                  ? 'mt-0.5'
-                  : 'mt-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                  ? 'mt-g0h'
+                  : 'mt-g0h opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
               }
             />
           </div>
@@ -81,10 +81,10 @@ function SessionTreeRow({ item, depth }: { item: SessionTreeItem; depth: number 
       ) : (
         <div
           data-testid="sidebar-session-ghost-mother"
-          className="truncate px-1 py-1 text-[var(--color-text-dim)]"
+          className="truncate px-g1 py-g1 text-[var(--color-text-dim)]"
           title="A mãe destas filhas não está viva neste projeto"
         >
-          {item.title} <span className="text-[10px]">(mãe encerrada)</span>
+          {item.title} <span className="text-caption">(mãe encerrada)</span>
         </div>
       )}
       {hasChildren && (
@@ -93,7 +93,7 @@ function SessionTreeRow({ item, depth }: { item: SessionTreeItem; depth: number 
           data-testid="sidebar-session-children-toggle"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-          className="ml-1 flex items-center gap-1 rounded px-1 text-[10px] text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+          className="focus-ring ml-g1 flex items-center gap-g1 rounded-control px-g1 text-caption text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
         >
           <Icon as={expanded ? ChevronDown : ChevronRight} size={10} />
           <span data-testid="sidebar-session-children-summary">{childrenSummary(item)}</span>
@@ -102,7 +102,7 @@ function SessionTreeRow({ item, depth }: { item: SessionTreeItem; depth: number 
       {shown.length > 0 && (
         <ul
           data-testid="sidebar-session-children"
-          className="ml-2 flex flex-col gap-px border-l border-[var(--color-border)] pl-2"
+          className="ml-g2 flex flex-col gap-px border-l border-[var(--color-border)] pl-g2"
         >
           {shown.map((c) => (
             <SessionTreeRow key={c.sessionId} item={c} depth={depth + 1} />
@@ -131,11 +131,11 @@ function SessionButton({ node, needsYou }: { node: SessionGraphNode; needsYou: b
       disabled={!hasLive}
       onClick={() => openSessionById(node.sessionId)}
       title={node.purpose ?? undefined}
-      className={`flex w-full min-w-0 flex-col rounded px-1 py-1 text-left transition hover:bg-[var(--color-surface-2)] ${
+      className={`focus-ring flex w-full min-w-0 flex-col rounded-control px-g1 py-g1 text-left transition hover:bg-[var(--color-surface-2)] ${
         needsYou ? 'bg-[var(--color-warning)]/10' : ''
       }`}
     >
-      <span className="flex min-w-0 items-center gap-1 text-[var(--color-text)]">
+      <span className="flex min-w-0 items-center gap-g1 text-[var(--color-text)]">
         <span className="truncate">
           {node.title}
           {node.repoLabel && (
@@ -145,7 +145,7 @@ function SessionButton({ node, needsYou }: { node: SessionGraphNode; needsYou: b
         {badge && (
           <span
             data-testid="sidebar-session-attention"
-            className="shrink-0 rounded-full border border-[var(--color-warning)] px-1.5 text-[10px] leading-4 text-[var(--color-warning)]"
+            className="shrink-0 rounded-full border border-[var(--color-warning)] px-g1 text-caption leading-(--text-caption--line-height) text-[var(--color-warning)]"
           >
             {badge}
           </span>
@@ -154,7 +154,7 @@ function SessionButton({ node, needsYou }: { node: SessionGraphNode; needsYou: b
       {node.purpose && (
         <span
           data-testid="sidebar-session-purpose"
-          className="truncate text-[11px] text-[var(--color-text-dim)]"
+          className="truncate text-caption text-[var(--color-text-dim)]"
         >
           {node.purpose}
         </span>

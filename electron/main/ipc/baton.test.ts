@@ -70,6 +70,7 @@ vi.mock('../services/db', () => ({
 }))
 
 const spawns: Array<{ sessionId: string; innerCmd: string; cwd: string }> = []
+let codexRunning = false
 const killed: unknown[][] = []
 vi.mock('../services/pty-manager', () => ({
   ptyManager: {
@@ -79,7 +80,7 @@ vi.mock('../services/pty-manager', () => ({
     kill: (...args: unknown[]) => {
       killed.push(args)
     },
-    isRunning: () => false,
+    isRunning: () => codexRunning,
     runningIds: () => [],
     spawn: (opts: { sessionId: string; args: string[]; cwd: string }) => {
       spawns.push({ sessionId: opts.sessionId, innerCmd: opts.args.join(' '), cwd: opts.cwd })
@@ -100,7 +101,7 @@ vi.mock('../services/notify', () => ({
   broadcast: (channel: string, payload: unknown) => broadcasts.push([channel, payload]),
 }))
 vi.mock('../services/session-activity', () => ({
-  sessionActivityService: {},
+  sessionActivityService: { trackPty: vi.fn() },
   findTranscriptPath: () => null,
   buildSessionsFileIndex: () => sessionFiles,
   readTranscriptTitle: () => null,
@@ -507,6 +508,43 @@ describe('baton:pass — antecessora é mãe', () => {
     resetSeams()
     predecessor({ title: 'ana-mission-control' })
     asMother()
+  })
+
+  it('abre a mãe Codex sem turno automático e preserva quatro filhas via MCP', async () => {
+    motherHandoffs.push(
+      ...motherHandoffs.map((h) => ({
+        ...h,
+        id: h.id + 'b',
+        childSessionId: h.childSessionId + 'b',
+      })),
+    )
+    codexRunning = true
+    const started = pass({ provider: 'codex' })
+    expect(transferMother).not.toHaveBeenCalled()
+    expect(() => pass()).toThrow('Transferência em andamento')
+    const result = await started
+    codexRunning = false
+    expect(result.relinkedChildren).toBe(4)
+    expect(spawns[0].innerCmd).toContain('codex')
+    const cmd = spawns[0].innerCmd
+    expect(cmd).not.toContain('handoff_list')
+    expect(cmd).not.toContain('--session-id')
+    const value = cmd.match(/'developer_instructions=(".*?")'$/)![1]
+    const path = JSON.parse(JSON.parse(value).match(/em (".*?")\./)[1])
+    expect(readFileSync(path, 'utf8')).toContain('handoff_list')
+  })
+
+  it('mantém os vínculos se o Codex encerrar logo após o spawn', async () => {
+    await expect(pass({ provider: 'codex' })).rejects.toThrow('encerrou')
+    expect(transferMother).not.toHaveBeenCalled()
+  })
+
+  it('aceita uma origem Codex pelo id interno e recusa origem ambígua', () => {
+    expect(() => pass({ codexSessionId: 'sess-antiga' })).toThrow('Origem')
+    expect(spawns).toHaveLength(0)
+    const result = pass({ ccSessionId: undefined, codexSessionId: 'sess-antiga' })
+    expect(result.relinkedChildren).toBe(2)
+    expect(spawns[0].innerCmd).toContain('--session-id')
   })
 
   it('relinka os handoffs da antecessora para a sucessora', () => {

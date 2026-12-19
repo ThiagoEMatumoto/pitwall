@@ -10,7 +10,7 @@ import {
 import { diagramsApi } from '@/lib/ipc'
 import { showToast } from '@/features/notifications/toast-store'
 import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Sheet } from '@/components/ui/primitives/Sheet'
 import { Icon } from '@/components/ui/Icon'
 
 const CATEGORY_ORDER: DiagramLibraryCategory[] = [
@@ -105,52 +105,52 @@ export function LibraryCatalogDialog({ open, onClose, onLibraryChanged }: Props)
   }
 
   return (
-    <Dialog
+    <Sheet
       open={open}
       onClose={onClose}
       title="Catálogo de bibliotecas"
-      widthClassName="w-[40rem]"
+      size="lg"
       footer={
         <button
           type="button"
           onClick={openCatalogPage}
-          className="mr-auto inline-flex items-center gap-1 text-xs text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
+          className="mr-auto inline-flex items-center gap-g1 text-label text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
         >
           Mais bibliotecas em libraries.excalidraw.com
           <Icon as={ExternalLink} size={12} />
         </button>
       }
     >
-      <p className="mb-5 text-[13px] text-[var(--color-text-dim)]">
+      <p className="mb-g5 text-ui text-[var(--color-text-dim)]">
         Shapes prontos do repositório oficial do Excalidraw (licença MIT). A instalação baixa o
         arquivo na hora e vale para todos os diagramas.
       </p>
 
       {loadError && (
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
+        <p role="alert" className="text-ui text-[var(--color-danger)]">
           Não deu para carregar o catálogo: {loadError}
         </p>
       )}
 
       {!entries && !loadError && (
-        <div aria-busy="true" aria-label="Carregando catálogo" className="flex flex-col gap-2">
+        <div aria-busy="true" aria-label="Carregando catálogo" className="flex flex-col gap-g2">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-14 animate-pulse rounded-lg bg-[var(--color-surface-2)]" />
+            <div key={i} className="h-[56px] animate-pulse rounded-card bg-[var(--color-surface-2)]" />
           ))}
         </div>
       )}
 
       {entries && (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-g6">
           {CATEGORY_ORDER.map((category) => {
             const group = entries.filter((e) => e.category === category)
             if (group.length === 0) return null
             return (
               <section key={category} aria-label={DIAGRAM_LIBRARY_CATEGORY_LABELS[category]}>
-                <h3 className="mb-2 text-sm font-semibold text-[var(--color-text)]">
+                <h3 className="mb-g2 text-ui font-semibold text-[var(--color-text)]">
                   {DIAGRAM_LIBRARY_CATEGORY_LABELS[category]}
                 </h3>
-                <ul className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)]">
+                <ul className="divide-y divide-[var(--color-border)] rounded-card border border-[var(--color-border)]">
                   {group.map((entry) => (
                     <CatalogRow
                       key={entry.id}
@@ -167,7 +167,7 @@ export function LibraryCatalogDialog({ open, onClose, onLibraryChanged }: Props)
           })}
         </div>
       )}
-    </Dialog>
+    </Sheet>
   )
 }
 
@@ -184,21 +184,21 @@ function CatalogRow({ entry, installed, pending, onInstall, onRemove }: RowProps
   const error = pending?.kind === 'error' ? pending.message : null
 
   return (
-    <li className="flex flex-col gap-2 px-3 py-2.5" data-testid={`catalog-entry-${entry.id}`}>
-      <div className="flex items-center gap-3">
+    <li className="flex flex-col gap-g2 px-g3 py-[10px]" data-testid={`catalog-entry-${entry.id}`}>
+      <div className="flex items-center gap-g3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-[var(--color-text)]">{entry.name}</div>
-          <div className="truncate text-xs text-[var(--color-text-dim)]">{entry.description}</div>
+          <div className="truncate text-ui font-medium text-[var(--color-text)]">{entry.name}</div>
+          <div className="truncate text-label text-[var(--color-text-dim)]">{entry.description}</div>
         </div>
         {installed && !busy ? (
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-accent)]">
+          <div className="flex shrink-0 items-center gap-g2">
+            <span className="inline-flex items-center gap-g1 text-label font-medium text-[var(--color-accent)]">
               <Icon as={Check} size={14} />
               Instalada
             </span>
             <Button
               variant="danger"
-              className="px-3 py-1 text-xs"
+              className="px-g3 py-g1 text-label"
               onClick={onRemove}
               aria-label={`Remover ${entry.name}`}
             >
@@ -208,7 +208,7 @@ function CatalogRow({ entry, installed, pending, onInstall, onRemove }: RowProps
         ) : (
           <Button
             variant="ghost"
-            className="px-3 py-1 shrink-0 text-xs"
+            className="px-g3 py-g1 shrink-0 text-label"
             loading={busy}
             onClick={onInstall}
             aria-label={`Instalar ${entry.name}`}
@@ -224,7 +224,7 @@ function CatalogRow({ entry, installed, pending, onInstall, onRemove }: RowProps
         )}
       </div>
       {error && (
-        <div role="alert" className="flex flex-wrap items-baseline gap-x-2 text-xs">
+        <div role="alert" className="flex flex-wrap items-baseline gap-x-g2 text-label">
           <span className="text-[var(--color-danger)]">{error}</span>
           <button
             type="button"

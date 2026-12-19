@@ -24,7 +24,7 @@ describe('PermissionCard', () => {
     expect(screen.getByTestId('permission-approve').textContent).toContain('Aprovar')
     expect(screen.getByTestId('permission-deny').textContent).toContain('Negar')
     expect(screen.getByTestId('permission-always-scope').textContent).toBe(
-      'Sempre permitir: não perguntar de novo para curl *.',
+      'Não perguntar de novo para curl *.',
     )
     expect(screen.queryByText(/Ou: ligar o modo automático/)).toBeNull()
     expect(screen.getByTestId('permission-auto-mode')).toBeTruthy()
@@ -131,6 +131,9 @@ describe('PermissionCard', () => {
       <PermissionCard menu={menuOf('permission-bash-curl')} onDecide={onDecide} sentLabel="Yes" />,
     )
     expect(screen.getByTestId('permission-sent').textContent).toContain('Enviado')
+    // O desfecho em português, não o rótulo da CLI.
+    expect(screen.getByTestId('permission-sent').textContent).toContain('Permitido')
+    expect(screen.getByTestId('permission-sent').textContent).not.toContain('Yes')
     expect(screen.queryByTestId('permission-approve')).toBeNull()
   })
 

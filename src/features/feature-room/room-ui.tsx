@@ -1,11 +1,26 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import { Ellipsis, type LucideIcon } from 'lucide-react'
+import { Icon } from '@/components/ui/Icon'
+import { IconButton, Popover } from '@/components/ui/primitives'
+import { cx } from '@/features/brand/cx'
 import { TONE_COLOR } from '@/features/session-canvas/card-indicator'
 import type { HandoffStatus } from '../../../shared/types/ipc'
 import type { GlyphShape } from './room-labels'
 import type { ExecState, RoomSessionRow } from './room-model'
 
+// A espera não leva matiz aqui: na Room a cor da atenção é só da fila.
 const GLYPH_COLOR: Record<GlyphShape, string> = {
-  needs: TONE_COLOR['needs-you'],
+  needs: 'var(--color-text-dim)',
   run: TONE_COLOR.working,
   ok: TONE_COLOR.done,
   warn: 'var(--color-danger)',
@@ -14,16 +29,17 @@ const GLYPH_COLOR: Record<GlyphShape, string> = {
 }
 
 // Forma + cor: dá para ler sem depender só da cor.
-export function Glyph({ shape }: { shape: GlyphShape }) {
-  const color = GLYPH_COLOR[shape]
-  const base = 'relative inline-block h-3 w-3 shrink-0'
+export function Glyph({
+  shape,
+  color = GLYPH_COLOR[shape],
+}: {
+  shape: GlyphShape
+  color?: string
+}) {
+  const base = 'relative inline-block h-g3 w-g3 shrink-0'
   if (shape === 'ok')
     return (
-      <span
-        aria-hidden
-        className={`${base} text-center text-[12px] font-bold leading-3`}
-        style={{ color }}
-      >
+      <span aria-hidden className={`${base} text-center text-label font-bold`} style={{ color }}>
         ✓
       </span>
     )
@@ -60,19 +76,19 @@ export function rowGlyph(row: RoomSessionRow): GlyphShape {
 const EXEC_COLOR: Record<ExecState, string> = {
   starting: TONE_COLOR.starting,
   working: TONE_COLOR.working,
-  waiting: TONE_COLOR['needs-you'],
+  waiting: 'var(--color-text-dim)',
   idle: TONE_COLOR.ended,
   ended: TONE_COLOR.ended,
   gone: TONE_COLOR.ended,
 }
 
 // Ponto da execução da PTY: indicador separado do status do trabalho (handoff).
-export function ExecDot({ exec }: { exec: ExecState }) {
+export function ExecDot({ exec, color = EXEC_COLOR[exec] }: { exec: ExecState; color?: string }) {
   return (
     <span
       aria-hidden
-      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
-      style={{ background: EXEC_COLOR[exec] }}
+      className="inline-block h-g1 w-g1 shrink-0 rounded-full"
+      style={{ background: color }}
     />
   )
 }
@@ -87,10 +103,10 @@ export function SectionHead({
   children?: ReactNode
 }) {
   return (
-    <div className="mb-2.5 flex min-w-0 items-baseline gap-2.5 [&>span]:min-w-0 [&>span]:truncate">
+    <div className="mb-g2 flex min-w-0 items-baseline gap-g2 [&>span]:min-w-0 [&>span]:truncate">
       <h2
         id={id}
-        className="m-0 shrink-0 whitespace-nowrap text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--color-text-dim)]"
+        className="m-0 shrink-0 whitespace-nowrap text-caption font-medium text-text-dim"
       >
         {title}
       </h2>
@@ -99,12 +115,108 @@ export function SectionHead({
   )
 }
 
-// Botão compacto da Room: o Button do rebrand em tamanho de linha.
-export const COMPACT = '!px-3 !py-1 text-xs'
+// Fecha o "…" antes da ação da linha: o foco volta ao trigger e a ação (um Peek
+// que abre painel, por exemplo) ainda pode levá-lo adiante.
+const CloseMenu = createContext<() => void>(() => {})
 
-// Foco visível em todo controle da Room (o app não tem regra global de :focus-visible).
-export const ROOM_FOCUS =
-  '[&_*:focus-visible]:outline-2 [&_*:focus-visible]:outline-offset-2 [&_*:focus-visible]:outline-[var(--color-accent)] [&_*:focus-visible]:[outline-style:solid]'
+// O "…" das ações secundárias (molde do PistaMenu): o que sai da vista fica a um
+// clique, com o mesmo nome acessível de antes.
+export function MoreMenu({
+  label,
+  testId,
+  disabled = false,
+  children,
+}: {
+  label: string
+  testId: string
+  disabled?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const anchorRef = useRef<HTMLButtonElement>(null)
+  const shown = open && !disabled
+  const close = useCallback(() => {
+    setOpen(false)
+    anchorRef.current?.focus()
+  }, [])
+  return (
+    <>
+      <IconButton
+        ref={anchorRef}
+        size="sm"
+        variant="ghost"
+        label={label}
+        icon={<Icon as={Ellipsis} size={16} />}
+        aria-haspopup="dialog"
+        aria-expanded={shown}
+        data-testid={testId}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+      />
+      <Popover
+        open={shown}
+        onOpenChange={setOpen}
+        anchorRef={anchorRef}
+        align="end"
+        aria-label={label}
+        className="flex min-w-g48 flex-col p-g1"
+      >
+        <CloseMenu.Provider value={close}>{children}</CloseMenu.Provider>
+      </Popover>
+    </>
+  )
+}
+
+export function MenuRow({
+  label,
+  icon,
+  danger = false,
+  onClick,
+  className,
+  ...rest
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
+  label: string
+  icon?: LucideIcon
+  danger?: boolean
+  'data-testid'?: string
+}) {
+  const close = useContext(CloseMenu)
+  return (
+    <button
+      type="button"
+      {...rest}
+      onClick={(e) => {
+        close()
+        onClick?.(e)
+      }}
+      className={cx(
+        'focus-ring flex h-g8 w-full items-center gap-g2 rounded-control px-g2 text-left text-ui transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active',
+        danger ? 'text-danger' : 'text-text',
+        className,
+      )}
+    >
+      {icon && (
+        <Icon
+          as={icon}
+          size={14}
+          className={cx('shrink-0', danger ? 'text-danger' : 'text-text-dim')}
+        />
+      )}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
+  )
+}
+
+// Componentes de outras áreas montados na Room (chat e Terminal da mãe, menu de
+// atenção, composer do tile) ainda não têm foco visível em todos os controles.
+// O contêiner que os hospeda desenha o anel até a origem ganhar focus-ring.
+export const HOSTED_FOCUS =
+  '[&_:focus-visible]:outline-solid [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-focus-ring'
+
+// Painel da mãe: o composer do chat já desenha o próprio halo (focus-within), então
+// o anel do hospedeiro fica só nos controles; no campo ele virava um segundo anel.
+export const HOSTED_FOCUS_CONTROLS =
+  '[&_:focus-visible:not(textarea)]:outline-solid [&_:focus-visible:not(textarea)]:outline-2 [&_:focus-visible:not(textarea)]:outline-offset-2 [&_:focus-visible:not(textarea)]:outline-focus-ring'
 
 const CLOCK_MS = 30_000
 

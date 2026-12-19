@@ -20,9 +20,9 @@ export function Inspector() {
   const allText = target != null && target.nodes.every((n) => n.kind === 'text')
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-l border-[var(--color-border)] bg-[var(--color-surface)]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {!hasArtboard ? (
-        <p className="px-3 py-4 text-xs text-[var(--color-text-dim)]">
+        <p className="px-g3 py-g4 text-label text-[var(--color-text-dim)]">
           Selecione um artboard ou elemento para editar.
         </p>
       ) : target ? (
@@ -41,6 +41,6 @@ export function Inspector() {
         </>
       )}
       <TokensSection />
-    </aside>
+    </div>
   )
 }

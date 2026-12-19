@@ -7,14 +7,16 @@ import {
   Workflow,
   type LucideProps,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Button } from "@/components/ui/primitives";
 import type { DiagramMeta } from "../../../../shared/types/ipc";
 import { DiagramCard } from "./DiagramCard";
 import type { DiagramHubSection } from "./diagram-hub";
 
 const SKELETONS = 6;
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4 p-6";
+// 200px: a 900px de janela o hub estreito ainda cabe duas colunas.
+const GRID =
+  "grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-g4 p-g6 @max-[800px]/hub:p-g4";
 
 function Empty({
   icon,
@@ -28,17 +30,15 @@ function Empty({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-1 items-center justify-center px-6 py-16">
-      <div className="flex max-w-sm flex-col items-center gap-2 text-center">
-        <span className="mb-1 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-text-dim)]">
+    <div className="flex flex-1 items-center justify-center px-g6 py-g16">
+      <div className="flex max-w-sm flex-col items-center gap-g2 text-center">
+        <span className="mb-g1 flex size-g10 items-center justify-center rounded-card border border-hairline bg-surface-2 text-text-dim">
           <Icon as={icon} size={20} />
         </span>
-        <h2 className="text-sm font-semibold text-[var(--color-text)]">{title}</h2>
-        <p className="text-[13px] leading-relaxed text-[var(--color-text-dim)]">
-          {children}
-        </p>
+        <h2 className="text-headline text-text">{title}</h2>
+        <p className="text-ui text-text-dim">{children}</p>
         {actions && (
-          <div className="mt-2 flex flex-wrap justify-center gap-2">{actions}</div>
+          <div className="mt-g2 flex flex-wrap justify-center gap-g2">{actions}</div>
         )}
       </div>
     </div>
@@ -67,11 +67,19 @@ export function DiagramsHubGrid({
     return (
       <div aria-busy="true" aria-label="Carregando diagramas" className={GRID}>
         {Array.from({ length: SKELETONS }, (_, i) => (
-          <div key={i} className="glass-card overflow-hidden">
-            <div className="pw-agent-skeleton aspect-[16/10] bg-[var(--color-surface-2)]" />
-            <div className="space-y-2 px-3 py-3">
-              <div className="pw-agent-skeleton h-3 w-2/3 rounded bg-[var(--color-surface-2)]" />
-              <div className="pw-agent-skeleton h-2.5 w-1/3 rounded bg-[var(--color-surface-2)]" />
+          // Mesma geometria do DiagramCard: a grade não pula quando os cards chegam.
+          <div
+            key={i}
+            className="flex flex-col gap-g3 rounded-panel border border-hairline bg-surface p-g3"
+          >
+            <div className="pw-agent-skeleton aspect-[16/10] rounded-control bg-surface-2" />
+            <div className="flex flex-col gap-g1">
+              <div className="flex h-g6 items-center">
+                <div className="pw-agent-skeleton h-g3 w-2/3 rounded-control bg-surface-2" />
+              </div>
+              <div className="flex h-g4 items-center">
+                <div className="pw-agent-skeleton h-g2 w-1/3 rounded-control bg-surface-2" />
+              </div>
             </div>
           </div>
         ))}
@@ -85,7 +93,11 @@ export function DiagramsHubGrid({
         <Empty
           icon={Workflow}
           title="Nenhum diagrama ainda"
-          actions={<Button onClick={onCreate}>Novo diagrama</Button>}
+          actions={
+            <Button variant="primary" onClick={onCreate}>
+              Novo diagrama
+            </Button>
+          }
         >
           Peça a uma sessão do Claude para criar um (ex.: “desenha a arquitetura
           desse repo”) — ou comece um em branco.
@@ -110,7 +122,11 @@ export function DiagramsHubGrid({
       <Empty
         icon={FolderOpen}
         title="Esta pasta está vazia"
-        actions={<Button onClick={onCreate}>Novo diagrama</Button>}
+        actions={
+          <Button variant="primary" onClick={onCreate}>
+            Novo diagrama
+          </Button>
+        }
       >
         Arraste diagramas para cá ou crie um novo.
       </Empty>
@@ -123,7 +139,7 @@ export function DiagramsHubGrid({
         icon={SearchX}
         title={`Nenhum diagrama com “${query.trim()}”`}
         actions={
-          <Button variant="ghost" onClick={onClearQuery}>
+          <Button variant="secondary" onClick={onClearQuery}>
             Limpar busca
           </Button>
         }

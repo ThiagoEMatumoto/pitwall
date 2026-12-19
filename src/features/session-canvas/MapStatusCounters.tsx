@@ -79,10 +79,10 @@ export function MapStatusCounters({
   return (
     <div
       data-testid="map-status-counters"
-      className="pointer-events-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-1 text-[12px] shadow-lg"
+      className="pointer-events-auto flex shrink-0 items-center gap-g1 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-g1 text-label shadow-elevation-2"
     >
       {shown.map((tone, i) => (
-        <span key={tone} className="flex items-center gap-1">
+        <span key={tone} className="flex items-center gap-g1">
           {i > 0 && <span className="text-[var(--color-text-dim)]">·</span>}
           <button
             type="button"
@@ -95,11 +95,11 @@ export function MapStatusCounters({
                   : 'Conta todas as features. Ir para a próxima que espera você (Alt+A)'
                 : 'Centralizar a próxima'
             }
-            className="flex items-center gap-1 rounded-full px-2 py-0.5 transition hover:bg-[var(--color-surface-2)]"
+            className="focus-ring flex items-center gap-g1 rounded-full px-g2 py-g0h transition hover:bg-[var(--color-surface-2)]"
             style={{ color: STYLE[tone].color }}
           >
             <span
-              className={`h-1.5 w-1.5 rounded-full ${tone === 'needs-you' ? 'pw-pulse' : ''}`}
+              className={`h-g1 w-g1 rounded-full ${tone === 'needs-you' ? 'pw-pulse' : ''}`}
               style={{ background: STYLE[tone].color }}
             />
             <span className="font-semibold tabular-nums">{count[tone]}</span>

@@ -34,7 +34,7 @@ export function ChildPills({
     <nav
       data-testid="child-pills"
       aria-label="Filhas da mãe"
-      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2"
+      className="flex shrink-0 items-center gap-g1 overflow-x-auto border-t border-[var(--color-border)] bg-[var(--color-surface)] px-g2 py-g2"
     >
       {children.map((n) => {
         const ind = indicatorFor(n, activity.get(n.sessionId), workingSince.get(n.sessionId) ?? null, null)
@@ -55,10 +55,10 @@ export function ChildPills({
               e.preventDefault()
               onOpen(n.sessionId)
             }}
-            className="flex max-w-[220px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-2.5 py-1 text-[12px] text-[var(--color-text)] transition hover:border-[var(--color-accent)]"
+            className="focus-ring flex max-w-[220px] shrink-0 items-center gap-g1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g2 py-g1 text-label text-[var(--color-text)] transition hover:border-[var(--color-accent)]"
           >
             <span
-              className="h-2 w-2 shrink-0 rounded-full"
+              className="h-g2 w-g2 shrink-0 rounded-full"
               style={{ background: TONE_COLOR[ind.tone] }}
               aria-hidden
             />

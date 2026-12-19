@@ -460,7 +460,11 @@ try {
   await page.getByPlaceholder('opcional').first().fill(SESSION_NAME)
   await page.getByRole('button', { name: 'Haiku', exact: true }).click()
   await page.getByRole('button', { name: 'Low', exact: true }).click()
-  await page.getByRole('button', { name: 'Chat', exact: true }).click()
+  // No diálogo: o segmented de uma pane em Chat atrás dele também tem um botão "Chat".
+  await page
+    .locator('[data-modal-overlay]')
+    .getByRole('button', { name: 'Chat', exact: true })
+    .click()
   // Dois "Padrão" no diálogo (preset e modo): este é o do controle "Permissão".
   await page.locator('label:text-is("Permissão") + div >> button:text-is("Padrão")').click()
   await shot('01-spawn-dialog')

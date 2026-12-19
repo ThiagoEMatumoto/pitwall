@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { IconButton } from '@/components/ui/primitives'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Crosshair, Crown, EyeOff, Maximize2, PanelTop, Pin, PinOff } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { useLiveSessionCore } from '@/store/live-session-selectors'
 import { Terminal } from '@/features/sessions/Terminal'
 import { useTerminalLease } from '@/features/sessions/terminal-lease'
 import { useTerminalPrefsStore } from '@/lib/terminal-prefs-store'
@@ -78,9 +80,15 @@ export function MotherDock({
     effectiveMotherId({ pinnedId: pinnedLive ? pinnedId : null, mode, autoId }),
     SWITCH_DEBOUNCE_MS,
   )
-  const live = useAppStore((s) =>
-    targetId ? s.liveSessions.find((x) => x.id === targetId && x.status !== 'ended') : undefined,
-  )
+  const core = useLiveSessionCore(targetId)
+  const live = core?.status === 'ended' ? undefined : core
+  const attentionReason = useAppStore((s) => s.liveSessions.find((x) => x.id === targetId)?.attentionReason)
+  const lastText = useAppStore((s) => s.liveSessions.find((x) => x.id === targetId)?.lastText ?? null)
+  const session = useMemo(() => {
+    if (!live) return null
+    const lastActivityAt = useAppStore.getState().liveSessions.find((x) => x.id === live.id)?.lastActivityAt
+    return sessionFromLiveSession({ ...live, lastActivityAt }, null)
+  }, [live])
   const prefFontSize = useTerminalPrefsStore((s) => s.fontSize)
   const overrides = useKeybindingsStore((s) => s.overrides)
   const { now, workingSince } = useMapLive()
@@ -181,11 +189,11 @@ export function MotherDock({
     return () => cancelAnimationFrame(raf)
   }, [shownId, pinnedId])
 
-  if (!live || !shownId) return null
+  if (!live || !shownId || !session) return null
   const node = graph.nodes.find((n) => n.sessionId === shownId)
   const pinned = pinnedId === shownId
   const width = panelWidth(share, rowW)
-  const ind = node ? indicatorFor(node, live, workingSince.get(node.sessionId) ?? null, null) : null
+  const ind = node ? indicatorFor(node, { attentionReason, lastText }, workingSince.get(node.sessionId) ?? null, null) : null
   const childCount = node?.childCount ?? 0
   const focusCombo = formatCombo(resolveCombo('mother.focus', overrides))
   const toggleCombo = formatCombo(resolveCombo('mother.togglePanel', overrides))
@@ -225,11 +233,11 @@ export function MotherDock({
           'inset 0 3px 0 0 var(--color-accent), 8px 0 28px -18px color-mix(in srgb, var(--color-accent) 60%, transparent)',
       }}
     >
-      <header className="flex shrink-0 flex-col gap-1.5 border-b border-[var(--color-border)] px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="flex shrink-0 flex-col gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
+        <div className="flex min-w-0 items-center gap-g2">
           <span
             data-testid="mother-dock-badge"
-            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-semibold uppercase tracking-wide"
+            className="inline-flex shrink-0 items-center gap-g1 rounded-full px-g2 py-g0h text-label font-semibold"
             style={{ color: 'var(--color-bg)', background: 'var(--color-accent)' }}
             title={`Mãe: lidera ${childCount} ${childCount === 1 ? 'filha' : 'filhas'}`}
           >
@@ -238,7 +246,7 @@ export function MotherDock({
           </span>
           <span
             data-testid="mother-dock-title"
-            className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[var(--color-text)]"
+            className="min-w-0 flex-1 truncate text-body font-semibold text-[var(--color-text)]"
             title={node?.title}
           >
             {node ? cardTitle(node) : live.id}
@@ -282,11 +290,11 @@ export function MotherDock({
             onClick={() => useMotherDockStore.getState().hide()}
           />
         </div>
-        <div className="flex min-w-0 items-center gap-2 text-[12px]">
+        <div className="flex min-w-0 items-center gap-g2 text-label">
           {ind && (
             <>
               <span
-                className="h-2 w-2 shrink-0 rounded-full"
+                className="h-g2 w-g2 shrink-0 rounded-full"
                 style={{ background: TONE_COLOR[ind.tone] }}
               />
               <span className="shrink-0 font-medium" style={{ color: TONE_COLOR[ind.tone] }}>
@@ -309,7 +317,7 @@ export function MotherDock({
         <div className="absolute inset-0">
           <Terminal
             key={shownId}
-            session={sessionFromLiveSession(live, null)}
+            session={session}
             repoLabel={live.repo?.label ?? 'Avulsa'}
             repoPath={live.repo?.path ?? ''}
             projectName={live.projectName ?? ''}
@@ -346,7 +354,7 @@ export function MotherDock({
         // Duplo clique: de volta aos 55% da linha.
         onDoubleClick={() => useMotherDockStore.getState().setShare(PANEL_SHARE)}
         title="Arraste para redimensionar · duplo clique: 55%"
-        className={`absolute inset-y-0 -right-1 w-2 cursor-col-resize transition hover:bg-[color-mix(in_srgb,var(--color-accent)_35%,transparent)] ${
+        className={`absolute inset-y-0 -right-g1 w-g2 cursor-col-resize transition hover:bg-[color-mix(in_srgb,var(--color-accent)_35%,transparent)] ${
           dragW !== null ? 'z-30 bg-[var(--color-accent)]' : 'z-10'
         }`}
         style={dragW !== null ? { transform: `translateX(${dragW - width}px)` } : undefined}
@@ -371,15 +379,12 @@ function DockButton({
   onClick: () => void
 }) {
   return (
-    <button
-      type="button"
+    <IconButton
       data-testid={testId}
+      size="sm"
+      label={title}
       onClick={onClick}
-      title={title}
-      aria-label={title}
-      className="shrink-0 rounded p-1 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
-    >
-      <Icon as={icon} size={15} />
-    </button>
+      icon={<Icon as={icon} size={15} />}
+    />
   )
 }

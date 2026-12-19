@@ -193,7 +193,7 @@ export function LayersPanel() {
 
   if (!artboardId || !tree) {
     return (
-      <div className="px-3 py-3 text-[11px] text-[var(--color-text-dim)]">Nenhum artboard nesta página.</div>
+      <div className="px-g3 py-g3 text-caption text-[var(--color-text-dim)]">Nenhum artboard nesta página.</div>
     )
   }
 
@@ -201,14 +201,14 @@ export function LayersPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b border-[var(--color-border)] px-2 py-1.5">
+      <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g2 py-[6px]">
         <Icon as={Search} size={12} className="text-[var(--color-text-dim)]" />
         <input
           type="text"
           value={query}
           placeholder="Buscar camadas"
           onChange={(e) => setQuery(e.target.value)}
-          className="h-5 min-w-0 flex-1 bg-transparent text-[11px] text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+          className="h-g5 min-w-0 flex-1 bg-transparent text-caption text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
         />
       </div>
       <div ref={win.ref} onScroll={win.onScroll} className="min-h-0 flex-1 overflow-y-auto">

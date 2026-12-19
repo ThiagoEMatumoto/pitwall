@@ -22,8 +22,8 @@ function AttentionBadge({ count }: { count: number }) {
     <span
       data-testid="lane-attention-badge"
       title={`${count} ${count === 1 ? 'sessão precisa' : 'sessões precisam'} de você`}
-      className="flex h-[1.4em] min-w-[1.4em] items-center justify-center rounded-full px-1 text-[0.85em] font-semibold"
-      style={{ background: 'var(--color-warning)', color: 'var(--color-bg)' }}
+      className="flex h-[1.4em] min-w-[1.4em] items-center justify-center rounded-full px-g1 font-semibold"
+      style={{ fontSize: '0.85em', background: 'var(--color-flag-attention-fill)', color: 'var(--color-on-flag-attention)' }}
     >
       {count}
     </span>
@@ -64,10 +64,10 @@ function FeatureHeader({ lane, px }: { lane: LaneData; px: number }) {
       }}
       onDoubleClick={(e) => e.stopPropagation()}
       title="Abrir o painel da feature"
-      className="flex w-full min-w-0 cursor-grab flex-col gap-0.5 rounded-t-xl px-3 pt-1.5 text-left transition hover:bg-[color-mix(in_srgb,var(--color-surface-2)_50%,transparent)]"
+      className="focus-ring flex w-full min-w-0 cursor-grab flex-col gap-g0h rounded-t-panel px-g3 pt-g1 text-left transition hover:bg-[color-mix(in_srgb,var(--color-surface-2)_50%,transparent)]"
       style={{ fontSize: px }}
     >
-      <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap font-semibold text-[var(--color-text)]">
+      <span className="flex min-w-0 items-center gap-g1 whitespace-nowrap font-semibold text-[var(--color-text)]">
         {lane.pinned && (
           <span data-testid="feature-card-pinned" title="Em foco na parede de features">
             <Icon as={Pin} size={12} className="text-[var(--color-accent)]" />
@@ -77,13 +77,13 @@ function FeatureHeader({ lane, px }: { lane: LaneData; px: number }) {
         {status && (
           <span
             data-testid="feature-card-status"
-            className="shrink-0 rounded-full border px-1.5 text-[0.75em] font-medium"
-            style={{ borderColor: status.color, color: status.color }}
+            className="shrink-0 rounded-full border px-g1 font-medium"
+            style={{ fontSize: '0.75em', borderColor: status.color, color: status.color }}
           >
             {status.label}
           </span>
         )}
-        <span data-testid="feature-card-counts" className="shrink-0 text-[0.8em] font-normal text-[var(--color-text-dim)]">
+        <span data-testid="feature-card-counts" style={{ fontSize: '0.8em' }} className="shrink-0 font-normal text-[var(--color-text-dim)]">
           {plural(lane.sessionCount ?? 0, 'sessão', 'sessões')} · {plural(lane.repoCount ?? 0, 'repo', 'repos')}
         </span>
         <AttentionBadge count={lane.attentionCount ?? 0} />
@@ -93,7 +93,7 @@ function FeatureHeader({ lane, px }: { lane: LaneData; px: number }) {
       </span>
       <span
         data-testid="feature-card-pulse"
-        className="block min-w-0 truncate text-[0.8em] text-[var(--color-text-dim)]"
+        style={{ fontSize: '0.8em' }} className="block min-w-0 truncate text-[var(--color-text-dim)]"
       >
         {lane.pulse ?? 'sem pulso ainda'}
       </span>
@@ -124,7 +124,7 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
         data-testid="lane-feature"
         data-lane-kind="feature"
         data-feature-id={lane.featureId}
-        className="h-full w-full rounded-xl border"
+        className="h-full w-full rounded-panel border"
         style={{
           borderColor: `color-mix(in srgb, ${color} 55%, var(--color-border))`,
           background: 'color-mix(in srgb, var(--color-surface) 45%, transparent)',
@@ -139,7 +139,7 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
       <div
         data-testid="lane-project"
         data-lane-kind="project"
-        className="h-full w-full rounded-xl border border-dashed"
+        className="h-full w-full rounded-panel border border-dashed"
         // Borda neutra: na cor do projeto (Pessoal é vermelho) o tracejado lia
         // como erro. A cor fica só no ponto antes do nome.
         style={{
@@ -152,7 +152,7 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
             borda tracejada é a única diferença de um card de feature. */}
         <div
           data-testid="lane-project-header"
-          className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap px-3 pt-1.5 font-semibold text-[var(--color-text)]"
+          className="flex min-w-0 items-center gap-g1 overflow-hidden whitespace-nowrap px-g3 pt-g1 font-semibold text-[var(--color-text)]"
           style={{ fontSize: projectPx, height: PROJECT_HEADER }}
         >
           <span
@@ -173,7 +173,7 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
     <div
       data-testid="lane-repo"
       data-repo-id={lane.repoId ?? ''}
-      className="h-full w-full rounded-lg border"
+      className="h-full w-full rounded-card border"
       style={{
         borderColor: 'color-mix(in srgb, var(--color-border) 70%, transparent)',
         background: 'color-mix(in srgb, var(--color-bg) 55%, transparent)',
@@ -182,11 +182,11 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
       <Handle
         type="target"
         position={Position.Left}
-        className="!h-3 !w-3 !border-0 !bg-transparent"
+        className="!h-g3 !w-g3 !border-0 !bg-transparent"
       />
       <div
-        className={`flex items-center gap-1 px-3 text-[var(--color-text-dim)] ${compact ? 'pt-1' : 'pt-2'}`}
-        // No resumo a fonte compensada (até 20px) com pt-2 passava dos 30px do
+        className={`flex items-center gap-g1 px-g3 text-[var(--color-text-dim)] ${compact ? 'pt-g1' : 'pt-g2'}`}
+        // No resumo a fonte compensada (até 20px) com pt-g2 passava dos 30px do
         // cabeçalho e o nome do repo encostava no cartão.
         style={{ fontSize: repoPx, lineHeight: 1.2 }}
       >
@@ -195,14 +195,14 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
             feature cruza projetos): quem trunca é o nome do repo; no zoom baixo
             o prefixo encolhe para ponto na cor do projeto + nome abreviado. */}
         <span
-          className="flex min-w-0 flex-1 items-center gap-1 font-medium"
+          className="flex min-w-0 flex-1 items-center gap-g1 font-medium"
           title={lane.projectName ? `${lane.projectName} · ${lane.label}` : lane.label}
         >
           {prefix && (
             <span
               data-testid="lane-repo-project"
               data-short={prefix.short || undefined}
-              className="flex shrink-0 items-center gap-1 whitespace-nowrap font-normal"
+              className="flex shrink-0 items-center gap-g1 whitespace-nowrap font-normal"
             >
               {prefix.short && (
                 <span
@@ -228,8 +228,8 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
             title={`Nova sessão em ${lane.label} (ou duplo clique na área vazia da lane)`}
             aria-label={`Nova sessão em ${lane.label}`}
             data-compact={compact || undefined}
-            className={`nodrag flex shrink-0 items-center justify-center rounded normal-case tracking-normal text-[var(--color-accent)] transition hover:bg-[var(--color-surface-2)] ${
-              compact ? 'h-[1.4em] w-[1.4em] border border-[var(--color-border)]' : 'gap-0.5 px-1'
+            className={`focus-ring nodrag flex shrink-0 items-center justify-center rounded-control normal-case tracking-normal text-[var(--color-accent)] transition hover:bg-[var(--color-surface-2)] ${
+              compact ? 'h-[1.4em] w-[1.4em] border border-[var(--color-border)]' : 'gap-g0h px-g1'
             }`}
           >
             {/* No resumo, só o "+": por extenso nas 3 raias ele tomava o espaço
@@ -242,7 +242,7 @@ function LaneGroupNodeImpl({ data }: NodeProps<MapNode>) {
       <Handle
         type="source"
         position={Position.Right}
-        className="!h-1 !w-1 !border-0 !bg-transparent"
+        className="!h-g1 !w-g1 !border-0 !bg-transparent"
       />
     </div>
   )

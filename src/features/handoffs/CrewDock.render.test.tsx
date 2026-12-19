@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useRef, useState } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Handoff, LiveSessionInfo } from '../../../shared/types/ipc'
 
@@ -20,7 +21,9 @@ vi.mock('@/lib/ipc', () => ({
   workspaceApi: { savePanes: vi.fn().mockResolvedValue(undefined) },
 }))
 
-import { CrewDock } from './CrewDock'
+import { Popover } from '@/components/ui/primitives'
+import { useProjectsViewStore } from '@/features/session-canvas/projects-view-store'
+import { CrewDock, MAP_DOCK_HOST_ID } from './CrewDock'
 import { useChildActivityStore } from './child-activity-store'
 import { useCrewDockStore } from './crew-dock-store'
 import { useAppStore } from '@/store/appStore'
@@ -87,6 +90,45 @@ describe('CrewDock', () => {
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('tab')).toBeNull()
     expect(screen.queryByTestId('conversations-tab-button')).toBeNull()
+  })
+
+  it('o painel sobre o mapa pertence ao Popover, mas um clique externo ainda o fecha', async () => {
+    const { area } = useAppStore.getState()
+    const { view } = useProjectsViewStore.getState()
+    useAppStore.setState({ area: 'projects' })
+    useProjectsViewStore.setState({ view: 'map' })
+    useHandoffsStore.setState({ handoffs: [handoff] })
+
+    function DockInPopover() {
+      const anchorRef = useRef<HTMLButtonElement>(null)
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <div id={MAP_DOCK_HOST_ID} />
+          <button ref={anchorRef}>âncora</button>
+          <button>fora</button>
+          <Popover open={open} onOpenChange={setOpen} anchorRef={anchorRef} aria-label="Delegação">
+            <CrewDock />
+          </Popover>
+        </>
+      )
+    }
+
+    const { unmount } = render(<DockInPopover />)
+    try {
+      const panel = screen.getByTestId('crew-dock')
+      expect(panel).toHaveAttribute('data-overlay')
+      fireEvent.mouseDown(within(panel).getByTestId('handoff-task'))
+      await act(async () => {})
+      expect(screen.getByRole('dialog', { name: 'Delegação' })).toBeInTheDocument()
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'fora' }))
+      await act(async () => {})
+      expect(screen.queryByRole('dialog', { name: 'Delegação' })).not.toBeInTheDocument()
+    } finally {
+      unmount()
+      useAppStore.setState({ area })
+      useProjectsViewStore.setState({ view })
+    }
   })
 
   it('recolhido: a trilha não tem o atalho de Conversas', () => {

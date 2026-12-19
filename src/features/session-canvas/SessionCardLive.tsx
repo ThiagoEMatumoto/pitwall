@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/primitives'
 import { useState, type ReactNode } from 'react'
 import { Clock, CornerDownLeft, ShieldAlert } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
@@ -64,7 +65,7 @@ export function LiveTail({
   const tail = useCardViewStore((s) => s.tails[node.sessionId])
   if (!tail || tail.lines.length === 0) {
     return (
-      <p className="shrink-0 text-[11px] text-[var(--color-text-dim)]">
+      <p className="shrink-0 text-caption text-[var(--color-text-dim)]">
         {!tail
           ? node.provider === 'claude'
             ? 'Lendo a tela…'
@@ -79,8 +80,8 @@ export function LiveTail({
     // Só o banner de boot na tela: sessão/cwd/nome não dizem nada. O propósito
     // já aparece na linha de cima (PurposeLine); sem ele, a dica do handoff.
     return (
-      <div data-testid="card-live-tail" data-banner-only className="flex shrink-0 flex-col gap-0.5">
-        <p className="line-clamp-2 text-[11px] text-[var(--color-text-dim)]">
+      <div data-testid="card-live-tail" data-banner-only className="flex shrink-0 flex-col gap-g0h">
+        <p className="line-clamp-2 text-caption text-[var(--color-text-dim)]">
           {bannerOnlyText(node)}
         </p>
         {footer && <CwdFooter text={footer} />}
@@ -88,10 +89,10 @@ export function LiveTail({
     )
   }
   return (
-    <div className="flex min-h-0 shrink flex-col gap-0.5">
+    <div className="flex min-h-0 shrink flex-col gap-g0h">
     <div
       data-testid="card-live-tail"
-      className="nowheel flex min-h-0 shrink flex-col justify-end overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5"
+      className="nowheel flex min-h-0 shrink flex-col justify-end overflow-hidden rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1"
     >
       <pre
         className="overflow-hidden whitespace-pre font-mono leading-[1.35] text-[var(--color-text)]"
@@ -126,7 +127,7 @@ function CwdFooter({ text }: { text: string }) {
   return (
     <span
       data-testid="card-cwd"
-      className="truncate font-mono text-[10px] text-[var(--color-text-dim)] opacity-70"
+      className="truncate font-mono text-caption text-[var(--color-text-dim)] opacity-70"
     >
       {text}
     </span>
@@ -148,15 +149,15 @@ export function CardAttention({ node }: { node: SessionGraphNode }) {
     <Interactive className="max-h-[55%] shrink-0 overflow-y-auto">
       <div
         data-testid="card-attention"
-        className="flex flex-col gap-1.5 rounded-md border p-2 text-xs text-[var(--color-text)]"
+        className="flex flex-col gap-g1 rounded-control border p-g2 text-caption text-[var(--color-text)]"
         style={{
-          borderColor: 'color-mix(in srgb, var(--color-danger) 55%, transparent)',
-          background: 'color-mix(in srgb, var(--color-danger) 8%, var(--color-surface))',
+          borderColor: 'color-mix(in srgb, var(--color-flag-attention) 55%, transparent)',
+          background: 'color-mix(in srgb, var(--color-flag-attention) 8%, var(--color-surface))',
         }}
       >
         {question ? (
           <>
-            <span className="text-[11px] font-medium text-[var(--color-danger)]">
+            <span className="text-caption font-medium text-[var(--color-flag-attention)]">
               A filha perguntou:
             </span>
             <p className="whitespace-pre-wrap">{question}</p>
@@ -249,13 +250,13 @@ export function CardPromptBar({
       {warning && (
         <p
           data-testid="card-prompt-warning"
-          className={`mb-1 flex items-center gap-1 text-[var(--color-warning)] ${large ? 'text-[12px]' : 'text-[10px]'}`}
+          className={`mb-g1 flex items-center gap-g1 text-[var(--color-text-dim)] ${large ? 'text-label' : 'text-caption'}`}
         >
           <Icon as={ShieldAlert} size={11} /> {warning}
         </p>
       )}
       <form
-        className="flex items-center gap-1"
+        className="flex items-center gap-g1"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
@@ -279,17 +280,18 @@ export function CardPromptBar({
             }
           }}
           placeholder={!live ? 'Sessão sem PTY viva' : `Mensagem para ${target.alias}…`}
-          className={`min-w-0 flex-1 resize-none rounded border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] outline-none transition focus:border-[var(--color-accent)] disabled:opacity-50 ${
+          className={`min-w-0 flex-1 resize-none rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text)] focus-ring transition focus:border-[var(--color-accent)] disabled:opacity-50 ${
             large
-              ? 'min-h-[52px] rounded-md px-3 py-2 text-[14px] leading-snug focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)]'
+              ? 'min-h-[52px] rounded-control px-g3 py-g2 text-ui leading-snug focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)]'
               : // Estreito (com "agora" ao lado), o placeholder quebrava em 2 linhas
                 // com barra de rolagem: vazio, fica numa linha só, com reticências.
-                `min-h-[28px] px-2 py-1 text-[12px] placeholder:truncate ${text ? '' : 'overflow-hidden'}`
+                `min-h-[28px] px-g2 py-g1 text-label placeholder:truncate ${text ? '' : 'overflow-hidden'}`
           }`}
         />
         {!crewHandoffId && (
-          <button
+          <Button size="sm" variant="secondary"
             type="button"
+            disabled={!live || sending}
             data-testid="card-prompt-when"
             data-when={when}
             aria-pressed={queued}
@@ -300,36 +302,36 @@ export function CardPromptBar({
                 ? 'Enviar quando ela terminar (ligado): espera o fim do turno, sem menu na tela. Clique para enviar agora'
                 : 'Enviar agora (a TUI enfileira se ela estiver trabalhando). Clique para enviar quando ela terminar'
             }
-            className={`flex shrink-0 items-center gap-1 rounded border transition ${
-              large ? 'self-stretch px-2.5 text-[12px]' : 'px-1.5 py-1 text-[10px]'
+            className={`focus-ring flex h-auto shrink-0 items-center gap-g1 rounded-control border transition ${
+              large ? 'self-stretch px-g2 text-label' : 'px-g1 py-g1 text-caption'
             } ${
               queued
-                ? 'border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]'
-                : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
+                ? 'enabled:border-[var(--color-accent)] enabled:bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] enabled:text-[var(--color-accent)]'
+                : 'enabled:border-[var(--color-border)] enabled:text-[var(--color-text-dim)] enabled:hover:text-[var(--color-text)]'
             }`}
           >
             <Icon as={Clock} size={large ? 14 : 12} />
             {queued ? 'ao terminar' : 'agora'}
-          </button>
+          </Button>
         )}
-        <button
+        <Button size="sm" variant="secondary"
           type="submit"
           disabled={disabled || text.trim() === ''}
           title="Enviar (Enter)"
           aria-label="Enviar"
-          className={`shrink-0 rounded border border-[var(--color-accent)] text-[var(--color-accent)] transition disabled:opacity-40 ${
+          className={`focus-ring h-auto shrink-0 rounded-control border enabled:border-[var(--color-accent)] enabled:text-[var(--color-accent)] transition ${
             large
-              ? 'self-stretch bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)] px-3 hover:bg-[color-mix(in_srgb,var(--color-accent)_24%,transparent)]'
-              : 'p-1'
+              ? 'self-stretch enabled:bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)] px-g3 enabled:hover:bg-[color-mix(in_srgb,var(--color-accent)_24%,transparent)]'
+              : 'p-g1'
           }`}
         >
           <Icon as={CornerDownLeft} size={large ? 16 : 13} />
-        </button>
+        </Button>
       </form>
       {notice && (
         <p
           data-testid="card-prompt-notice"
-          className={`mt-0.5 truncate text-[var(--color-text-dim)] ${large ? 'text-[12px]' : 'text-[10px]'}`}
+          className={`mt-g0h truncate text-[var(--color-text-dim)] ${large ? 'text-label' : 'text-caption'}`}
           title={notice}
         >
           {notice}

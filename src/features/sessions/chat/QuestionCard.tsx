@@ -9,8 +9,10 @@ import {
   SquareCheck,
 } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { Button } from '@/components/ui/primitives'
 import type { ChatQuestion } from '../../../../shared/types/ipc'
 import { questionPositionLabel } from '../tui-menu-parser'
+import { DecisionCard } from './DecisionCard'
 
 interface Props {
   questions: ChatQuestion[]
@@ -74,14 +76,14 @@ function OtherField({
     return (
       <div
         data-testid="question-other-typed"
-        className="rounded border border-[var(--color-border)] px-2 py-1.5 text-xs text-[var(--color-text-dim)]"
+        className="rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption text-[var(--color-text-dim)]"
       >
         Outra (preenchida): <span className="text-[var(--color-text)]">{typed}</span>
       </div>
     )
   }
   return (
-    <div className="flex items-center gap-2 rounded border border-[var(--color-border)] px-2 py-1.5">
+    <div className="flex flex-wrap items-center gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1">
       <input
         type="text"
         value={text}
@@ -92,13 +94,13 @@ function OtherField({
         }}
         data-testid="question-other-input"
         placeholder={multi ? 'Outra opção…' : 'Digite sua resposta…'}
-        className="min-w-0 flex-1 bg-transparent text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+        className="min-w-0 flex-1 bg-transparent text-ui text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)] focus-ring"
       />
       <button
         type="button"
         onClick={submit}
         disabled={!canSubmit}
-        className="shrink-0 rounded border border-[var(--color-border)] px-2 py-0.5 text-xs font-medium transition hover:border-[var(--color-accent)]/60 disabled:opacity-40"
+        className="shrink-0 rounded-control border border-[var(--color-border)] px-g2 py-g0h text-caption font-medium transition hover:bg-[var(--color-fill-hover)] disabled:opacity-40 focus-ring"
       >
         {multi ? 'Marcar' : 'Enviar'}
       </button>
@@ -116,6 +118,16 @@ function OtherField({
 // - "Other" (texto livre): campo de texto inline via onOtherSubmit. No multi-select
 //   ele só marca a opção com o texto (sondas 2.1.317/318); o envio é o botão.
 // - "Chat about this": botão próprio (onChat), fora da lista de opções.
+// Abaixo de 20rem o ícone da opção sobe para a linha de cima e o texto fica com a
+// largura do card; acima, ícone e texto lado a lado.
+const OPTION_ROW =
+  'flex flex-col gap-g0h @xs/decision:flex-row @xs/decision:items-start @xs/decision:gap-g2'
+
+// A última aba do multi-select é a "Submit" da CLI: no card ela é "Enviar".
+function tabLabel(label: string): string {
+  return label === 'Submit' ? 'Enviar' : label
+}
+
 export function QuestionCard({
   questions,
   answers,
@@ -140,15 +152,19 @@ export function QuestionCard({
   const positionLabel = questionPositionLabel(tabs, q?.multiSelect ?? false)
 
   return (
-    <div className="rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-sm">
-      <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-2">
-        <Icon as={MessageCircleQuestion} size={14} className="shrink-0 text-[var(--color-accent)]" />
+    <DecisionCard pending={!answered && !sent} className="text-ui">
+      <div className="flex items-center gap-g2 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g2">
+        <Icon
+          as={MessageCircleQuestion}
+          size={14}
+          className={`hidden shrink-0 @xs/decision:block ${answered ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-flag-attention)]'}`}
+        />
         <span className="font-medium text-[var(--color-text)]">
           {answered ? 'Pergunta respondida' : 'Claude perguntou'}
         </span>
       </div>
       {tabs && tabs.length > 0 && (
-        <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-g1 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g1 text-caption">
           {positionLabel && (
             <span className="shrink-0 text-[var(--color-text-dim)]">{positionLabel}</span>
           )}
@@ -156,22 +172,22 @@ export function QuestionCard({
             type="button"
             onClick={() => onTabNav?.('prev')}
             disabled={onTabNav == null}
-            className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30"
+            className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30 focus-ring"
             aria-label="Aba anterior"
           >
             <Icon as={ArrowLeft} size={13} />
           </button>
-          <div className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex flex-1 flex-wrap items-center gap-x-g2 gap-y-g1">
             {tabs.map((t, ti) => (
               <span
                 key={ti}
-                className={`rounded px-1.5 py-0.5 ${
+                className={`rounded-control px-g1 py-g0h ${
                   t.done
-                    ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
+                    ? 'bg-[var(--color-fill-active)] text-[var(--color-text)]'
                     : 'text-[var(--color-text-dim)]'
                 }`}
               >
-                {t.label}
+                {tabLabel(t.label)}
               </span>
             ))}
           </div>
@@ -179,32 +195,32 @@ export function QuestionCard({
             type="button"
             onClick={() => onTabNav?.('next')}
             disabled={onTabNav == null}
-            className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30"
+            className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30 focus-ring"
             aria-label="Próxima aba"
           >
             <Icon as={ArrowRight} size={13} />
           </button>
         </div>
       )}
-      <div className="flex flex-col gap-3 px-3 py-2.5">
+      <div className="flex flex-col gap-g3 px-g3 @xs/decision:px-g4 py-g3">
         {questions.map((qq, qi) => {
           const answer = answers?.[qq.question]
           return (
-            <div key={qi} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline gap-2">
+            <div key={qi} className="flex flex-col gap-g1">
+              <div className="flex flex-wrap items-baseline gap-x-g2 gap-y-g0h">
                 {qq.header && (
-                  <span className="shrink-0 rounded bg-[var(--color-surface-2)] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">
+                  <span className="max-w-full shrink-0 rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]">
                     {qq.header}
                   </span>
                 )}
-                <span className="text-[var(--color-text)]">{qq.question}</span>
+                <span className="min-w-0 break-words text-[var(--color-text)]">{qq.question}</span>
                 {qq.multiSelect && (
-                  <span className="shrink-0 text-[10px] text-[var(--color-text-dim)]">
+                  <span className="shrink-0 text-caption text-[var(--color-text-dim)]">
                     (múltipla)
                   </span>
                 )}
               </div>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-g1">
                 {qq.options.map((opt, oi) => {
                   const selected = isSelected(answer, opt.label)
                   // Eco otimista do clique: check em tom dim até a resposta real
@@ -229,14 +245,14 @@ export function QuestionCard({
                         <Icon
                           as={opt.checked ? SquareCheck : Square}
                           size={13}
-                          className={`mt-0.5 shrink-0 ${
-                            opt.checked ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-dim)]'
+                          className={`mt-g0h shrink-0 ${
+                            opt.checked ? 'text-[var(--color-text)]' : 'text-[var(--color-text-dim)]'
                           }`}
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 break-words">
                           <div className="font-medium text-[var(--color-text)]/90">{opt.label}</div>
                           {opt.description && (
-                            <div className="text-xs text-[var(--color-text-dim)]">
+                            <div className="text-caption text-[var(--color-text-dim)]">
                               {opt.description}
                             </div>
                           )}
@@ -249,7 +265,7 @@ export function QuestionCard({
                           key={oi}
                           type="button"
                           onClick={() => onToggle?.(oi, opt.label)}
-                          className="flex w-full items-start gap-2 rounded border border-[var(--color-border)] px-2 py-1.5 text-left transition hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]/10"
+                          className={`${OPTION_ROW} w-full rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring`}
                         >
                           {content}
                         </button>
@@ -258,7 +274,11 @@ export function QuestionCard({
                     return (
                       <div
                         key={oi}
-                        className="flex items-start gap-2 rounded border border-[var(--color-border)] px-2 py-1.5"
+                        className={`${OPTION_ROW} rounded-control border px-g2 py-g1 ${
+                          opt.checked
+                            ? 'border-[var(--color-text-dim)] bg-[var(--color-fill-active)]'
+                            : 'border-[var(--color-border)]'
+                        }`}
                       >
                         {content}
                       </div>
@@ -270,22 +290,22 @@ export function QuestionCard({
                       <Icon
                         as={Check}
                         size={13}
-                        className={`mt-0.5 shrink-0 ${
+                        className={`mt-g0h shrink-0 ${
                           selected
-                            ? 'text-[var(--color-accent)]'
+                            ? 'text-[var(--color-text)]'
                             : sentSelected
                               ? 'text-[var(--color-text-dim)]'
                               : 'text-transparent'
                         }`}
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-0 break-words">
                         <div
                           className={`font-medium ${selected ? 'text-[var(--color-text)]' : 'text-[var(--color-text)]/90'}`}
                         >
                           {opt.label}
                         </div>
                         {opt.description && (
-                          <div className="text-xs text-[var(--color-text-dim)]">
+                          <div className="text-caption text-[var(--color-text-dim)]">
                             {opt.description}
                           </div>
                         )}
@@ -298,7 +318,7 @@ export function QuestionCard({
                         key={oi}
                         type="button"
                         onClick={() => onRespond?.(oi, opt.label)}
-                        className="flex w-full items-start gap-2 rounded border border-[var(--color-border)] px-2 py-1.5 text-left transition hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]/10"
+                        className={`${OPTION_ROW} w-full rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring`}
                       >
                         {content}
                       </button>
@@ -307,11 +327,11 @@ export function QuestionCard({
                   return (
                     <div
                       key={oi}
-                      className={`flex items-start gap-2 rounded border px-2 py-1.5 ${
+                      className={`${OPTION_ROW} rounded-control border px-g2 py-g1 ${
                         selected
-                          ? 'border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10'
+                          ? 'border-[var(--color-text-dim)] bg-[var(--color-fill-active)]'
                           : sentSelected
-                            ? 'border-[var(--color-border)] bg-[var(--color-surface-2)]'
+                            ? 'border-[var(--color-border)] bg-[var(--color-fill-active)]'
                             : 'border-[var(--color-border)]'
                       }`}
                     >
@@ -321,30 +341,32 @@ export function QuestionCard({
                 })}
               </div>
               {qq === q && qq.multiSelect && toggleClickable && onSubmitMulti && (
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="sm"
                   data-testid="question-submit-multi"
                   onClick={onSubmitMulti}
-                  className="self-start rounded border border-[var(--color-accent)]/50 bg-[var(--color-accent)]/10 px-2 py-1 text-xs font-medium text-[var(--color-accent)] transition hover:bg-[var(--color-accent)]/20"
+                  className="self-start"
                 >
                   Enviar respostas
-                </button>
+                </Button>
               )}
               {qq === q && onChat && !answered && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   data-testid="question-chat"
                   disabled={sent}
                   onClick={onChat}
                   title="Recusa a pergunta dizendo que você quer esclarecer; depois escreva pelo compositor."
-                  className="flex items-center gap-1.5 self-start rounded px-1 py-0.5 text-xs text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-40"
+                  className="self-start"
                 >
                   <Icon as={MessagesSquare} size={12} />
                   Conversar sobre isso
-                </button>
+                </Button>
               )}
               {qq === q && preview && (
-                <pre className="max-h-48 overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-2 py-1.5 font-mono text-xs leading-relaxed text-[var(--color-text)]/90">
+                <pre className="max-h-g48 overflow-auto rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-g2 py-g1 font-mono text-caption leading-relaxed text-[var(--color-text)]/90">
                   {preview}
                 </pre>
               )}
@@ -352,7 +374,7 @@ export function QuestionCard({
           )
         })}
         {!answered && (
-          <div className="text-xs text-[var(--color-text-dim)]">
+          <div className="text-caption text-[var(--color-text-dim)]">
             {sent
               ? 'Resposta enviada…'
               : selectClickable
@@ -363,6 +385,6 @@ export function QuestionCard({
           </div>
         )}
       </div>
-    </div>
+    </DecisionCard>
   )
 }

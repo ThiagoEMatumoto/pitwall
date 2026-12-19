@@ -13,7 +13,7 @@ export type IndicatorTone = 'needs-you' | 'working' | 'done' | 'starting' | 'int
 // UMA cor por tom em todas as superfícies (cartão, contadores, Crew Dock, peek):
 // "precisa de você" é sempre o vermelho do HUD de atenção, nunca âmbar.
 export const TONE_COLOR: Record<IndicatorTone, string> = {
-  'needs-you': 'var(--color-danger)',
+  'needs-you': 'var(--color-flag-attention)',
   working: 'var(--color-info)',
   starting: 'var(--color-info)',
   done: 'var(--color-success)',

@@ -65,12 +65,25 @@
   --color-hairline: color-mix(in srgb, var(--color-text) 10%, transparent);
   --color-fill-hover: color-mix(in srgb, var(--color-text) 6%, transparent);
   --color-fill-active: color-mix(in srgb, var(--color-text) 10%, transparent);
+  /* Thumb de controle segmentado, mais claro que o trilho (fill-hover sobre a
+     superfície) nos 2 esquemas, como no HIG. Nos escuros o surface-2 ficava mais
+     escuro que o trilho; o texto a 16% sobre ele levanta o thumb. No Claro é a
+     superfície (branca). Travado em tokens.contrast.test.ts. */
+  --color-control-thumb: color-mix(in srgb, var(--color-text) 16%, var(--color-surface-2));
   --color-on-accent: var(--color-bg);
   --color-focus-ring: color-mix(in srgb, var(--color-accent) 80%, transparent);
   --color-scrim: rgb(0 0 0 / 0.5);
   /* text-hero-dim: só no hero (texto ≥40px); AA de texto grande, ≥3:1; tom do
      mockup aprovado. Fica abaixo do text-dim (teste de contraste trava os dois). */
   --color-text-hero-dim: color-mix(in srgb, var(--color-text-dim) 65%, var(--color-bg));
+  /* thumb-ink: fundo FIXO (não segue o tema) da caixa da miniatura de diagrama.
+     O PNG é exportado no esquema escuro com fundo transparente: traço claro sobre
+     o surface-2 do Claro some. Valor = surface-2 do esquema escuro; nenhum tema
+     (src/lib/themes.ts, :root[data-scheme='light']) o sobrescreve. */
+  --color-thumb-ink: #16161d;
+  /* thumb-ink-dim: tinta do placeholder (ícone e pontos) sobre o thumb-ink. Também
+     fixa: é o text-dim do esquema escuro, legível em qualquer tema. */
+  --color-thumb-ink-dim: #a6a4b0;
 
   /* --- Tipografia --------------------------------------------------------------
      Escala 11/12/13/15/17/22/28. ui (13) é a base de controles e listas; body
@@ -247,6 +260,7 @@
   --material-elevated: var(--color-surface);
   --material-floating: color-mix(in srgb, var(--color-surface) 92%, transparent);
   --material-floating-solid: var(--color-surface);
+  --color-control-thumb: var(--color-surface);
 }
 
 :root {

@@ -47,7 +47,7 @@ export function PurposeLine({
           if (e.key === 'Escape') actions.cancelEdit()
         }}
         onBlur={commit}
-        className="nodrag w-full rounded border border-[var(--color-accent)] bg-[var(--color-bg)] px-1.5 py-0.5 text-[13px] text-[var(--color-text)] outline-none"
+        className="nodrag w-full rounded-control border border-[var(--color-accent)] bg-[var(--color-bg)] px-g1 py-g0h text-ui text-[var(--color-text)] outline-none"
       />
     )
   }
@@ -61,7 +61,7 @@ export function PurposeLine({
         e.stopPropagation()
         actions.startEditPurpose(sessionId)
       }}
-      className="line-clamp-2 shrink-0 cursor-text text-[13px] leading-snug text-[var(--color-text)]"
+      className="line-clamp-2 shrink-0 cursor-text text-ui leading-snug text-[var(--color-text)]"
     >
       {purpose}
     </div>

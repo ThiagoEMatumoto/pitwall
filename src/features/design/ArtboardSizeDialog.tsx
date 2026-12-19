@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Sheet } from '@/components/ui/primitives/Sheet'
 import { ARTBOARD_MAX_PX, ARTBOARD_MIN_PX, clampArtboardSize } from '@shared/design/safety'
 import { NumberField } from './inspector/controls/NumberField'
 
@@ -34,11 +34,11 @@ export function ArtboardSizeDialog({
   }
 
   return (
-    <Dialog
+    <Sheet
       open
       onClose={onClose}
       title={title}
-      widthClassName="w-[22rem]"
+      size="sm"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -50,7 +50,7 @@ export function ArtboardSizeDialog({
         </>
       }
     >
-      <div data-testid={ARTBOARD_SIZE_TESTIDS.dialog} className="flex items-center gap-2">
+      <div data-testid={ARTBOARD_SIZE_TESTIDS.dialog} className="flex items-center gap-g2">
         <NumberField
           label="W"
           value={width}
@@ -66,9 +66,9 @@ export function ArtboardSizeDialog({
           onCommit={(v) => v != null && setHeight(v)}
         />
       </div>
-      <p className="mt-2 text-[11px] text-[var(--color-text-dim)]">
+      <p className="mt-g2 text-caption text-[var(--color-text-dim)]">
         Entre {ARTBOARD_MIN_PX} e {ARTBOARD_MAX_PX} px.
       </p>
-    </Dialog>
+    </Sheet>
   )
 }

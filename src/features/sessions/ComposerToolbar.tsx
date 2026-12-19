@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Loader, MoreHorizontal, OctagonX } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { Menu, type MenuItem, type MenuSection } from '@/components/ui/Menu'
-import { Button } from '@/features/brand'
+import { Button } from '@/components/ui/primitives'
 import { interruptEnabled, interruptLabel, interruptState, interruptTitle } from './interrupt-state'
 import type { PermissionMode, SessionActivity } from '../../../shared/types/ipc'
 import { ModelPill, type EffortLevel, type ModelAlias } from './ModelPill'
@@ -11,7 +11,7 @@ import { PermissionPill, permissionSection } from './PermissionPill'
 import { COMPOSER_TIERS, composerToolbarLayout, type ToolbarControl } from './composer-layout'
 import { isPendingEmpty, type PendingSelection } from './model-queue'
 import { usePanelTier } from './use-panel-tier'
-import { pillDensity } from './pill-density'
+import { pillDensity, TOOLBAR_PILL } from './pill-density'
 import { AutoSummaryToggle } from './voice/AutoSummaryToggle'
 import { MicButton } from './voice/MicButton'
 import { SummarizeButton } from './voice/SummarizeButton'
@@ -175,14 +175,14 @@ export function ComposerToolbar({
     interrupt: (
       <Button
         key="interrupt"
-        variant={interrupt === 'armed' ? 'danger' : 'ghost'}
+        variant={interrupt === 'armed' ? 'destructive' : 'ghost'}
         size="sm"
         disabled={!interruptEnabled(interrupt)}
         onClick={handleInterrupt}
         title={interruptTitle(interrupt)}
         // Sem rótulo visível, o estado ('Interrompendo…') tem de ir pro nome acessível.
         aria-label={showLabel ? undefined : interruptLabel(interrupt)}
-        className={`gap-1 ${pad} py-0.5 text-[10px]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon
           as={interrupt === 'sent' ? Loader : OctagonX}
@@ -256,12 +256,12 @@ export function ComposerToolbar({
   ]
 
   return (
-    <div ref={ref} className="flex items-center gap-2 px-1 pb-1">
+    <div ref={ref} className="flex min-w-0 items-center gap-g1">
       {claudeOnlyReason && (
         <span
           data-testid="claude-only-controls"
           title={claudeOnlyReason}
-          className="cursor-not-allowed whitespace-nowrap rounded px-1 text-[10px] text-[var(--color-text-dim)] opacity-60"
+          className="cursor-not-allowed whitespace-nowrap rounded-control px-g1 text-caption text-[var(--color-text-dim)] opacity-60"
         >
           Modelo · Permissão
         </span>
@@ -280,7 +280,7 @@ export function ComposerToolbar({
             onClick={() => setMoreOpen((v) => !v)}
             title="Mais controles"
             aria-label="Mais controles"
-            className="flex items-center rounded px-1 py-0.5 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+            className={`${TOOLBAR_PILL} flex items-center border px-g1 py-g0h text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring`}
           >
             <Icon as={MoreHorizontal} size={14} />
           </button>

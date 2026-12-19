@@ -6,8 +6,8 @@ import { DIAGRAM_LIBRARY_CATALOG } from "../../../shared/diagram-library-catalog
 // A lib real do Excalidraw não roda em jsdom (canvas/fonts) — o smoke valida a
 // costura da área, não o canvas.
 vi.mock("./excalidraw-lazy", () => ({
-  LazyExcalidraw: () => (
-    <div data-testid="excalidraw-mock" className="excalidraw" />
+  LazyExcalidraw: ({theme, onChange}: {theme: string; onChange: (elements: unknown[]) => void}) => (
+    <div data-testid="excalidraw-mock" className="excalidraw" data-theme={theme} onClick={() => onChange(useDiagramsStore.getState().selected?.scene.elements ?? [])} />
   ),
   loadExcalidraw: () => new Promise(() => {}),
   loadExcalidrawUtils: () => new Promise(() => {}),
@@ -259,4 +259,29 @@ describe("DiagramsArea — editor", () => {
     fireEvent.click(screen.getByLabelText("Instalar System Design Components"));
     await waitFor(() => expect(lib.installCatalog).toHaveBeenCalledWith("system-design"));
   });
+});
+
+it("troca o tema sem remontar o editor ou salvar a cena", async () => {
+  const { buildBlock } = await import("../../../shared/diagram-shapes");
+  const { applyTheme, getCurrentThemeTokens } = await import("@/app/useTheme");
+  const { PRESETS } = await import("@/lib/themes");
+  const prev = getCurrentThemeTokens();
+  const elements = buildBlock({id:"a", type:"entity", name:"Conta"}, {x:10,y:10}, {auto:true});
+  api.list.mockResolvedValue([makeMeta()]);
+  useDiagramsStore.setState({diagrams:[makeMeta()], selected:makeDiagram({scene:{elements}}), remoteScene:null});
+  const {unmount} = render(<DiagramsArea />);
+  const canvas = await screen.findByTestId("excalidraw-mock");
+  try {
+    for (const scheme of ["light","dark"]) {
+      act(() => applyTheme(PRESETS.find((p) => p.scheme === scheme)!.tokens));
+      expect(screen.getByTestId("excalidraw-mock")).toBe(canvas);
+      expect(canvas).toHaveAttribute("data-theme",scheme);
+      fireEvent.click(canvas);
+      expect(screen.getByText(/Salvo · v1/)).toBeInTheDocument();
+    }
+  } finally {
+    unmount();
+    applyTheme(prev);
+  }
+  expect(api.updateScene).not.toHaveBeenCalled();
 });

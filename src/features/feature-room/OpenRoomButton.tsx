@@ -24,7 +24,7 @@ export function OpenRoomButton({
       }}
       title="Abrir Room da feature"
       aria-label="Abrir Room da feature"
-      className={`flex shrink-0 items-center gap-1 rounded-md border border-[var(--color-border)] px-1.5 py-0.5 text-[10px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] ${className}`}
+      className={`focus-ring flex shrink-0 items-center gap-g1 rounded-control border border-[var(--color-border)] px-g1 py-g0h text-caption text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] ${className}`}
     >
       <Icon as={DoorOpen} size={11} />
       Room

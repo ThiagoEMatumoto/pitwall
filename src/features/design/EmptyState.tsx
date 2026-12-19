@@ -25,12 +25,12 @@ export function EmptyState() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-6 py-5 text-center text-sm text-[var(--color-text-dim)] shadow-lg">
+    <div className="flex flex-col items-center gap-g3 rounded-panel border border-[var(--color-border)] bg-[var(--color-surface)] px-g6 py-g5 text-center text-ui text-[var(--color-text-dim)] shadow-elevation-2">
       <span className="text-[var(--color-text)]">Este documento ainda não tem artboards.</span>
-      <div className="flex flex-col items-center gap-2">
+      <div className="flex flex-col items-center gap-g2">
         {PRESET_GROUPS.map((group) => (
-          <div key={group.group} className="flex flex-wrap items-center justify-center gap-2">
-            <span className="w-14 text-right text-[10px] uppercase tracking-wider opacity-60">
+          <div key={group.group} className="flex flex-wrap items-center justify-center gap-g2">
+            <span className="w-[56px] text-right text-caption opacity-60">
               {group.label}
             </span>
             {group.presets.map((preset) => (
@@ -38,7 +38,7 @@ export function EmptyState() {
                 key={preset.id}
                 variant="ghost"
                 loading={busy}
-                className="px-3 py-1 text-xs"
+                className="px-g3 py-g1 text-label"
                 onClick={() => void run(() => createArtboard(preset))}
               >
                 <Icon as={Plus} size={13} />
@@ -49,7 +49,7 @@ export function EmptyState() {
           </div>
         ))}
       </div>
-      <Button variant="ghost" className="px-3 py-1 text-xs" onClick={() => setCustomOpen(true)}>
+      <Button variant="ghost" className="px-g3 py-g1 text-label" onClick={() => setCustomOpen(true)}>
         <Icon as={Plus} size={13} />
         Personalizado…
       </Button>

@@ -118,7 +118,7 @@ export function FeatureCardReminders({
           open(featureId, 'notes')
         }}
         // Na cor de aviso, como os lembretes na linha: cinza sobre borda cinza sumia.
-        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] px-1.5 font-normal text-[var(--color-warning)] hover:brightness-125"
+        className="inline-flex shrink-0 cursor-pointer items-center gap-g1 rounded-control border border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] px-g1 font-normal text-[var(--color-warning)] hover:brightness-125"
         style={{ fontSize: chipPx }}
       >
         <Icon as={Pin} size={Math.round(chipPx * 0.9)} className="shrink-0" />
@@ -129,13 +129,13 @@ export function FeatureCardReminders({
   const shown = all.slice(0, CARD_REMINDERS)
   const more = all.length - shown.length
   return (
-    <span data-testid="feature-card-reminders" className="flex min-w-0 items-center gap-1.5 pb-1">
+    <span data-testid="feature-card-reminders" className="flex min-w-0 items-center gap-g1 pb-g1">
       {shown.map((n, i) => (
         <span
           key={i}
           data-testid="feature-card-reminder"
           title={n}
-          className="inline-flex min-w-0 max-w-[340px] items-center gap-1 rounded border border-[var(--color-border)] px-1.5 text-[0.75em] text-[var(--color-text-dim)]"
+          style={{ fontSize: '0.75em' }} className="inline-flex min-w-0 max-w-[340px] items-center gap-g1 rounded-control border border-[var(--color-border)] px-g1 text-[var(--color-text-dim)]"
         >
           <Icon as={Pin} size={10} className="shrink-0 text-[var(--color-warning)]" />
           <span className="min-w-0 truncate">{clipAtWord(n, CHIP_CHARS)}</span>
@@ -151,7 +151,7 @@ export function FeatureCardReminders({
             e.stopPropagation()
             open(featureId, 'notes')
           }}
-          className="shrink-0 cursor-pointer text-[0.75em] text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+          style={{ fontSize: '0.75em' }} className="shrink-0 cursor-pointer text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
         >
           +{more} {more === 1 ? 'regra' : 'regras'}
         </span>
@@ -233,7 +233,7 @@ function SectionEditor({
           : ''
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+    <div className="flex min-h-0 flex-1 flex-col gap-g1">
       {editing ? (
         <textarea
           autoFocus
@@ -250,7 +250,7 @@ function SectionEditor({
             if (e.key === 'Escape') (e.target as HTMLTextAreaElement).blur()
           }}
           placeholder={placeholder}
-          className="min-h-48 w-full flex-1 resize-none rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-[12px] leading-relaxed text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+          className="min-h-g40 w-full flex-1 resize-none rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2 font-mono text-label leading-relaxed text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
         />
       ) : (
         <button
@@ -258,7 +258,7 @@ function SectionEditor({
           data-testid={`${testId}-view`}
           onClick={() => setEditing(true)}
           title="Clique para editar"
-          className="min-h-24 w-full rounded-md border border-transparent px-3 py-2 text-left text-sm text-[var(--color-text)] transition hover:border-[var(--color-border)]"
+          className="focus-ring min-h-g20 w-full rounded-control border border-transparent px-g3 py-g2 text-left text-label text-[var(--color-text)] transition hover:border-[var(--color-border)]"
         >
           {draft.trim() ? (
             <MarkdownViewer content={draft} />
@@ -270,7 +270,7 @@ function SectionEditor({
       <span
         data-testid={`${testId}-status`}
         data-state={state}
-        className="h-4 text-[10px]"
+        className="h-g4 text-caption"
         style={{ color: state === 'error' ? 'var(--color-danger)' : 'var(--color-text-dim)' }}
       >
         {status}
@@ -318,20 +318,20 @@ function Decisions({
     )
   }
   return (
-    <div className="flex flex-col gap-3 text-sm text-[var(--color-text)]">
+    <div className="flex flex-col gap-g3 text-label text-[var(--color-text)]">
       {fromDoc && <MarkdownViewer content={fromDoc} />}
       {entries.length > 0 && (
         <ol
           data-testid="feature-panel-decision-ledger"
-          className="flex flex-col gap-2 border-l border-[var(--color-border)] pl-3"
+          className="flex flex-col gap-g2 border-l border-[var(--color-border)] pl-g3"
         >
           {entries.map((e) => (
-            <li key={e.entryId} className="flex flex-col gap-0.5">
-              <span className="font-mono text-[10px] tabular-nums text-[var(--color-text-dim)]">
+            <li key={e.entryId} className="flex flex-col gap-g0h">
+              <span className="font-mono text-caption tabular-nums text-[var(--color-text-dim)]">
                 {new Date(e.createdAt).toLocaleDateString('pt-BR')}
               </span>
               <span className="font-medium">{e.title}</span>
-              {e.body && <span className="text-xs text-[var(--color-text-dim)]">{e.body}</span>}
+              {e.body && <span className="text-caption text-[var(--color-text-dim)]">{e.body}</span>}
             </li>
           ))}
         </ol>
@@ -342,9 +342,9 @@ function Decisions({
 
 function EmptyHint({ title, body, action }: { title: string; body: string; action?: React.ReactNode }) {
   return (
-    <div data-testid="feature-panel-empty" className="flex flex-col gap-1.5 px-1 text-sm">
+    <div data-testid="feature-panel-empty" className="flex flex-col gap-g1 px-g1 text-label">
       <p className="text-[var(--color-text)]">{title}</p>
-      <p className="text-xs leading-relaxed text-[var(--color-text-dim)]">{body}</p>
+      <p className="text-caption leading-relaxed text-[var(--color-text-dim)]">{body}</p>
       {action}
     </div>
   )
@@ -360,10 +360,10 @@ function LivenessDot(props: React.ComponentProps<typeof LivenessChip>) {
       data-testid="liveness-chip"
       data-liveness={props.liveness}
       title={livenessReason(props.liveness, props.lastActivityAt, props.issues, Date.now())}
-      className="ml-1 inline-flex items-center gap-1 normal-case tracking-normal"
+      className="ml-g1 inline-flex items-center gap-g1 normal-case tracking-normal"
       style={{ color: meta.color }}
     >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: meta.color }} />
+      <span className="h-g1 w-g1 rounded-full" style={{ background: meta.color }} />
       {meta.label}
     </span>
   )
@@ -371,11 +371,11 @@ function LivenessDot(props: React.ComponentProps<typeof LivenessChip>) {
 
 function Stat({ n, label, color }: { n: number; label: string; color: string }) {
   return (
-    <span className="flex items-baseline gap-1">
-      <span className="text-base font-semibold tabular-nums" style={{ color: n ? color : 'var(--color-text-dim)' }}>
+    <span className="flex items-baseline gap-g1">
+      <span className="text-body font-semibold tabular-nums" style={{ color: n ? color : 'var(--color-text-dim)' }}>
         {n}
       </span>
-      <span className="text-xs text-[var(--color-text-dim)]">{label}</span>
+      <span className="text-caption text-[var(--color-text-dim)]">{label}</span>
     </span>
   )
 }
@@ -388,13 +388,13 @@ export interface SessionActions {
 }
 
 const CREW_STATE: Record<CrewRowState, { label: string; color: string }> = {
-  needsYou: { label: 'precisa de você', color: 'var(--color-danger)' },
+  needsYou: { label: 'precisa de você', color: 'var(--color-flag-attention)' },
   working: { label: 'trabalhando', color: 'var(--color-info)' },
   idle: { label: 'parada', color: 'var(--color-text-dim)' },
 }
 
 const linkButton =
-  'shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[var(--color-accent)] transition hover:bg-[var(--color-surface-2)] disabled:cursor-not-allowed disabled:opacity-40'
+  'focus-ring shrink-0 rounded-control px-g1 py-g0h text-caption text-[var(--color-accent)] transition hover:bg-[var(--color-surface-2)] disabled:cursor-not-allowed disabled:opacity-40'
 
 // Quem lidera a frente (com o bastão) e a lista compacta das sessões dela.
 function CrewSummary({
@@ -410,11 +410,11 @@ function CrewSummary({
   if (crew.rows.length === 0) return null
   const mother = crew.mother
   return (
-    <div className="mt-1 flex flex-col gap-1.5">
+    <div className="mt-g1 flex flex-col gap-g1">
       {mother && (
         <div
           data-testid="feature-panel-mother"
-          className="flex min-w-0 items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-xs"
+          className="flex min-w-0 items-center gap-g1 rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1 text-caption"
         >
           <span className="shrink-0 text-[var(--color-text-dim)]">Mãe:</span>
           <span className="min-w-0 truncate font-medium" title={mother.title}>
@@ -462,7 +462,7 @@ function CrewSummary({
               disabled={!actions}
               onClick={() => actions?.open(node)}
               title={actions ? `Abrir ${node.title}` : node.title}
-              className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left text-xs transition hover:bg-[var(--color-surface-2)] disabled:hover:bg-transparent"
+              className="focus-ring flex w-full min-w-0 items-center gap-g1 rounded-control px-g1 py-g0h text-left text-caption transition hover:bg-[var(--color-surface-2)] disabled:hover:bg-transparent"
               style={isChild ? { paddingLeft: 16 } : undefined}
             >
               {isChild && (
@@ -472,12 +472,12 @@ function CrewSummary({
               )}
               <span
                 aria-hidden
-                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                className="h-g1 w-g1 shrink-0 rounded-full"
                 style={{ background: CREW_STATE[state].color }}
               />
               <span className="min-w-0 truncate">{node.title}</span>
               {node.isMother && <Icon as={Crown} size={10} className="shrink-0 text-[var(--color-accent)]" />}
-              <span className="ml-auto shrink-0 text-[10px] text-[var(--color-text-dim)]">
+              <span className="ml-auto shrink-0 text-caption text-[var(--color-text-dim)]">
                 {CREW_STATE[state].label}
               </span>
             </button>
@@ -515,25 +515,25 @@ function CurrentState({
   const rules = featureReminders(body)
   const last = [...ledger].sort((a, b) => b.createdAt - a.createdAt)[0]
   return (
-    <div data-testid="feature-panel-state" className="flex flex-col gap-4 text-sm text-[var(--color-text)]">
-      <section className="flex flex-col gap-1.5">
-        <h3 className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">
+    <div data-testid="feature-panel-state" className="flex flex-col gap-g4 text-label text-[var(--color-text)]">
+      <section className="flex flex-col gap-g1">
+        <h3 className="flex items-center gap-g1 text-caption font-medium text-[var(--color-text-dim)]">
           Sessões
         </h3>
-        <div data-testid="feature-panel-state-counts" className="flex gap-4">
-          <Stat n={counts.needsYou} label="precisam de você" color="var(--color-danger)" />
+        <div data-testid="feature-panel-state-counts" className="flex gap-g4">
+          <Stat n={counts.needsYou} label="precisam de você" color="var(--color-flag-attention)" />
           <Stat n={counts.working} label="trabalhando" color="var(--color-info)" />
           <Stat n={counts.idle} label="paradas" color="var(--color-text)" />
         </div>
         <CrewSummary sessions={sessions} featureId={feature.id} actions={actions} />
       </section>
       {rules.length > 0 && (
-        <section className="flex flex-col gap-1">
-          <h3 className="text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">Regras fixadas</h3>
-          <ul data-testid="feature-panel-state-rules" className="flex flex-col gap-1">
+        <section className="flex flex-col gap-g1">
+          <h3 className="text-caption font-medium text-[var(--color-text-dim)]">Regras fixadas</h3>
+          <ul data-testid="feature-panel-state-rules" className="flex flex-col gap-g1">
             {rules.slice(0, STATE_RULES).map((r, i) => (
-              <li key={i} title={r} className="flex min-w-0 items-start gap-1.5 text-xs">
-                <Icon as={Pin} size={10} className="mt-0.5 shrink-0 text-[var(--color-warning)]" />
+              <li key={i} title={r} className="flex min-w-0 items-start gap-g1 text-caption">
+                <Icon as={Pin} size={10} className="mt-g0h shrink-0 text-[var(--color-warning)]" />
                 <span className="line-clamp-2">{r}</span>
               </li>
             ))}
@@ -542,7 +542,7 @@ function CurrentState({
             <button
               type="button"
               onClick={() => onGo('notes')}
-              className="self-start text-xs text-[var(--color-text-dim)] hover:text-[var(--color-accent)]"
+              className="focus-ring self-start text-caption text-[var(--color-text-dim)] hover:text-[var(--color-accent)]"
             >
               +{rules.length - STATE_RULES} em Notas & regras
             </button>
@@ -550,10 +550,10 @@ function CurrentState({
         </section>
       )}
       {last && (
-        <section className="flex flex-col gap-0.5">
-          <h3 className="text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">Última mudança</h3>
-          <p data-testid="feature-panel-state-ledger" className="text-xs">
-            <span className="font-mono text-[10px] tabular-nums text-[var(--color-text-dim)]">
+        <section className="flex flex-col gap-g0h">
+          <h3 className="text-caption font-medium text-[var(--color-text-dim)]">Última mudança</h3>
+          <p data-testid="feature-panel-state-ledger" className="text-caption">
+            <span className="font-mono text-caption tabular-nums text-[var(--color-text-dim)]">
               {new Date(last.createdAt).toLocaleDateString('pt-BR')}
             </span>{' '}
             {last.title}
@@ -561,9 +561,9 @@ function CurrentState({
         </section>
       )}
       {state.trim() && (
-        <section className="flex flex-col gap-1">
+        <section className="flex flex-col gap-g1">
           <h3
-            className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]"
+            className="flex items-center gap-g1 text-caption font-medium text-[var(--color-text-dim)]"
             title="Escrita pela síntese da feature a partir das sessões ligadas a ela: o que já funciona, o que falta e onde parou."
           >
             Estado atual <Icon as={Info} size={10} />
@@ -571,9 +571,9 @@ function CurrentState({
           <MarkdownViewer content={state} />
         </section>
       )}
-      <section className="flex flex-col gap-1">
+      <section className="flex flex-col gap-g1">
         <h3
-          className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]"
+          className="flex items-center gap-g1 text-caption font-medium text-[var(--color-text-dim)]"
           title="Como a frente está agora, em uma frase. As sessões atualizam; você também pode."
         >
           Pulso <Icon as={Info} size={10} />
@@ -670,16 +670,16 @@ export function FeaturePanel({
       onKeyDown={shieldMap}
       onWheel={(e) => e.stopPropagation()}
       style={{ right: rightInset, width: FEATURE_PANEL_W }}
-      className="nowheel nodrag absolute right-0 top-0 bottom-0 z-30 flex max-w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl"
+      className="nowheel nodrag absolute right-0 top-0 bottom-0 z-30 flex max-w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] shadow-elevation-3"
     >
-      <header className="flex items-start gap-2 border-b border-[var(--color-border)] px-4 py-3">
+      <header className="flex items-start gap-g2 border-b border-[var(--color-border)] px-g4 py-g3">
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">
+          <div className="text-caption font-medium text-[var(--color-text-dim)]">
             Feature
           </div>
           <h2
             data-testid="feature-panel-title"
-            className="truncate text-base font-semibold text-[var(--color-text)]"
+            className="truncate text-body font-semibold text-[var(--color-text)]"
           >
             {feature?.title ?? 'Carregando…'}
           </h2>
@@ -688,7 +688,7 @@ export function FeaturePanel({
           {feature && STATUS_META[feature.status as FeatureStatus] && (
             <span
               data-testid="feature-panel-status"
-              className="mt-1 inline-flex rounded-full border px-1.5 text-[11px] font-medium"
+              className="mt-g1 inline-flex rounded-full border px-g1 text-caption font-medium"
               style={{
                 borderColor: STATUS_META[feature.status as FeatureStatus].color,
                 color: STATUS_META[feature.status as FeatureStatus].color,
@@ -698,14 +698,14 @@ export function FeaturePanel({
             </span>
           )}
         </div>
-        <OpenRoomButton featureId={featureId} testId="feature-panel-open-room" className="mt-0.5" />
+        <OpenRoomButton featureId={featureId} testId="feature-panel-open-room" className="mt-g0h" />
         <button
           type="button"
           data-testid="feature-panel-close"
           onClick={close}
           title="Fechar painel (Esc)"
           aria-label="Fechar painel"
-          className="shrink-0 rounded p-1 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+          className="focus-ring shrink-0 rounded-control p-g1 text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
         >
           <Icon as={X} size={14} />
         </button>
@@ -713,7 +713,7 @@ export function FeaturePanel({
 
       <nav
         role="tablist"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b border-[var(--color-border)] px-2 [scrollbar-width:none]"
+        className="flex shrink-0 gap-g1 overflow-x-auto border-b border-[var(--color-border)] px-g2 [scrollbar-width:none]"
       >
         {TABS.map((t) => (
           <button
@@ -723,7 +723,7 @@ export function FeaturePanel({
             aria-selected={tab === t.id}
             data-testid={`feature-panel-tab-${t.id}`}
             onClick={() => setTab(t.id)}
-            className={`shrink-0 border-b-2 px-2 py-2 text-xs transition ${
+            className={`focus-ring shrink-0 border-b-2 px-g2 py-g2 text-caption transition ${
               tab === t.id
                 ? 'border-[var(--color-accent)] text-[var(--color-text)]'
                 : 'border-transparent text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
@@ -734,7 +734,7 @@ export function FeaturePanel({
         ))}
       </nav>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-g3 py-g3">
         {!feature ? null : tab === 'state' ? (
           <CurrentState
             feature={feature}
@@ -761,8 +761,8 @@ export function FeaturePanel({
             }
           />
         ) : tab === 'notes' ? (
-          <div className="flex flex-col gap-3">
-          <h3 className="text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">Notas fixadas</h3>
+          <div className="flex flex-col gap-g3">
+          <h3 className="text-caption font-medium text-[var(--color-text-dim)]">Notas fixadas</h3>
           <SectionEditor
             key={`${feature.id}-notes`}
             featureId={feature.id}
@@ -771,7 +771,7 @@ export function FeaturePanel({
             placeholder={'Lembretes desta frente: o que não pode ser esquecido ao voltar a ela. Separe notas com uma linha ---; as 2 primeiras aparecem no card.\n\nEx.: "Estorno só via API nova — a antiga duplica o lançamento."'}
             testId="feature-panel-notes"
           />
-          <h3 className="text-[10px] uppercase tracking-wide text-[var(--color-text-dim)]">Regras de negócio</h3>
+          <h3 className="text-caption font-medium text-[var(--color-text-dim)]">Regras de negócio</h3>
           <SectionEditor
             key={`${feature.id}-rules`}
             featureId={feature.id}

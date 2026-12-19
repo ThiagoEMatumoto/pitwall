@@ -61,17 +61,17 @@ function UpdateRow({ u }: { u: HandoffWakeUpdate }) {
   const { label, color } = statusOf(u)
   const answer = asksForAnswer(u)
   return (
-    <li className="flex flex-col gap-1.5" data-testid="handoff-update-row">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+    <li className="flex flex-col gap-g1" data-testid="handoff-update-row">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-g2 gap-y-g1">
         <span
-          className="min-w-0 max-w-full truncate font-mono text-[12.5px] font-semibold text-[var(--color-text)]"
+          className="min-w-0 max-w-full truncate font-mono text-ui font-semibold text-[var(--color-text)]"
           title={who(u)}
         >
           {who(u)}
         </span>
-        <span className="text-[12px] text-[var(--color-text-dim)]">{verbOf(u)}</span>
+        <span className="text-label text-[var(--color-text-dim)]">{verbOf(u)}</span>
         <span
-          className="rounded-full border px-1.5 text-[10.5px] leading-4"
+          className="rounded-full border px-g1 text-caption"
           style={{
             color,
             borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
@@ -82,7 +82,7 @@ function UpdateRow({ u }: { u: HandoffWakeUpdate }) {
         </span>
       </div>
       {body !== '' && (
-        <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[var(--color-text)]/90">
+        <p className="whitespace-pre-wrap break-words text-ui leading-relaxed text-[var(--color-text)]/90">
           {long && !open ? `${body.slice(0, BODY_PREVIEW_CHARS)}…` : body}
           {u.truncated && (open || !long) && (
             <span className="text-[var(--color-text-dim)]">
@@ -92,12 +92,12 @@ function UpdateRow({ u }: { u: HandoffWakeUpdate }) {
           )}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+      <div className="flex flex-wrap items-center gap-x-g3 gap-y-g1 text-label">
         <button
           type="button"
           data-testid="handoff-update-open"
           onClick={() => useCrewDockStore.getState().openPeek(u.handoffId)}
-          className="inline-flex items-center gap-1 font-medium text-[var(--color-accent)] underline-offset-2 hover:underline"
+          className="inline-flex items-center gap-g1 font-medium text-[var(--color-accent)] underline-offset-2 hover:underline focus-ring"
         >
           <Icon as={answer ? MessageSquareReply : PanelRightOpen} size={12} />
           {answer ? 'Responder' : 'Abrir filha'}
@@ -106,7 +106,7 @@ function UpdateRow({ u }: { u: HandoffWakeUpdate }) {
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex items-center gap-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+            className="inline-flex items-center gap-g0h text-[var(--color-text-dim)] hover:text-[var(--color-text)] focus-ring"
           >
             <Icon
               as={ChevronRight}
@@ -129,23 +129,23 @@ export function HandoffUpdateCard({ envelope }: { envelope: HandoffWakeEnvelope 
     <section
       data-testid="handoff-update-card"
       aria-label="Atualização das filhas"
-      className="pw-pop flex flex-col gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-3"
+      className="pw-pop flex flex-col gap-g2 rounded-card border border-[var(--color-border)] bg-[var(--color-surface)] px-g3 py-g3"
       style={{ borderLeft: '3px solid var(--color-accent)' }}
     >
-      <header className="flex items-center gap-2 text-[11.5px] text-[var(--color-text-dim)]">
+      <header className="flex items-center gap-g2 text-label text-[var(--color-text-dim)]">
         <Icon as={Users} size={13} className="shrink-0 text-[var(--color-accent)]" />
         <span className="min-w-0 truncate">
           {total === 1 ? 'Atualização de uma filha' : `Atualização de ${total} filhas`} · enviada
           pelo Pitwall
         </span>
       </header>
-      <ul className="flex flex-col gap-3">
+      <ul className="flex flex-col gap-g3">
         {envelope.updates.map((u) => (
           <UpdateRow key={u.handoffId} u={u} />
         ))}
       </ul>
       {envelope.overflow > 0 && (
-        <p className="text-[11.5px] text-[var(--color-text-dim)]">
+        <p className="text-label text-[var(--color-text-dim)]">
           +{envelope.overflow} {envelope.overflow === 1 ? 'atualização' : 'atualizações'} no painel
           de filhas.
         </p>

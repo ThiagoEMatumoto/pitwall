@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 const DEFAULT_CLASS =
-  'mx-2 my-1 h-6 w-[calc(100%-16px)] rounded-md border border-[var(--color-accent)] bg-[var(--color-bg)] px-2 text-[11px] text-[var(--color-text)] outline-none'
+  'mx-g2 my-g1 h-g6 w-[calc(100%-16px)] rounded-control border border-[var(--color-accent)] bg-[var(--color-bg)] px-g2 text-caption text-[var(--color-text)] outline-none'
 
 // Enter or blur submits the trimmed value (empty = cancel); Escape cancels.
 export function InlineInput({

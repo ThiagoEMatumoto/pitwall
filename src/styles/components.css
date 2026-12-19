@@ -84,7 +84,10 @@
     outline-color: var(--button-primary-focus-ring);
   }
 
+  /* O hover muda o preenchimento, não só a posição: 12% na direção do texto clareia
+     nos escuros e escurece no Claro, e nos dois afasta do rótulo on-accent-solid. */
   .pw-btn-primary:enabled:hover {
+    background: color-mix(in srgb, var(--button-primary-fill) 88%, var(--color-text));
     transform: translateY(-1px);
   }
 

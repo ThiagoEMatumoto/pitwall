@@ -6,13 +6,14 @@
 import { buildDigest, stripCodeFence } from '../feature-digest'
 import { findTranscriptPath } from '../session-activity'
 import { runClaude } from '../claude-cli'
-import { composeBatonPrompt, type BatonChild } from './compose-baton-prompt'
+import { composeBatonPrompt, renderDigestForBaton, type BatonChild } from './compose-baton-prompt'
 
 // Igual ao SYNTH_TIMEOUT_MS da síntese de features: destilar um transcript grande
 // leva dezenas de segundos e um timeout curto só produziria falha intermitente.
 const DISTILL_TIMEOUT_MS = 90_000
 
 export interface DistillBatonOpts {
+  localOnly?: boolean
   repoLabel?: string | null
   featureTitle?: string | null
   note?: string | null
@@ -42,6 +43,17 @@ export async function distillBaton(
     throw new Error(
       `A sessão ${ccSessionId} ainda não tem trabalho registrado no transcript — nada para destilar.`,
     )
+  }
+
+  if (opts.localOnly) {
+    return [
+      opts.featureTitle || opts.repoLabel,
+      opts.note?.trim(),
+      'Histórico local para referência. Confira o estado do repositório antes de continuar.',
+      renderDigestForBaton(digest).slice(-12000),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   }
 
   const prompt = composeBatonPrompt({

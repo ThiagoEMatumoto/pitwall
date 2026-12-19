@@ -41,14 +41,14 @@ export function SummaryChip({ ccSessionId }: Props) {
   if (!summary) return null
 
   return (
-    <div className="mx-2 mb-1 flex shrink-0 items-start gap-1.5 rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] px-2 py-1">
+    <div className="mx-g2 mb-g1 flex shrink-0 items-start gap-g1 rounded-control border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g2 py-g1">
       <Icon
         as={AudioLines}
         size={12}
-        className={`mt-0.5 shrink-0 text-[var(--color-accent)] ${speaking ? 'animate-pulse' : ''}`}
+        className={`mt-g0h shrink-0 text-[var(--color-accent)] ${speaking ? 'animate-pulse' : ''}`}
       />
       <p
-        className="min-w-0 flex-1 text-[11px] leading-snug text-[var(--color-text-dim)]"
+        className="min-w-0 flex-1 text-caption leading-snug text-[var(--color-text-dim)]"
         title="Resumo do último turno"
       >
         {summary}
@@ -58,7 +58,7 @@ export function SummaryChip({ ccSessionId }: Props) {
           type="button"
           onClick={stop}
           title="Parar o áudio"
-          className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
+          className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-danger)] focus-ring"
         >
           <Icon as={Square} size={11} />
         </button>
@@ -67,7 +67,7 @@ export function SummaryChip({ ccSessionId }: Props) {
           type="button"
           onClick={() => speakSummary(summary)}
           title="Ouvir o resumo"
-          className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-accent)]"
+          className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-accent)] focus-ring"
         >
           <Icon as={Play} size={11} />
         </button>
@@ -80,7 +80,7 @@ export function SummaryChip({ ccSessionId }: Props) {
           setSummary(null)
         }}
         title="Dispensar o resumo"
-        className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+        className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] hover:text-[var(--color-text)] focus-ring"
       >
         <Icon as={X} size={11} />
       </button>

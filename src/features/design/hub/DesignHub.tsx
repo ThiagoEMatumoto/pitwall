@@ -62,8 +62,13 @@ export function DesignHub() {
     () => sectionDocs(hubFolder, docs, archivedDocs),
     [hubFolder, docs, archivedDocs],
   )
-  const shown = useMemo(() => visibleDocs(inSection, hubQuery, hubSort), [inSection, hubQuery, hubSort])
-  const dragged = dragId ? docs.find((d) => d.id === dragId) ?? archivedDocs.find((d) => d.id === dragId) : undefined
+  const shown = useMemo(
+    () => visibleDocs(inSection, hubQuery, hubSort),
+    [inSection, hubQuery, hubSort],
+  )
+  const dragged = dragId
+    ? (docs.find((d) => d.id === dragId) ?? archivedDocs.find((d) => d.id === dragId))
+    : undefined
 
   const titleOf = (id: string | number) =>
     [...docs, ...archivedDocs].find((d) => d.id === id)?.title ?? 'design'
@@ -104,42 +109,51 @@ export function DesignHub() {
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragId(null)}
     >
-      <HubSidebar />
-      {/* The composer docks to this container (no canvas without a document). */}
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <HubHeader
-          title={sectionTitle(hubFolder, folders)}
-          count={shown.length}
-          creating={creating}
-          onCreate={() => void create()}
-        />
-        {error && (
-          <div role="alert" className="flex items-center gap-2 px-6 pt-3 text-xs text-[var(--color-danger)]">
-            <span className="min-w-0 truncate">{error}</span>
-            <button
-              type="button"
-              onClick={() => useDesignStore.setState({ error: null })}
-              className="shrink-0 rounded underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
-            >
-              Dispensar
-            </button>
-          </div>
-        )}
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <HubGrid
-            section={hubFolder}
-            docs={shown}
-            sectionCount={inSection.length}
-            query={hubQuery}
-            loading={loading}
+      {/* Contêiner das container queries do hub (@max-[800px]/hub:): a largura que
+          conta é a da área, não a da janela. */}
+      <div className="@container/hub flex min-h-0 min-w-0 flex-1">
+        <HubSidebar />
+        {/* The composer docks to this container (no canvas without a document). */}
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <HubHeader
+            title={sectionTitle(hubFolder, folders)}
+            count={shown.length}
+            creating={creating}
             onCreate={() => void create()}
-            onAsk={() => setAskOpen(true)}
-            onClearQuery={() => setHubQuery('')}
           />
-        </div>
-        <AskClaudeComposer />
-      </main>
-      <DragOverlay dropAnimation={null} modifiers={[chipFollowsCursor]}>{dragged ? <DragChip doc={dragged} /> : null}</DragOverlay>
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-g2 px-g6 pt-g3 text-ui text-danger @max-[800px]/hub:px-g4"
+            >
+              <span className="min-w-0 truncate">{error}</span>
+              <button
+                type="button"
+                onClick={() => useDesignStore.setState({ error: null })}
+                className="shrink-0 rounded-control underline-offset-2 hover:underline focus-ring"
+              >
+                Dispensar
+              </button>
+            </div>
+          )}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <HubGrid
+              section={hubFolder}
+              docs={shown}
+              sectionCount={inSection.length}
+              query={hubQuery}
+              loading={loading}
+              onCreate={() => void create()}
+              onAsk={() => setAskOpen(true)}
+              onClearQuery={() => setHubQuery('')}
+            />
+          </div>
+          <AskClaudeComposer />
+        </main>
+      </div>
+      <DragOverlay dropAnimation={null} modifiers={[chipFollowsCursor]}>
+        {dragged ? <DragChip doc={dragged} /> : null}
+      </DragOverlay>
     </DndContext>
   )
 }

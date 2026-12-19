@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, Users } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
+import { useLayerPortal } from '@/components/ui/primitives'
 import { ApexDot } from '@/features/brand'
 import { usePanelTier } from '@/features/sessions/use-panel-tier'
 import { formatCombo, resolveCombo } from '@/lib/keybindings'
@@ -117,6 +118,7 @@ function CrewDockPanel({ crew, liveById, attention }: PanelProps) {
     resolveCombo('crew.focus', useKeybindingsStore((s) => s.overrides)),
   )
   const { ref, tier } = usePanelTier<HTMLDivElement>()
+  useLayerPortal(ref)
 
   // Largura durante o arrasto fica local — só o commit no pointerup persiste.
   const [dragWidth, setDragWidth] = useState<number | null>(null)

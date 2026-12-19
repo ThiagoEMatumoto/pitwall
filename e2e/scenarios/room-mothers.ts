@@ -411,7 +411,9 @@ try {
     ),
     '6: mensagem pela coluna da M2 chega ao stub da M2',
   )
-  await col(M.m1.sessionId).locator('header').click()
+  // Ativa a coluna pelo título: o centro do cabeçalho pode cair no "Peek" quando o
+  // título trunca, e cards do chat também têm <header>.
+  await col(M.m1.sessionId).getByTestId('room-mother-title').click()
   await page.keyboard.press('Control+.')
   check(
     await waitFor(

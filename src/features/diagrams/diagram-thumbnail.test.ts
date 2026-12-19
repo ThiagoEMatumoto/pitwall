@@ -1,12 +1,31 @@
+import { PRESETS } from "@/lib/themes";
+import { afterEach } from "vitest";
+vi.mock("@/lib/ipc", () => ({ prefsApi: {} }));
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_THUMBNAIL_DATAURL_BYTES,
   THUMBNAIL_MAX_PX,
   renderThumbnail,
+  thumbnailFrame,
+  diagramExportState,
 } from "./diagram-thumbnail";
 
 function utilsReturning(blob: Blob) {
-  return { exportToBlob: vi.fn().mockResolvedValue(blob) };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    fillRect: vi.fn(),
+    beginPath: vi.fn(),
+    rect: vi.fn(),
+    clip: vi.fn(),
+    drawImage: vi.fn(),
+  } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) =>
+    cb(blob),
+  );
+  return { exportToCanvas: vi.fn().mockResolvedValue({ width: 480, height: 27 }) };
 }
 
 describe("renderThumbnail", () => {
@@ -21,11 +40,11 @@ describe("renderThumbnail", () => {
     );
 
     expect(out).toMatch(/^data:image\/png;base64,/);
-    expect(utils.exportToBlob).toHaveBeenCalledWith(
+    expect(utils.exportToCanvas).toHaveBeenCalledWith(
       expect.objectContaining({
         elements: [live],
-        mimeType: "image/png",
-        maxWidthOrHeight: THUMBNAIL_MAX_PX,
+        exportPadding: 0,
+        maxWidthOrHeight: THUMBNAIL_MAX_PX * 2,
         files: null,
       }),
     );
@@ -34,19 +53,46 @@ describe("renderThumbnail", () => {
   it("exporta no modo escuro do editor e sem fundo branco fixo (o card põe o papel do tema)", async () => {
     const utils = utilsReturning(new Blob(["png"], { type: "image/png" }));
     await renderThumbnail(utils as never, [{ id: "a" }], null);
-    const { appState } = utils.exportToBlob.mock.calls[0][0];
-    expect(appState).toMatchObject({ exportWithDarkMode: true, exportBackground: false });
+    const { appState } = utils.exportToCanvas.mock.calls[0][0];
+    expect(appState).toMatchObject({
+      exportWithDarkMode: true,
+      exportBackground: false,
+    });
   });
 
   it("cena vazia (ou só deletados) não exporta", async () => {
     const utils = utilsReturning(new Blob([]));
-    expect(await renderThumbnail(utils as never, [{ id: "x", isDeleted: true }], null)).toBeNull();
-    expect(utils.exportToBlob).not.toHaveBeenCalled();
+    expect(
+      await renderThumbnail(utils as never, [{ id: "x", isDeleted: true }], null),
+    ).toBeNull();
+    expect(utils.exportToCanvas).not.toHaveBeenCalled();
   });
 
   it("PNG acima do teto do IPC vira null em vez de estourar o set-thumbnail", async () => {
-    const big = new Blob([new Uint8Array(MAX_THUMBNAIL_DATAURL_BYTES)], { type: "image/png" });
-    const out = await renderThumbnail(utilsReturning(big) as never, [{ id: "a" }], null);
+    const big = new Blob([new Uint8Array(MAX_THUMBNAIL_DATAURL_BYTES)], {
+      type: "image/png",
+    });
+    const out = await renderThumbnail(
+      utilsReturning(big) as never,
+      [{ id: "a" }],
+      null,
+    );
     expect(out).toBeNull();
+  });
+});
+
+it("encaixa o panorama sem distorcer e preserva a margem de um quadro comum", () => {
+  const { h, w } = thumbnailFrame(480, 27);
+  expect(h).toBeGreaterThanOrEqual(150);
+  expect(w / h).toBeCloseTo(480 / 27);
+  expect(thumbnailFrame(480, 240).x).toBe(16);
+});
+
+it("exporta traços normais sobre superfície clara no Claro", () => {
+  const tokens = PRESETS.find((p) => p.scheme === "light")!.tokens;
+  expect(diagramExportState(tokens)).toEqual({
+    exportBackground: true,
+    exportWithDarkMode: false,
+    viewBackgroundColor: tokens.surface,
   });
 });

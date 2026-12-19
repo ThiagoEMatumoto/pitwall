@@ -126,7 +126,7 @@ export function MotionSection({ target }: Props) {
   return (
     <Section
       title="Animação"
-      defaultOpen={anyOn}
+      summary={anyOn ? 'Ativa' : 'Nenhuma'} defaultOpen={anyOn}
       action={
         <button
           type="button"
@@ -139,18 +139,18 @@ export function MotionSection({ target }: Props) {
               target.nodes.map((n) => n.id),
             )
           }
-          className="flex h-5 items-center gap-1 rounded px-1.5 text-[11px] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-40 disabled:hover:text-[var(--color-text-dim)]"
+          className="flex h-g5 items-center gap-g1 rounded-control px-[6px] text-caption text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-40 disabled:hover:text-[var(--color-text-dim)]"
         >
           <Icon as={Play} size={11} />
           Reproduzir
         </button>
       }
     >
-      <div data-testid={MOTION_TESTIDS.section} className="flex flex-col gap-1.5">
+      <div data-testid={MOTION_TESTIDS.section} className="flex flex-col gap-[6px]">
         {transformWarning && (
           <p
             data-testid={MOTION_TESTIDS.warning}
-            className="text-[10px] leading-snug text-[var(--color-warning)]"
+            className="text-caption leading-snug text-[var(--color-warning)]"
           >
             Este elemento tem <code>transform</code> no estilo; entrada e loop substituem esse
             valor enquanto tocam (hover e parallax se somam a ele).
@@ -228,7 +228,7 @@ export function MotionSection({ target }: Props) {
                 />
               </Row>
               {entrance.stagger > 0 && (
-                <p className="text-[10px] leading-snug text-[var(--color-text-dim)]">
+                <p className="text-caption leading-snug text-[var(--color-text-dim)]">
                   Com stagger, cada filho entra em sequência em vez do próprio elemento.
                 </p>
               )}

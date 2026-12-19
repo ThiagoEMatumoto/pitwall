@@ -6,13 +6,14 @@ import {
   ICON_BUTTON_BASE,
   ICON_BUTTON_SIZE,
   type ButtonSize,
+  type ButtonVariant,
 } from './button-classes'
 
 export interface IconButtonProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> {
   label: string
   icon: ReactNode
-  variant?: 'ghost' | 'secondary'
+  variant?: Exclude<ButtonVariant, 'destructive'>
   size?: ButtonSize
 }
 

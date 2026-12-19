@@ -88,8 +88,8 @@ export function rowRhythm(row: ChatRow, messages: ChatMessage[]): RowRhythm {
 
 export function rowSpacing(prev: RowRhythm | null, cur: RowRhythm): string {
   if (prev == null) return ''
-  if (cur === 'turn') return 'mt-8'
-  if (prev === 'turn') return 'mt-5'
-  if (cur === 'assistant' || prev === 'assistant') return 'mt-3'
-  return 'mt-1.5'
+  if (cur === 'turn') return 'mt-g10'
+  if (prev === 'turn') return 'mt-g7'
+  if (cur === 'assistant' || prev === 'assistant') return 'mt-g6'
+  return 'mt-g4'
 }

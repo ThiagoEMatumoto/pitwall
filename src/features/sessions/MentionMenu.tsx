@@ -17,7 +17,7 @@ export function SessionPill({ target }: { target: SendTarget }) {
     <span
       data-testid="session-pill"
       data-alias={target.alias}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] text-[var(--color-text)]"
+      className="inline-flex max-w-full items-center gap-g1 rounded-full border px-g2 py-g0h font-mono text-caption text-[var(--color-text)]"
       style={{
         background: `color-mix(in srgb, ${tone} 16%, transparent)`,
         borderColor: `color-mix(in srgb, ${tone} 35%, transparent)`,
@@ -25,7 +25,7 @@ export function SessionPill({ target }: { target: SendTarget }) {
     >
       <span
         aria-hidden
-        className="h-1.5 w-1.5 shrink-0 rounded-full"
+        className="h-[6px] w-[6px] shrink-0 rounded-full"
         style={{ background: STATUS_DOT[target.status] }}
       />
       <span className="truncate">@{target.alias}</span>
@@ -158,7 +158,7 @@ interface Props {
 function SessionsSection({ menu, onPick }: Props) {
   if (menu.sessions.length === 0) {
     return (
-      <p data-testid="mention-empty" className="px-3 py-2 text-[var(--color-text-dim)]">
+      <p data-testid="mention-empty" className="px-g3 py-g2 text-[var(--color-text-dim)]">
         {NO_SESSION_MATCH}
       </p>
     )
@@ -177,7 +177,7 @@ function SessionsSection({ menu, onPick }: Props) {
             const p = menu.pick(i)
             if (p) onPick(p)
           }}
-          className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 ${
+          className={`flex cursor-pointer items-center gap-g2 px-g3 py-g1 ${
             i === menu.active ? 'bg-[var(--color-surface)]' : ''
           }`}
         >
@@ -195,15 +195,15 @@ function SessionsSection({ menu, onPick }: Props) {
 function FilesSection({ menu, onPick }: Props) {
   if (!menu.cwd) {
     return (
-      <p className="px-3 py-2 text-[var(--color-text-dim)]">
+      <p className="px-g3 py-g2 text-[var(--color-text-dim)]">
         Sessão sem pasta conhecida — não há arquivos pra sugerir
       </p>
     )
   }
-  if (!menu.filesResult) return <p className="px-3 py-2 text-[var(--color-text-dim)]">Lendo…</p>
+  if (!menu.filesResult) return <p className="px-g3 py-g2 text-[var(--color-text-dim)]">Lendo…</p>
   if (menu.files.length === 0) {
     return (
-      <p className="px-3 py-2 text-[var(--color-text-dim)]">
+      <p className="px-g3 py-g2 text-[var(--color-text-dim)]">
         Nenhum arquivo casa com “{menu.token?.query}”
       </p>
     )
@@ -222,7 +222,7 @@ function FilesSection({ menu, onPick }: Props) {
             const p = menu.pick(i)
             if (p) onPick(p)
           }}
-          className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 font-mono ${
+          className={`flex cursor-pointer items-center gap-g2 px-g3 py-g1 font-mono ${
             i === menu.active ? 'bg-[var(--color-surface)]' : ''
           }`}
         >
@@ -242,21 +242,21 @@ export function MentionMenu({ menu, onPick, className = '', style }: Props) {
     <div
       data-testid="mention-menu"
       data-kind={menu.token.kind}
-      className={`z-50 flex max-h-72 w-[26rem] max-w-[90vw] flex-col overflow-hidden rounded-xl border text-xs shadow-xl ${className}`}
-      style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)', ...style }}
+      className={`material-floating shadow-elevation-3 z-50 flex max-h-g64 w-[26rem] max-w-[90vw] flex-col overflow-hidden rounded-card text-caption ${className}`}
+      style={style}
     >
-      <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-dim)]">
+      <div className="px-g3 pb-g1 pt-g2 text-caption font-semibold text-[var(--color-text-dim)]">
         {isSession ? 'Sessões' : 'Arquivos'}
         {!isSession && menu.filesResult?.truncated && ' (lista cortada em 20 mil)'}
       </div>
-      <div className="min-h-0 overflow-auto pb-1">
+      <div className="min-h-0 overflow-auto pb-g1">
         {isSession ? (
           <SessionsSection menu={menu} onPick={onPick} />
         ) : (
           <FilesSection menu={menu} onPick={onPick} />
         )}
       </div>
-      <div className="border-t border-[var(--color-border)] px-3 py-1 text-[10px] text-[var(--color-text-dim)]">
+      <div className="border-t border-[var(--color-hairline)] px-g3 py-g1 text-caption text-[var(--color-text-dim)]">
         ↑↓ navegar · Enter/Tab escolher · Esc fechar
       </div>
     </div>

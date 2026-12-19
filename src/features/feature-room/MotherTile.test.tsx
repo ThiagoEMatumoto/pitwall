@@ -28,7 +28,7 @@ describe('MotherTile — linha do tail', () => {
       ],
       0,
     )
-    const { container } = render(<TailLine m={{ kind: 'user', text: env }} title="Mãe" />)
+    const { container } = render(<TailLine m={{ kind: 'user', text: env }} />)
     expect(container.textContent).toBe('filhas: mauricio-greet reportou')
   })
 })

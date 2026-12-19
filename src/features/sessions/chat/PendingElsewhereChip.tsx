@@ -20,7 +20,7 @@ export function PendingElsewhereChip({ sessionId }: { sessionId: string }) {
       data-testid="pending-elsewhere-chip"
       onClick={() => cycleAttention(others, 1)}
       title="Abrir a próxima sessão que pede sua decisão (Alt+A)"
-      className="pw-pop absolute right-4 top-3 z-20 flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-1 text-xs text-[var(--color-text-dim)] shadow-md transition-colors hover:border-[var(--color-warning)] hover:text-[var(--color-text)]"
+      className="pw-pop absolute right-g4 top-g3 z-20 flex items-center gap-g1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g1 text-caption text-[var(--color-text-dim)] shadow-elevation-2 transition-colors hover:border-[var(--color-warning)] hover:text-[var(--color-text)] focus-ring"
     >
       <Icon as={ShieldQuestion} size={12} className="text-[var(--color-warning)]" />
       {pendingElsewhereLabel(others.length)}

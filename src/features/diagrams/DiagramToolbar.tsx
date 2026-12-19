@@ -7,18 +7,15 @@ import type {
   DiagramVersionMeta,
 } from "../../../shared/types/ipc";
 import { diagramsApi } from "@/lib/ipc";
-import {
-  navigateToFeature,
-  navigateToProject,
-  navigateToTask,
-} from "@/lib/nav";
+import { navigateToFeature, navigateToProject, navigateToTask } from "@/lib/nav";
 import { useDiagramsStore } from "@/store/diagramsStore";
 import { showToast } from "@/features/notifications/toast-store";
 import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
+import { Sheet } from "@/components/ui/primitives/Sheet";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
-import { Menu } from "@/components/ui/Menu";
+import type { MenuSection } from "@/components/ui/Menu";
+import { Popover } from "@/components/ui/primitives/Popover";
 import { loadExcalidrawUtils } from "./excalidraw-lazy";
 import {
   fromExcalidrawLibraryItems,
@@ -65,6 +62,63 @@ function formatWhen(ts: number): string {
   });
 }
 
+function ToolbarActions({
+  label,
+  sections,
+  icon,
+}: {
+  label: string;
+  sections: MenuSection[];
+  icon: typeof Plus;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        title={label}
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="focus-ring flex size-g8 shrink-0 items-center justify-center rounded-control text-text-dim transition hover:bg-fill-hover hover:text-text"
+      >
+        <Icon as={icon} />
+      </button>
+      <Popover
+        open={open}
+        anchorRef={ref}
+        onOpenChange={setOpen}
+        align="end"
+        aria-label={label}
+        className="w-[232px] p-g2"
+      >
+        {sections.map(({ title, items }) => (
+          <section key={title}>
+            <h3 className="px-g2 py-g1 text-caption text-text-dim">{title}</h3>
+            {items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                title={item.title}
+                disabled={item.disabled}
+                className={`focus-ring block h-g8 w-full rounded-control px-g2 text-left text-ui enabled:hover:bg-fill-hover disabled:opacity-40 ${item.danger ? "text-danger" : "text-text"}`}
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </section>
+        ))}
+      </Popover>
+    </>
+  );
+}
+
 function LinkChip({ link }: { link: DiagramLink }) {
   const label = `${PARENT_TYPE_LABEL[link.parentType]} · ${link.parentId.slice(0, 8)}`;
   const navigate =
@@ -77,7 +131,7 @@ function LinkChip({ link }: { link: DiagramLink }) {
           : null;
 
   const base =
-    "shrink-0 rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-dim)]";
+    "shrink-0 rounded-full border border-[var(--color-border)] px-g2 py-g0h text-caption text-[var(--color-text-dim)]";
   if (!navigate) {
     return <span className={base}>{label}</span>;
   }
@@ -85,7 +139,7 @@ function LinkChip({ link }: { link: DiagramLink }) {
     <button
       type="button"
       onClick={navigate}
-      className={`${base} transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]`}
+      className={`${base} focus-ring transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]`}
     >
       {label}
     </button>
@@ -121,8 +175,7 @@ export function DiagramToolbar({
   const select = useDiagramsStore((s) => s.select);
 
   const [title, setTitle] = useState(diagram.title);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [insertOpen, setInsertOpen] = useState(false);
+
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [versions, setVersions] = useState<DiagramVersionMeta[]>([]);
@@ -158,9 +211,7 @@ export function DiagramToolbar({
         files: excalidrawAPI.getFiles(),
         mimeType: "image/png",
       });
-      await navigator.clipboard.write([
-        new ClipboardItem({ "image/png": blob }),
-      ]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       showToast({ title: "PNG copiado", durationMs: 2500 });
     } catch (err) {
       showToast({
@@ -169,6 +220,26 @@ export function DiagramToolbar({
       });
     }
   };
+
+  useEffect(() => {
+    if (!excalidrawAPI) return;
+    const copy = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        !(e.ctrlKey || e.metaKey) ||
+        !e.altKey ||
+        e.shiftKey ||
+        e.code !== "KeyP"
+      )
+        return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      void copyPng();
+    };
+    window.addEventListener("keydown", copy);
+    return () => window.removeEventListener("keydown", copy);
+  }, [copyPng, excalidrawAPI]);
 
   const copySvg = async () => {
     if (!excalidrawAPI) return;
@@ -264,10 +335,7 @@ export function DiagramToolbar({
       ).map((el) => ({ ...(el as object), index: null }));
       const restored = restoreSceneElements(utils, built);
       excalidrawAPI.updateScene({
-        elements: [
-          ...excalidrawAPI.getSceneElementsIncludingDeleted(),
-          ...restored,
-        ],
+        elements: [...excalidrawAPI.getSceneElementsIncludingDeleted(), ...restored],
         appState: {
           selectedElementIds: Object.fromEntries(
             restored.map((el) => [el.id, true as const]),
@@ -348,14 +416,14 @@ export function DiagramToolbar({
   );
 
   return (
-    <header className="flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2">
+    <header className="flex h-g12 shrink-0 items-center gap-g2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-g4 py-g2">
       {/* Fechar o editor dispara o flush com snapshot do unmount. */}
       <button
         type="button"
         onClick={() => void select(null)}
         aria-label="Voltar para diagramas"
         title="Voltar para diagramas"
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--color-text-dim)] outline-none transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+        className="flex focus-ring h-g8 w-g8 shrink-0 items-center justify-center rounded-control text-[var(--color-text-dim)] outline-none transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
       >
         <Icon as={ArrowLeft} size={16} />
       </button>
@@ -368,31 +436,34 @@ export function DiagramToolbar({
           if (e.key === "Escape") setTitle(diagram.title);
         }}
         aria-label="Título do diagrama"
-        className="min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-semibold text-[var(--color-text)] outline-none transition hover:border-[var(--color-border)] focus:border-[var(--color-accent)]"
+        className="min-w-0 flex-1 truncate rounded-control border border-transparent bg-transparent px-g2 py-g1 text-ui font-semibold text-[var(--color-text)] outline-none transition hover:border-[var(--color-border)] focus:border-[var(--color-accent)]"
       />
 
-      <span className="shrink-0 rounded-full bg-[var(--color-surface-2)] px-2 py-0.5 text-[11px] text-[var(--color-text-dim)]">
+      <span className="shrink-0 rounded-full bg-[var(--color-surface-2)] px-g2 py-g0h text-caption text-[var(--color-text-dim)]">
         {KIND_LABEL[diagram.kind]}
       </span>
       {archived && (
-        <span className="shrink-0 rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-dim)]">
+        <span className="shrink-0 rounded-full border border-[var(--color-border)] px-g2 py-g0h text-caption text-[var(--color-text-dim)]">
           Arquivado
         </span>
       )}
 
       {/* Autoria (sessão/handoff) mora no botão "Sessão", não em chips de id. */}
       {visibleLinks.length > 0 && (
-        <div className="flex max-w-[40%] shrink-0 items-center gap-1.5 overflow-x-auto">
+        <div className="flex max-w-[40%] shrink-0 items-center gap-[6px] overflow-x-auto">
           {visibleLinks.map((link) => (
             <LinkChip key={`${link.parentType}:${link.parentId}`} link={link} />
           ))}
         </div>
       )}
 
-      <SessionDrawerButton artifact={{ kind: "diagram", id: diagram.id }} title={diagram.title} />
+      <SessionDrawerButton
+        artifact={{ kind: "diagram", id: diagram.id }}
+        title={diagram.title}
+      />
 
       <span
-        className={`shrink-0 whitespace-nowrap text-[11px] ${
+        className={`shrink-0 whitespace-nowrap text-caption ${
           syncChip.accent
             ? "text-[var(--color-accent)]"
             : "text-[var(--color-text-dim)]"
@@ -406,98 +477,96 @@ export function DiagramToolbar({
         onClick={onSaveNow}
         disabled={syncState.status === "saved"}
         title="Salvar (Ctrl+S)"
-        className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--color-text-dim)] transition enabled:hover:bg-[var(--color-surface-2)] enabled:hover:text-[var(--color-text)] disabled:opacity-40"
+        className="pw-btn focus-ring flex size-g8 shrink-0 items-center justify-center rounded-control bg-accent-solid text-on-accent-solid transition disabled:bg-surface-2 disabled:text-text-dim"
       >
         <Icon as={Save} />
-        {syncState.status === "dirty" && (
-          <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" />
-        )}
       </button>
 
-      <Menu
-        open={insertOpen}
-        onClose={() => setInsertOpen(false)}
-        items={[
+      <ToolbarActions
+        label="Inserir"
+        icon={Plus}
+        sections={[
           {
-            label: "Nova entidade",
-            onClick: () => void insertBlock("entity"),
-            disabled: !excalidrawAPI,
-            title: excalidrawAPI
-              ? "Tabela ER no centro da tela"
-              : "Editor ainda carregando",
-          },
-          {
-            label: "Nova classe",
-            onClick: () => void insertBlock("class"),
-            disabled: !excalidrawAPI,
-            title: excalidrawAPI
-              ? "Classe UML no centro da tela"
-              : "Editor ainda carregando",
+            title: "Blocos",
+            items: [
+              {
+                label: "Nova entidade",
+                onClick: () => void insertBlock("entity"),
+                disabled: !excalidrawAPI,
+                title: excalidrawAPI
+                  ? "Tabela ER no centro da tela"
+                  : "Editor ainda carregando",
+              },
+              {
+                label: "Nova classe",
+                onClick: () => void insertBlock("class"),
+                disabled: !excalidrawAPI,
+                title: excalidrawAPI
+                  ? "Classe UML no centro da tela"
+                  : "Editor ainda carregando",
+              },
+            ],
           },
         ]}
-      >
-        <button
-          type="button"
-          onClick={() => setInsertOpen((o) => !o)}
-          title="Inserir"
-          aria-label="Inserir"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
-        >
-          <Icon as={Plus} />
-        </button>
-      </Menu>
+      />
 
-      <Menu
-        open={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        items={[
+      <ToolbarActions
+        label="Mais ações"
+        icon={MoreHorizontal}
+        sections={[
           {
-            label: "Copiar PNG",
-            onClick: () => void copyPng(),
-            disabled: !excalidrawAPI,
-            title: excalidrawAPI ? undefined : "Editor ainda carregando",
+            title: "Exportar",
+            items: [
+              {
+                label: "Copiar PNG",
+                onClick: () => void copyPng(),
+                disabled: !excalidrawAPI,
+                title: excalidrawAPI ? "Ctrl+Alt+P" : "Editor ainda carregando",
+              },
+              {
+                label: "Copiar SVG",
+                onClick: () => void copySvg(),
+                disabled: !excalidrawAPI,
+                title: excalidrawAPI ? undefined : "Editor ainda carregando",
+              },
+            ],
           },
           {
-            label: "Copiar SVG",
-            onClick: () => void copySvg(),
-            disabled: !excalidrawAPI,
-            title: excalidrawAPI ? undefined : "Editor ainda carregando",
+            title: "Biblioteca",
+            items: [
+              {
+                label: "Importar biblioteca…",
+                onClick: () => fileInputRef.current?.click(),
+              },
+              {
+                label: "Instalar por URL…",
+                onClick: () => setLibraryUrlOpen(true),
+              },
+              {
+                label: "Catálogo de bibliotecas…",
+                onClick: () => setCatalogOpen(true),
+              },
+            ],
           },
-          { label: "Histórico…", onClick: openHistory },
           {
-            label: "Importar biblioteca…",
-            onClick: () => fileInputRef.current?.click(),
-          },
-          {
-            label: "Instalar por URL…",
-            onClick: () => setLibraryUrlOpen(true),
-          },
-          {
-            label: "Catálogo de bibliotecas…",
-            onClick: () => setCatalogOpen(true),
-          },
-          archived
-            ? {
-                label: "Desarquivar",
-                onClick: () => void unarchive(diagram.id),
-              }
-            : { label: "Arquivar", onClick: () => void archive(diagram.id) },
-          {
-            label: "Excluir…",
-            onClick: () => setConfirmDelete(true),
-            danger: true,
+            title: "Arquivo",
+            items: [
+              { label: "Histórico…", onClick: openHistory },
+              archived
+                ? {
+                    label: "Desarquivar",
+                    onClick: () => void unarchive(diagram.id),
+                  }
+                : { label: "Arquivar", onClick: () => void archive(diagram.id) },
+              {
+                label: "Excluir…",
+                onClick: () => setConfirmDelete(true),
+                danger: true,
+              },
+            ],
           },
         ]}
-      >
-        <button
-          type="button"
-          onClick={() => setMenuOpen((o) => !o)}
-          title="Mais ações"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
-        >
-          <Icon as={MoreHorizontal} />
-        </button>
-      </Menu>
+      />
 
       <input
         ref={fileInputRef}
@@ -525,7 +594,7 @@ export function DiagramToolbar({
         }}
       />
 
-      <Dialog
+      <Sheet
         open={libraryUrlOpen}
         onClose={() => setLibraryUrlOpen(false)}
         title="Instalar biblioteca por URL"
@@ -543,7 +612,7 @@ export function DiagramToolbar({
           </>
         }
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-g2">
           <Input
             label="URL do arquivo .excalidrawlib"
             value={libraryUrl}
@@ -554,40 +623,38 @@ export function DiagramToolbar({
             placeholder="https://…/biblioteca.excalidrawlib"
             autoFocus
           />
-          <p className="text-[11px] text-[var(--color-text-dim)]">
-            Para AWS, GCP, Azure, UML e C4, use o “Catálogo de bibliotecas”.
-            Outras estão em libraries.excalidraw.com.
+          <p className="text-caption text-[var(--color-text-dim)]">
+            Para AWS, GCP, Azure, UML e C4, use o “Catálogo de bibliotecas”. Outras
+            estão em libraries.excalidraw.com.
           </p>
         </div>
-      </Dialog>
+      </Sheet>
 
-      <Dialog
+      <Sheet
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
         title="Histórico de versões"
-        widthClassName="w-[34rem]"
+        size="lg"
       >
         {versionsLoading ? (
-          <p className="py-4 text-sm text-[var(--color-text-dim)]">
-            Carregando…
-          </p>
+          <p className="py-g4 text-ui text-[var(--color-text-dim)]">Carregando…</p>
         ) : versions.length === 0 ? (
-          <p className="py-4 text-sm text-[var(--color-text-dim)]">
+          <p className="py-g4 text-ui text-[var(--color-text-dim)]">
             Nenhuma versão registrada.
           </p>
         ) : (
-          <ul className="max-h-80 overflow-y-auto">
+          <ul className="max-h-g80 overflow-y-auto">
             {versions.map((v) => (
               <li
                 key={v.id}
-                className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] py-2 last:border-b-0"
+                className="flex items-center justify-between gap-g3 border-b border-[var(--color-border)] py-g2 last:border-b-0"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-[var(--color-text)]">
-                    <span className="font-mono tabular-nums">v{v.version}</span>{" "}
-                    · {v.summary}
+                  <p className="truncate text-ui text-[var(--color-text)]">
+                    <span className="font-mono tabular-nums">v{v.version}</span> ·{" "}
+                    {v.summary}
                   </p>
-                  <p className="text-[11px] text-[var(--color-text-dim)]">
+                  <p className="text-caption text-[var(--color-text-dim)]">
                     {v.author === "claude" ? "Claude" : "Você"} ·{" "}
                     {formatWhen(v.createdAt)}
                   </p>
@@ -595,9 +662,7 @@ export function DiagramToolbar({
                 <Button
                   variant="ghost"
                   disabled={v.version === diagram.version || restoring !== null}
-                  title={
-                    v.version === diagram.version ? "Versão atual" : undefined
-                  }
+                  title={v.version === diagram.version ? "Versão atual" : undefined}
                   onClick={() => void restoreVersion(v.version)}
                 >
                   {restoring === v.version
@@ -610,9 +675,9 @@ export function DiagramToolbar({
             ))}
           </ul>
         )}
-      </Dialog>
+      </Sheet>
 
-      <Dialog
+      <Sheet
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         title="Excluir diagrama"
@@ -633,11 +698,11 @@ export function DiagramToolbar({
           </>
         }
       >
-        <p className="text-sm text-[var(--color-text)]">
-          Excluir <strong>{diagram.title}</strong>? O histórico de versões vai
-          junto — essa ação não tem desfazer.
+        <p className="text-ui text-[var(--color-text)]">
+          Excluir <strong>{diagram.title}</strong>? O histórico de versões vai junto
+          — essa ação não tem desfazer.
         </p>
-      </Dialog>
+      </Sheet>
     </header>
   );
 }

@@ -28,7 +28,7 @@ function ValueInput({ value, onCommit }: { value: string; onCommit: (v: string) 
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
       }}
-      className="h-6 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 font-mono text-[11px] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+      className="h-g6 w-full rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 font-mono text-caption text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
     />
   )
 }
@@ -62,25 +62,28 @@ function Category({
     setAdding(false)
     setNewName('')
     if (!NAME_RE.test(name) || tokens[category]?.[name] != null) return
-    setValue(name, category === 'color' ? '#000000' : '')
+    setValue(name, category === 'color' ? '#000000' : '') // design-lint-ignore: document content
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-g1">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-dim)]">{label}</span>
+        <span className="text-caption text-[var(--color-text-dim)]">{label}</span>
         <button
           type="button"
           title={`Novo token de ${label.toLowerCase()}`}
           onClick={() => setAdding(true)}
-          className="flex h-5 w-5 items-center justify-center rounded text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+          className="flex h-g5 w-g5 items-center justify-center rounded-control text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
         >
           <Icon as={Plus} size={12} />
         </button>
       </div>
       {entries.map(([name, value]) => (
-        <div key={name} className="grid grid-cols-[72px_1fr_20px] items-center gap-1">
-          <span className="truncate font-mono text-[11px] text-[var(--color-text)]" title={`--${category}-${name}`}>
+        <div key={name} className="grid grid-cols-[72px_1fr_20px] items-center gap-g1">
+          <span
+            className="truncate font-mono text-caption text-[var(--color-text)]"
+            title={`--${category}-${name}`}
+          >
             {name}
           </span>
           {category === 'color' ? (
@@ -92,7 +95,7 @@ function Category({
             type="button"
             title="Remover token"
             onClick={() => remove(name)}
-            className="flex h-5 w-5 items-center justify-center rounded text-[var(--color-text-dim)] transition hover:text-[var(--color-danger)]"
+            className="flex h-g5 w-g5 items-center justify-center rounded-control text-[var(--color-text-dim)] transition hover:text-[var(--color-danger)]"
           >
             <Icon as={X} size={12} />
           </button>
@@ -113,7 +116,7 @@ function Category({
               setNewName('')
             }
           }}
-          className="h-6 w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-bg)] px-2 font-mono text-[11px] text-[var(--color-text)] outline-none"
+          className="h-g6 w-full rounded-control border border-[var(--color-accent)] bg-[var(--color-bg)] px-g2 font-mono text-caption text-[var(--color-text)] outline-none"
         />
       )}
     </div>
@@ -125,9 +128,21 @@ export function TokensSection() {
   const setTokens = useDesignStore((s) => s.setTokens)
   if (!tokens) return null
   return (
-    <Section title="Tokens" defaultOpen={false}>
+    <Section
+      title="Tokens"
+      summary={String(
+        CATEGORIES.reduce((sum, c) => sum + Object.keys(tokens[c.id] ?? {}).length, 0),
+      )}
+      defaultOpen={false}
+    >
       {CATEGORIES.map((c) => (
-        <Category key={c.id} category={c.id} label={c.label} tokens={tokens} onChange={(next) => void setTokens(next)} />
+        <Category
+          key={c.id}
+          category={c.id}
+          label={c.label}
+          tokens={tokens}
+          onChange={(next) => void setTokens(next)}
+        />
       ))}
     </Section>
   )

@@ -66,7 +66,7 @@ function wakesText(w: { attempted: number; delivered: number; missing: number })
   if (w.attempted === 0) return 'sem avisos à mãe em 24h'
   const pct = Math.round((100 * w.delivered) / w.attempted)
   const missing = w.missing > 0 ? ` · ${w.missing} sem tentativa` : ''
-  return `wakes entregues 24h · ${w.delivered}/${w.attempted} (${pct}%)${missing}`
+  return `avisos entregues em 24h · ${w.delivered}/${w.attempted} (${pct}%)${missing}`
 }
 
 // countForLane da projeção para a feature, com o MESMO inUse do Ctrl+` (grafo vivo
@@ -334,7 +334,21 @@ async function phaseStub(): Promise<void> {
     const collapsed = qRow.locator('button[aria-expanded="false"]')
     if (await collapsed.count()) await collapsed.click()
     await page.waitForTimeout(300)
-    await qRow.getByRole('button', { name: 'Peek', exact: true }).click()
+    // Peek é secundária: fica no "…" do pedido, num popover no body. A fila
+    // remonta o item quando a projeção muda, o que fecha o popover: reabre até 3x.
+    const menu = page.getByRole('dialog', { name: 'Mais ações' })
+    const peekItem = menu.getByRole('button', { name: 'Peek', exact: true })
+    for (let i = 0; i < 3 && !(await peekItem.isVisible()); i++) {
+      await qRow.getByTestId('room-request-more').click()
+      await peekItem.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
+    }
+    if (!(await peekItem.isVisible())) {
+      const items = (await menu.isVisible())
+        ? await menu.getByRole('button').allInnerTexts()
+        : 'popover fechado'
+      console.log(`[room] Peek fora do "…": ${JSON.stringify(items)}`)
+    }
+    await peekItem.click({ timeout: 5000 })
     const peekOpen = await waitFor(
       page,
       'peek aberto',

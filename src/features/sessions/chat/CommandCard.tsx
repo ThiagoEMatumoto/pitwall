@@ -8,7 +8,7 @@ import { CopyButton } from '@/components/ui/CopyButton'
 export function CommandCard({ name, args }: { name: string; args: string }) {
   return (
     <div className="flex justify-end">
-      <div className="flex max-w-[85%] items-center gap-1.5 rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 px-2.5 py-1.5 text-xs text-[var(--color-text)]">
+      <div className="flex max-w-[85%] items-center gap-g1 rounded-control border border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 px-g2 py-g1 text-caption text-[var(--color-text)]">
         <Icon as={TerminalSquare} size={12} className="shrink-0 text-[var(--color-accent)]" />
         <span className="break-all font-mono">
           /{name}
@@ -30,11 +30,11 @@ function summarize(text: string, max = 140): string {
 export function CommandOutputCard({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-xs">
+    <div className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-caption">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left"
+        className="flex w-full items-center gap-g1 px-g2 py-g1 text-left focus-ring"
       >
         <Icon as={ChevronRight} size={12} className={`shrink-0 transition ${open ? 'rotate-90' : ''}`} />
         <Icon as={TerminalSquare} size={12} className="shrink-0 text-[var(--color-text-dim)]" />
@@ -45,10 +45,10 @@ export function CommandOutputCard({ text }: { text: string }) {
         <div className="group relative border-t border-[var(--color-border)]">
           <CopyButton
             text={text}
-            className="absolute right-1.5 top-1.5 opacity-0 transition group-hover:opacity-100"
+            className="absolute right-g1 top-g1 opacity-0 transition group-hover:opacity-100"
             size={11}
           />
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words px-2 py-1.5 font-mono text-[var(--color-text-dim)]">
+          <pre className="max-h-g64 overflow-auto whitespace-pre-wrap break-words px-g2 py-g1 font-mono text-[var(--color-text-dim)]">
             {text}
           </pre>
         </div>

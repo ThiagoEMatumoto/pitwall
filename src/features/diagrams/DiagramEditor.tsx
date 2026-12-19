@@ -26,7 +26,7 @@ import {
   toExcalidrawLibraryItems,
 } from "./library-convert";
 import { DiagramToolbar } from "./DiagramToolbar";
-import { renderThumbnail } from "./diagram-thumbnail";
+import { renderThumbnail, useDiagramScheme } from "./diagram-thumbnail";
 import { contentBounds, frameViewport } from "./frame-viewport";
 
 const SAVE_DEBOUNCE_MS = 800;
@@ -123,6 +123,7 @@ interface Props {
 // Montado com key={diagram.id}: trocar de diagrama remonta o editor inteiro
 // (initialData limpo, refs zeradas) e o unmount faz o flush final.
 export function DiagramEditor({ diagram, remoteScene }: Props) {
+  const scheme = useDiagramScheme();
   const saveScene = useDiagramsStore((s) => s.saveScene);
   const [excalidrawAPI, setExcalidrawAPI] =
     useState<ExcalidrawImperativeAPI | null>(null);
@@ -478,12 +479,12 @@ export function DiagramEditor({ diagram, remoteScene }: Props) {
         />
 
         {conflict && (
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-warning,#e0a458)_14%,transparent)] px-4 py-2 text-xs text-[var(--color-text)]">
+          <div className="flex items-center justify-between gap-g3 border-b border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] px-g4 py-g2 text-label text-[var(--color-text)]">
             <span>
               O Claude atualizou este diagrama enquanto você editava. Recarregar
               descarta suas mudanças locais.
             </span>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-g2">
               <Button variant="ghost" onClick={() => setConflict(null)}>
                 Manter as minhas
               </Button>
@@ -503,14 +504,14 @@ export function DiagramEditor({ diagram, remoteScene }: Props) {
         <div ref={canvasRef} className="relative min-h-0 flex-1">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center text-sm text-[var(--color-text-dim)]">
+              <div className="flex h-full items-center justify-center text-ui text-[var(--color-text-dim)]">
                 <span className="animate-pulse">Carregando editor…</span>
               </div>
             }
           >
             <LazyExcalidraw
               excalidrawAPI={(api) => setExcalidrawAPI(api)}
-              theme="dark"
+              theme={scheme}
               initialData={initialDataPromise}
               onChange={handleChange}
               onLibraryChange={handleLibraryChange}

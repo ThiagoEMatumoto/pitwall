@@ -54,7 +54,7 @@ function Thumb({ meta, active }: { meta: DesignArtboard; active: boolean }) {
       style={{ width: THUMB_BOX, height: THUMB_BOX }}
     >
       <span
-        className={`block rounded-[2px] border ${
+        className={`block rounded-control border ${
           active
             ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/30'
             : 'border-[var(--color-text-dim)]/60 bg-[var(--color-surface-2)]'
@@ -102,20 +102,20 @@ export function LinkSection({ target }: Props) {
   }
 
   const optionClass = (active: boolean): string =>
-    `flex w-full items-center gap-2 rounded-md border px-1.5 py-1 text-left text-[11px] transition ${
+    `flex w-full items-center gap-g2 rounded-control border px-[6px] py-g1 text-left text-caption transition ${
       active
         ? 'border-[var(--color-accent)] text-[var(--color-text)]'
         : 'border-transparent text-[var(--color-text-dim)] hover:border-[var(--color-border)] hover:text-[var(--color-text)]'
     }`
 
   return (
-    <Section title="Link" defaultOpen={linkTo !== NONE}>
+    <Section title="Link" summary={linkTo === NONE ? 'Nenhum' : 'Ativo'} defaultOpen={linkTo !== NONE}>
       {targets.length === 0 ? (
-        <p className="text-[11px] text-[var(--color-text-dim)]">
+        <p className="text-caption text-[var(--color-text-dim)]">
           Crie outro artboard nesta página para linkar.
         </p>
       ) : (
-        <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+        <div className="flex max-h-g48 flex-col gap-g0h overflow-y-auto">
           <button
             type="button"
             className={optionClass(linkTo === NONE)}
@@ -143,7 +143,7 @@ export function LinkSection({ target }: Props) {
                 <Thumb meta={m} active={active} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{m.name}</span>
-                  <span className="block text-[10px] tabular-nums text-[var(--color-text-dim)]">
+                  <span className="block text-caption tabular-nums text-[var(--color-text-dim)]">
                     {formatArtboardSize(m)}
                   </span>
                 </span>
@@ -199,7 +199,7 @@ export function LinkSection({ target }: Props) {
             data-testid={LINK_TESTIDS.test}
             onClick={() => startPreview(linkTarget.id)}
             title={`Abrir o preview em ${linkTarget.name}`}
-            className="flex h-6 items-center justify-center gap-1 rounded-md border border-[var(--color-border)] text-[11px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]"
+            className="flex h-g6 items-center justify-center gap-g1 rounded-control border border-[var(--color-border)] text-caption text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]"
           >
             <Icon as={Play} size={12} />
             Testar

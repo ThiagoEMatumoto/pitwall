@@ -1,5 +1,7 @@
 /** @vitest-environment node */
-import { describe, expect, it } from 'vitest'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import { codexProvider, CODEX_MCP_TOKEN_ENV } from './codex'
 import { getProvider } from './registry'
 
@@ -48,20 +50,42 @@ describe('codexProvider.buildLaunch', () => {
     )
   })
 
-  it('modelo, instruções de sistema e prompt inicial posicional no fim', () => {
-    const cmd = codexProvider.buildLaunch({
-      ...base,
-      model: 'gpt-5-codex',
-      permissionMode: 'acceptEdits',
-      systemPromptText: 'Contexto "do" repo\nlinha 2',
-      initialPrompt: "  Comece a tarefa do Thiago's\n",
-    })
-    expect(cmd).toBe(
-      `codex --no-alt-screen -s 'workspace-write' -a 'on-request'${mcpConfigArg}` +
-        ` -m 'gpt-5-codex'` +
-        ` -c 'developer_instructions="Contexto \\"do\\" repo\\nlinha 2"'` +
-        ` 'Comece a tarefa do Thiago'\\''s'`,
-    )
+  it('isola cada histórico fora do argv e remove o arquivo temporário ao expirar', () => {
+    vi.useFakeTimers()
+    try {
+      const history = 'Histórico "privado"\n' + 'x'.repeat(150_000)
+      const launch = () => {
+        const cmd = codexProvider.buildLaunch({
+          ...base,
+          model: 'gpt-5-codex',
+          permissionMode: 'acceptEdits',
+          systemPromptText: history,
+          initialPrompt: "  Comece a tarefa do Thiago's\n",
+        })
+        expect(cmd).not.toContain('Histórico')
+        expect(cmd.length).toBeLessThan(2048)
+        expect(cmd).not.toContain('model_instructions_file')
+        expect(cmd).toContain(` -m 'gpt-5-codex' -c 'developer_instructions=`)
+        expect(cmd.endsWith(` 'Comece a tarefa do Thiago'\\''s'`)).toBe(true)
+        const value = cmd.match(/'developer_instructions=(".*?")' /)![1]
+        const path = JSON.parse(JSON.parse(value).match(/em (".*?")\./)[1])
+        expect(readFileSync(path, 'utf8')).toBe(history)
+        if (process.platform !== 'win32') {
+          expect(statSync(path).mode & 0o777).toBe(0o600)
+          expect(statSync(dirname(path)).mode & 0o777).toBe(0o700)
+        }
+        return path
+      }
+      const a = launch()
+      const b = launch()
+      expect(a).not.toBe(b)
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000)
+      expect(existsSync(dirname(a))).toBe(false)
+      expect(existsSync(dirname(b))).toBe(false)
+    } finally {
+      vi.runOnlyPendingTimers()
+      vi.useRealTimers()
+    }
   })
 
   it('ignora o que é só do claude (resume, effort, advisor, denylist, settings)', () => {
