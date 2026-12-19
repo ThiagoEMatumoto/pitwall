@@ -15,11 +15,8 @@
 // designs e diagramas pelo MCP do próprio app, 3 sessões stub para o Pista ter
 // cards) com o claude e o codex trocados por stubs num HOME fake.
 //
-// Miniatura legada: quem grava diagrams.thumbnail é o editor, na primeira
-// abertura de um diagrama sem preview (DiagramEditor → renderThumbnail com
-// exportWithDarkMode e sem fundo → IPC diagrams:set-thumbnail). O cenário abre
-// 3 diagramas e espera essa gravação; a coluna nunca é escrita por fora.
-//
+// Três PNGs vêm do editor real (fundo opaco). Dois outros diagramas recebem
+// fixtures do formato antigo (traços claros sobre transparência) via IPC.
 // Rodar (com out/ buildado e nativos na ABI do Electron), sem pipe na saída:
 //   DR_OUT=wave2-hubs-review npx tsx e2e/scenarios/wave2-hubs-review.ts > <log> 2>&1
 import { execFileSync } from 'node:child_process'
@@ -34,6 +31,7 @@ import {
   spawnSession,
   waitFor as waitUntil,
 } from '../driver/crew-seed'
+import { editorThumbnailVisible } from '../driver/hub-thumbnail'
 import { createFakeHome } from '../driver/fake-home'
 import { REPO_ROOT, launchApp, writeCopyPrefs } from '../driver/launch'
 import { connectMcp } from '../driver/mcp'
@@ -184,25 +182,25 @@ const flow = (steps: string[], decision: string, no: string) => {
 const DIAGRAMS: Array<{
   title: string
   folder: string | null
-  legacyThumb: boolean
+  editorThumb: boolean
   args: Record<string, unknown>
 }> = [
   {
     title: 'Arquitetura da plataforma',
     folder: 'Plataforma',
-    legacyThumb: true,
+    editorThumb: true,
     args: { template: 'software-architecture' },
   },
   {
     title: 'Microsserviços de pagamento',
     folder: 'Plataforma',
-    legacyThumb: false,
+    editorThumb: false,
     args: { template: 'microservices' },
   },
   {
     title: 'Cadastro de cliente',
     folder: 'Fluxos de cadastro',
-    legacyThumb: true,
+    editorThumb: true,
     args: {
       kind: 'flow',
       elements: flow(
@@ -215,7 +213,7 @@ const DIAGRAMS: Array<{
   {
     title: 'Recuperação de senha',
     folder: 'Fluxos de cadastro',
-    legacyThumb: false,
+    editorThumb: false,
     args: {
       kind: 'flow',
       elements: flow(
@@ -228,13 +226,13 @@ const DIAGRAMS: Array<{
   {
     title: 'Pipeline de recomendação',
     folder: null,
-    legacyThumb: true,
+    editorThumb: true,
     args: { template: 'ml-pipeline' },
   },
   {
     title: 'Modelo de pedidos',
     folder: null,
-    legacyThumb: false,
+    editorThumb: false,
     args: {
       kind: 'er',
       elements: [
@@ -283,7 +281,8 @@ const notes: string[] = []
 const files: Array<{ name: string; w: number; h: number }> = []
 const pistaMeasures: Array<Record<string, unknown>> = []
 const interactionLog: Array<{ at: string; state: string; ok: boolean; evidence: unknown }> = []
-const legacyThumbs: Array<{ title: string; id: string; written: boolean; probe: unknown }> = []
+const legacyThumbs: Array<{ title: string; theme: string; ok: boolean }> = []
+const editorThumbs: Array<{ title: string; id: string; written: boolean; probe: unknown }> = []
 const narrowMeasures: Array<{ hub: string; tema: string; w: number; h: number }> = []
 const seeded = { designs: 0, diagramas: 0 }
 const say = (m: string) => console.log(`[hubs] ${m}`)
@@ -693,11 +692,11 @@ async function pistaCover(H: Hub) {
 }
 
 // Abre o diagrama no editor e espera o produtor real gravar a miniatura. A prova
-// de que é a "legada" (esquema escuro, sem fundo) vem dos pixels do PNG gravado.
-async function legacyThumb(title: string, id: string) {
+// do enquadramento vem dos pixels da imagem gravada, sem contar o papel.
+async function editorThumb(title: string, id: string) {
   const H = HUBS[1]
   if (!(await openHub(H))) {
-    legacyThumbs.push({ title, id, written: false, probe: 'hub sem grade' })
+    editorThumbs.push({ title, id, written: false, probe: 'hub sem grade' })
     return
   }
   await page
@@ -727,7 +726,7 @@ async function legacyThumb(title: string, id: string) {
   await shim()
   const probe = written
     ? await page.evaluate(async (i) => {
-        const d = (await (window as any).api.diagrams.get(i)) as { thumbnail: string }
+        const d = (await (window as any).api.diagrams.get(i)) as { thumbnail: string; scene: { elements: Array<{ type: string }> } }
         const img = new Image()
         img.src = d.thumbnail
         await img.decode()
@@ -737,18 +736,32 @@ async function legacyThumb(title: string, id: string) {
         const ctx = c.getContext('2d')!
         ctx.drawImage(img, 0, 0)
         const px = ctx.getImageData(0, 0, c.width, c.height).data
+        let firstRow = c.height
+        let lastRow = -1
         let transparent = 0
         let opaque = 0
         let lum = 0
         for (let k = 0; k < px.length; k += 4) {
           if (px[k + 3] < 8) transparent++
           else if (px[k + 3] > 200) {
+            const contrast = Math.max(
+              Math.abs(px[k] - px[0]),
+              Math.abs(px[k + 1] - px[1]),
+              Math.abs(px[k + 2] - px[2]),
+            )
+            if (contrast > 24) {
+              const y = Math.floor(k / 4 / c.width)
+              firstRow = Math.min(firstRow, y)
+              lastRow = Math.max(lastRow, y)
+            }
             opaque++
             lum += (0.2126 * px[k] + 0.7152 * px[k + 1] + 0.0722 * px[k + 2]) / 255
           }
         }
         const n = px.length / 4
         return {
+          hasFrame: d.scene.elements.some((el) => el.type === 'frame'),
+          alturaConteudo: Math.max(0, lastRow - firstRow + 1),
           prefixo: d.thumbnail.slice(0, 22),
           bytes: d.thumbnail.length,
           w: c.width,
@@ -758,7 +771,7 @@ async function legacyThumb(title: string, id: string) {
         }
       }, id)
     : null
-  legacyThumbs.push({ title, id, written, probe })
+  editorThumbs.push({ title, id, written, probe })
   await backToDiagrams
     .click({ timeout: ACT })
     .catch(() => notes.push(`sem "Voltar para diagramas" após "${title}"`))
@@ -964,9 +977,29 @@ try {
   await requireFrames('reload pós-seed')
   await sleep(1200)
 
-  // Miniaturas legadas pelo editor.
-  for (const d of DIAGRAMS.filter((x) => x.legacyThumb && diagramIds[x.title]))
-    await legacyThumb(d.title, diagramIds[d.title])
+  // Miniaturas do editor atual.
+  for (const d of DIAGRAMS.filter((x) => x.editorThumb && diagramIds[x.title]))
+    await editorThumb(d.title, diagramIds[d.title])
+
+  // Duas fixtures separadas preservam os PNGs produzidos pelo editor.
+  for (const d of DIAGRAMS.filter((x) => !x.editorThumb).slice(0, 2)) {
+    if (!diagramIds[d.title]) continue
+    await page.evaluate(async (id) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 480
+      canvas.height = 300
+      const ctx = canvas.getContext('2d')!
+      ctx.strokeStyle = 'white'
+      ctx.lineWidth = 4
+      ctx.strokeRect(32, 104, 136, 92)
+      ctx.strokeRect(312, 104, 136, 92)
+      ctx.beginPath()
+      ctx.moveTo(168, 150)
+      ctx.lineTo(312, 150)
+      ctx.stroke()
+      await (window as any).api.diagrams.setThumbnail(id, canvas.toDataURL())
+    }, diagramIds[d.title])
+  }
 
   // Miniaturas do Design: o hub dispara o backfill ao montar (fila de screenshot).
   await openHub(HUBS[0])
@@ -1000,6 +1033,27 @@ try {
       await ensurePista(false)
       await page.mouse.move(W.w - 4, Math.round(W.h / 2))
       await sleep(600)
+      if (hasGrid && H.key === 'diagrams') {
+        for (const d of DIAGRAMS.filter((x) => !x.editorThumb).slice(0, 2)) {
+          const image = page.getByTestId(H.card).filter({ hasText: d.title }).locator('img')
+          const ok = await image.evaluate(async (el: HTMLImageElement) => {
+            await el.decode()
+            const canvas = document.createElement('canvas')
+            canvas.width = el.naturalWidth
+            canvas.height = el.naturalHeight
+            const ctx = canvas.getContext('2d')!
+            ctx.drawImage(el, 0, 0)
+            if (ctx.getImageData(0, 0, 1, 1).data[3] !== 0) return false
+            ctx.globalCompositeOperation = 'destination-over'
+            ctx.fillStyle = getComputedStyle(el).backgroundColor
+            ctx.fillRect(0, 0, canvas.width, canvas.height)
+            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+            const ink = ctx.getImageData(32, 150, 1, 1).data
+            return a === 255 && Math.max(r, g, b) < 96 && Math.min(ink[0], ink[1], ink[2]) > 200
+          }, undefined, { timeout: ACT }).catch(() => false)
+          legacyThumbs.push({ title: d.title, theme: T.id, ok })
+        }
+      }
       await shot(`${name}.png`)
       if (hasGrid)
         pistaMeasures.push({
@@ -1125,14 +1179,18 @@ check('capturas-completas', missing.length === 0 ? 'PASS' : 'FAIL', {
   geradas: files.length,
   faltando: missing.slice(0, 20),
 })
-// Legada = PNG com fundo transparente e traço claro (média dos pixels opacos).
-const legacyOk = legacyThumbs.filter((l) => {
-  const p = l.probe as { transparentePct?: number; luminanciaOpacos?: number | null } | null
-  return l.written && !!p && (p.transparentePct ?? 0) >= 0.3 && (p.luminanciaOpacos ?? 0) >= 0.5
+const editorOk = editorThumbs.filter(({ written, probe }) => {
+  const hasFrame = (probe as { hasFrame?: boolean } | null)?.hasFrame === true
+  return written && editorThumbnailVisible(probe, hasFrame)
 })
-check('miniatura-legada', legacyOk.length >= 2 ? 'PASS' : 'FAIL', {
+check('miniatura-editor', editorOk.length === 3 ? 'PASS' : 'FAIL', {
+  validas: editorOk.length,
+  porDiagrama: editorThumbs,
+})
+const legacyOk = legacyThumbs.filter((l) => l.ok)
+check('miniatura-legada', legacyOk.length === 2 * THEMES.length ? 'PASS' : 'FAIL', {
   validas: legacyOk.length,
-  porDiagrama: legacyThumbs,
+  porTema: legacyThumbs,
 })
 const byState = (s: string) => interactionLog.filter((i) => i.state === s)
 for (const s of INTERACTION_STATES) {
@@ -1197,7 +1255,7 @@ writeFileSync(
 writeFileSync(
   join(OUT, 'index.json'),
   JSON.stringify(
-    { summary, checks, files, notes, legacyThumbs, interacoes: interactionLog },
+    { summary, checks, files, notes, editorThumbs, legacyThumbs, interacoes: interactionLog },
     null,
     2,
   ),

@@ -98,3 +98,16 @@ it("exporta traços normais sobre superfície clara no Claro", () => {
     viewBackgroundColor: tokens.surface,
   });
 });
+
+// Limites das cenas reais das três fixtures do wave2-hubs-review.
+it.each([
+  [1395, 532.33],
+  [1580, 70],
+  [3270, 334.33],
+])("reserva ao menos meia caixa para a cena %d × %d", (width, height) => {
+  const { x, y, w, h } = thumbnailFrame(width, height);
+  expect(h).toBeGreaterThanOrEqual(150);
+  expect(y).toBeGreaterThanOrEqual(16);
+  expect(x).toBeGreaterThanOrEqual(16);
+  expect(w / h).toBeCloseTo(width / height);
+});
