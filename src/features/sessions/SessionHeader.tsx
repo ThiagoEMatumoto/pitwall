@@ -224,7 +224,7 @@ export function SessionHeader({
       className={`flex shrink-0 items-center gap-g1 ${dot.className}`}
     >
       <span
-        className={`block size-g2 rounded-full bg-current ${dot.pulse ? 'animate-pulse' : ''}`}
+        className={`block size-g2 rounded-full ${dot.dotClassName} ${dot.pulse ? 'animate-pulse' : ''}`}
       />
       {hero && <span className="text-caption font-medium">{dot.label}</span>}
     </span>

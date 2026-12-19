@@ -5,7 +5,11 @@ import type { SessionActivity, SubagentActivity } from '../../../shared/types/ip
 
 export interface StatusDotView {
   label: string
+  // Cor do rótulo (texto).
   className: string
+  // Cor do ponto. É marca, não texto: a atenção usa o fill, que no Claro é o
+  // amarelo, enquanto o texto de atenção é o âmbar escuro (tokens.css).
+  dotClassName: string
   pulse?: boolean
 }
 
@@ -14,17 +18,31 @@ export interface StatusDotView {
 export function statusDotView(status: SessionActivity['status'] | undefined): StatusDotView {
   switch (status) {
     case 'working':
-      return { label: 'Trabalhando', className: 'text-accent', pulse: true }
+      return {
+        label: 'Trabalhando',
+        className: 'text-accent',
+        dotClassName: 'bg-accent',
+        pulse: true,
+      }
     case 'waiting':
-      return { label: 'Aguardando você', className: 'text-flag-attention' }
+      return {
+        label: 'Aguardando você',
+        className: 'text-flag-attention',
+        dotClassName: 'bg-flag-attention-fill',
+      }
     case 'idle':
-      return { label: 'Ocioso', className: 'text-text-dim' }
+      return { label: 'Ocioso', className: 'text-text-dim', dotClassName: 'bg-text-dim' }
     case 'starting':
-      return { label: 'Iniciando', className: 'text-text-dim', pulse: true }
+      return {
+        label: 'Iniciando',
+        className: 'text-text-dim',
+        dotClassName: 'bg-text-dim',
+        pulse: true,
+      }
     case 'ended':
-      return { label: 'Encerrada', className: 'text-text-dim' }
+      return { label: 'Encerrada', className: 'text-text-dim', dotClassName: 'bg-text-dim' }
     default:
-      return { label: 'Running', className: 'text-success' }
+      return { label: 'Running', className: 'text-success', dotClassName: 'bg-success' }
   }
 }
 

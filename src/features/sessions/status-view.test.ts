@@ -7,14 +7,17 @@ describe('statusDotView', () => {
     expect(statusDotView('working')).toEqual({
       label: 'Trabalhando',
       className: 'text-accent',
+      dotClassName: 'bg-accent',
       pulse: true,
     })
   })
 
   it('waiting → the attention flag hue (warning is for real errors)', () => {
+    // Texto em flag-attention; o ponto é marca, então usa o fill (no Claro diferem).
     expect(statusDotView('waiting')).toEqual({
       label: 'Aguardando você',
       className: 'text-flag-attention',
+      dotClassName: 'bg-flag-attention-fill',
     })
   })
 
@@ -24,6 +27,7 @@ describe('statusDotView', () => {
     expect(statusDotView('ended').label).toBe('Encerrada')
     for (const s of ['idle', 'starting', 'ended'] as const) {
       expect(statusDotView(s).className).toBe('text-text-dim')
+      expect(statusDotView(s).dotClassName).toBe('bg-text-dim')
     }
   })
 
@@ -31,6 +35,7 @@ describe('statusDotView', () => {
     expect(statusDotView(undefined)).toEqual({
       label: 'Running',
       className: 'text-success',
+      dotClassName: 'bg-success',
     })
   })
 })

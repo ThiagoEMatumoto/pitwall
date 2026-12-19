@@ -22,8 +22,8 @@ const URGENCY: Record<SessionGraphNode['status'], number> = {
 }
 
 function dotClass(node: SessionGraphNode): string {
-  if (node.attentionReason === 'handoff-input') return 'text-danger'
-  return statusDotView(node.status).className
+  if (node.attentionReason === 'handoff-input') return 'bg-danger'
+  return statusDotView(node.status).dotClassName
 }
 
 function mostUrgent(nodes: SessionGraphNode[]): SessionGraphNode {
@@ -66,9 +66,7 @@ function Chip({ testId, dotOf, title, onClick, disabled = false, prefix, childre
       title={disabled ? `${title}\n${CLOSED_HINT}` : title}
       className="flex aria-disabled:cursor-default aria-disabled:opacity-60 max-w-[180px] shrink items-center gap-g1 rounded-full border border-border px-g1 py-px text-caption text-text-dim hover:border-accent hover:text-text focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
     >
-      <span aria-hidden className={`shrink-0 ${dotClass(dotOf)}`}>
-        <span className="block size-g1 rounded-full bg-current" />
-      </span>
+      <span aria-hidden className={`block size-g1 shrink-0 rounded-full ${dotClass(dotOf)}`} />
       <span className="flex min-w-0">
         {prefix && <span className="shrink-0 whitespace-pre">{`${prefix} `}</span>}
         <span className="min-w-[3ch] truncate">{children}</span>
