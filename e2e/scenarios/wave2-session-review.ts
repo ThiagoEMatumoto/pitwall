@@ -3,11 +3,11 @@
 // dock com o badge Codex, o ponto de "Aguardando você" e a seleção do xterm,
 // nos temas Vácuo (escuro) e Claro.
 //
-// Fase A, uma pane ("demo-espera", aguardando você, Opus 5.5 com contexto):
+// Por tema, Fase A, uma pane ("demo-espera", aguardando você, Opus 5.5 com contexto):
 //   hero na janela de 1600 px; segmented em repouso, hover, foco de teclado e
 //   press; no Claro, a seleção do xterm.
 // Fase B, split com a "demo-codex" à direita:
-//   2400 px (emulado): as duas no hero; 1900 px (emulado): linha com modelo e
+//   2600 px (emulado): as duas no hero; 2000 px (emulado): linha com modelo e
 //   tempo; 1600 px: linha compacta; 900 px: painel estreito; Pista expandido
 //   com o card Codex; recorte das abas.
 //
@@ -250,7 +250,7 @@ async function setWin(w: number, h: number) {
     notes.push(`setSize ${w}x${h} se perdeu (tentativa ${i + 1})`)
   }
 }
-// Largura além da tela (2400/1900 px): emula o viewport pelo CDP, como o
+// Largura além da tela (2600/2000 px): emula o viewport pelo CDP, como o
 // homeFull do wave2-design-review. O ResizeObserver do header reage igual.
 async function withViewport(w: number, h: number, run: () => Promise<void>) {
   const cdp = await page.context().newCDPSession(page)
@@ -294,7 +294,18 @@ async function setTheme(id: string) {
 }
 const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
 const headers = () => page.locator('[data-testid="session-header"]:visible')
-const headerOf = (label: string) => headers().filter({ hasText: label }).first()
+// Pelo nome; a pane estreita (tier narrow) não mostra o nome, então cai na
+// posição: a "demo-espera" à esquerda e a "demo-codex" à direita.
+async function headerOf(label: string): Promise<Locator> {
+  const byText = headers().filter({ hasText: label })
+  if (await byText.count()) return byText.first()
+  const n = await headers().count()
+  const xs: Array<{ i: number; x: number }> = []
+  for (let i = 0; i < n; i++) xs.push({ i, x: (await headers().nth(i).boundingBox())?.x ?? 0 })
+  xs.sort((a, b) => a.x - b.x)
+  const pick = label === 'demo-codex' ? xs[xs.length - 1] : xs[0]
+  return headers().nth(pick?.i ?? 0)
+}
 const dock = page.getByTestId('pista-dock')
 async function ensurePista(want: boolean) {
   if (!(await dock.count())) return
@@ -389,18 +400,20 @@ function transcript(cc: string, model: string, context: number) {
 
 // O que a revisão de design precisa ler de cada header, além da captura.
 async function measureHeader(at: string, label: string) {
-  const h = headerOf(label)
+  const h = await headerOf(label)
   if (!(await h.count())) {
     measures.push({ at, label, error: 'header não visível' })
     return
   }
   const m = await h.evaluate((el) => {
-    const dot = el.querySelector('[role="status"] > span') as HTMLElement | null
+    const status = el.querySelector('[role="status"]')
+    const dot = status?.querySelector(':scope > span') as HTMLElement | null
     const tel = el.querySelector('[data-testid="header-telemetry"]')
     return {
       layout: el.getAttribute('data-layout'),
       width: Math.round(el.getBoundingClientRect().width),
       height: Math.round(el.getBoundingClientRect().height),
+      status: status?.getAttribute('aria-label') ?? null,
       dotBg: dot ? getComputedStyle(dot).backgroundColor : null,
       telemetry: tel ? (tel as HTMLElement).innerText.replace(/\s+/g, ' ').trim() : null,
       segmented:
@@ -416,18 +429,32 @@ async function measureHeader(at: string, label: string) {
 }
 async function headerShot(name: string, label: string) {
   const vp = await viewport()
-  const h = headerOf(label)
+  const h = await headerOf(label)
   if (!(await h.count())) {
     notes.push(`${name}: header de ${label} não visível`)
     return
   }
   await shot(name, { clip: pad(await boxOf(h), 8, vp) })
 }
+// Header pronto para a captura: telemetria com contexto e modelo, e o ponto em
+// "Aguardando você". Depois de um reload a atividade chega alguns segundos depois.
+async function waitHeaderReady(label: string) {
+  return waitFor(
+    `header pronto ${label}`,
+    async () => {
+      const h = await headerOf(label)
+      const tel = await h.locator('[data-testid="header-telemetry"]').innerText({ timeout: 1000 })
+      const st = await h.locator('[role="status"]').getAttribute('aria-label', { timeout: 1000 })
+      return /Contexto/.test(tel) && /Opus/.test(tel) && /Aguardando/.test(st ?? '')
+    },
+    25_000,
+  )
+}
 
 // Segmented: repouso, hover e press no segmento de destino, e foco de teclado.
 async function segmentedShots(prefix: string, label: string) {
   const vp = await viewport()
-  const seg = headerOf(label).getByTestId('mode-segmented')
+  const seg = (await headerOf(label)).getByTestId('mode-segmented')
   if (!(await seg.count())) {
     notes.push(`${prefix}: sem segmented em ${label}`)
     return
@@ -462,32 +489,131 @@ async function segmentedShots(prefix: string, label: string) {
   if (mode !== 'terminal') notes.push(`${prefix}: o press mudou o modo para ${mode}`)
 }
 
-// Seleção no xterm: arrasta com Shift (força seleção mesmo com mouse tracking).
-async function xtermSelection(name: string, label: string) {
+// Seleção real no xterm: pega a instância pelos fibers do host (como o
+// readXtermBuffer) e seleciona as linhas do aviso de login até o Bash(...).
+async function xtermSelection(name: string, sessionId: string) {
   const vp = await viewport()
-  const pane = headerOf(label).locator('xpath=..')
-  const screen = pane.locator('.xterm-screen').first()
-  if (!(await screen.count())) {
-    notes.push(`${name}: sem .xterm-screen em ${label}`)
-    return
-  }
-  const b = await boxOf(screen)
-  await page.keyboard.down('Shift')
-  await page.mouse.move(b.x + 16, b.y + 12)
-  await page.mouse.down()
-  await page.mouse.move(b.x + Math.min(520, b.width - 20), b.y + Math.min(140, b.height - 20), {
-    steps: 8,
-  })
-  await page.mouse.up()
-  await page.keyboard.up('Shift')
+  const sel = await page.evaluate((sid) => {
+    const el = [...document.querySelectorAll('.xterm')].find(
+      (x) => x.closest('[data-session-id]')?.getAttribute('data-session-id') === sid,
+    )
+    const host = el?.parentElement as unknown as Record<string, any> | null
+    const key = host ? Object.keys(host).find((k) => k.startsWith('__reactFiber$')) : undefined
+    let term: any = null
+    for (let f = host && key ? host[key] : null; f && !term; f = f.return) {
+      for (let h = f.memoizedState; h && typeof h === 'object' && 'next' in h && !term; h = h.next) {
+        const c = h.memoizedState?.current
+        if (c && typeof c.loadAddon === 'function' && c.buffer?.active) term = c
+      }
+    }
+    if (!term) return { ok: false, why: 'sem instância' }
+    const buf = term.buffer.active
+    const top = buf.viewportY
+    let from = -1
+    let to = -1
+    for (let y = top; y < top + term.rows; y++) {
+      const t = buf.getLine(y)?.translateToString(true) ?? ''
+      if (from < 0 && /login expires/.test(t)) from = y
+      if (/Bash\(touch/.test(t)) to = y
+    }
+    if (from < 0 || to < from) return { ok: false, why: `linhas não achadas (${from}, ${to})` }
+    term.selectLines(from, to)
+    return { ok: term.hasSelection(), text: term.getSelection().slice(0, 80) }
+  }, sessionId)
+  notes.push(`${name}: ${JSON.stringify(sel)}`)
   await sleep(400)
+  const screen = page.locator(`[data-session-id="${sessionId}"] .xterm-screen`).first()
+  if (!(await screen.count())) return
+  const b = await boxOf(screen)
   await shot(name, {
     clip: pad(
-      { x: b.x, y: b.y, width: Math.min(640, b.width), height: Math.min(220, b.height) },
+      { x: b.x, y: b.y, width: Math.min(820, b.width), height: Math.min(300, b.height) },
       8,
       vp,
     ),
   })
+}
+
+// Panes abertas pela via do usuário: minimizar fecha a aba (a sessão segue viva)
+// e o card do Pista reabre. Sem pane ativa abre sozinha; com ativa, split à direita.
+async function closeAllPanes() {
+  for (let i = 0; i < 4; i++) {
+    const h = headers().first()
+    if (!(await h.count())) return
+    await h.getByRole('button', { name: 'Minimizar', exact: true }).click({ timeout: ACT })
+    await sleep(600)
+  }
+}
+async function openFromPista(label: string) {
+  await ensurePista(false)
+  await dock
+    .locator(`[data-pista-card-main][aria-label^="${label} · "]`)
+    .first()
+    .click({ timeout: ACT })
+  await sleep(1500)
+}
+
+async function phaseA(T: (typeof THEMES)[number], esperaId: string) {
+  await setWin(1600, 1000)
+  await sleep(800)
+  await waitHeaderReady('demo-espera')
+  const at = `${T.name}-pane-unica-1600`
+  await measureHeader(at, 'demo-espera')
+  await shot(`sessao-${at}.png`)
+  await headerShot(`header-${at}.png`, 'demo-espera')
+  await segmentedShots(`segmented-${T.name}-hero`, 'demo-espera')
+  if (T.id === 'paper') await xtermSelection('xterm-claro-selecao.png', esperaId)
+  await setWin(900, 1000)
+  await sleep(900)
+  await measureHeader(`${T.name}-pane-unica-900`, 'demo-espera')
+  await shot(`sessao-${T.name}-pane-unica-900.png`)
+  await headerShot(`header-${T.name}-pane-unica-900.png`, 'demo-espera')
+  await setWin(1600, 1000)
+  await sleep(600)
+}
+
+async function phaseB(T: (typeof THEMES)[number]) {
+  notes.push(`${T.name}: headers visíveis no split: ${await headers().count()}`)
+  const widths: Array<{ tag: string; w: number; emulate: boolean }> = [
+    { tag: '2600', w: 2600, emulate: true },
+    { tag: '2000', w: 2000, emulate: true },
+    { tag: '1600', w: 1600, emulate: false },
+    { tag: '900', w: 900, emulate: false },
+  ]
+  for (const W of widths) {
+    const at = `${T.name}-split-${W.tag}`
+    const run = async () => {
+      await measureHeader(at, 'demo-espera')
+      await measureHeader(at, 'demo-codex')
+      await shot(`sessao-${at}.png`)
+      await headerShot(`header-${at}-espera.png`, 'demo-espera')
+      await headerShot(`header-${at}-codex.png`, 'demo-codex')
+    }
+    if (W.emulate) {
+      await setWin(1600, 1000)
+      await withViewport(W.w, 1000, run)
+    } else {
+      await setWin(W.w, 1000)
+      await sleep(900)
+      await run()
+    }
+  }
+  await setWin(1600, 1000)
+  await sleep(600)
+  const vp = await viewport()
+  const tab = page.locator('.dv-tab:visible', { hasText: 'demo-codex' }).first()
+  if (await tab.count())
+    await shot(`abas-${T.name}-codex.png`, { clip: pad(await boxOf(tab), 24, vp) })
+  else notes.push(`abas-${T.name}: sem aba demo-codex visível`)
+  await ensurePista(true)
+  await sleep(800)
+  if (await dock.count()) {
+    const db = await boxOf(dock)
+    await shot(`pista-${T.name}-codex.png`, {
+      clip: pad({ x: db.x, y: db.y, width: db.width, height: db.height }, 12, vp),
+    })
+  } else notes.push(`pista-${T.name}: sem dock`)
+  await ensurePista(false)
 }
 
 let exitCode = 0
@@ -496,7 +622,6 @@ try {
   await waitBoot()
   await requireFrames('boot')
 
-  // ---------------- Fase A: uma pane ----------------
   const espera = await spawn('demo-espera')
   await waitFor('stub espera', async () => stubPid(espera.ccSessionId ?? '') !== null)
   transcript(espera.ccSessionId!, 'claude-opus-5-5', 120_000)
@@ -509,83 +634,25 @@ try {
   await goArea('projects')
   await ensurePista(false)
 
+  // Cada tema monta o próprio split depois do reload do tema: o restore do
+  // dockview perde o split no reload (task 94007046), fora do escopo daqui.
   for (const [i, T] of THEMES.entries()) {
-    if (i > 0) await setTheme(T.id)
-    await goArea('projects')
-    await ensurePista(false)
-    await setWin(1600, 1000)
-    await sleep(800)
-    const at = `${T.name}-pane-unica-1600`
-    await measureHeader(at, 'demo-espera')
-    await shot(`sessao-${at}.png`)
-    await headerShot(`header-${at}.png`, 'demo-espera')
-    await segmentedShots(`segmented-${T.name}-hero`, 'demo-espera')
-    if (T.id === 'paper') await xtermSelection('xterm-claro-selecao.png', 'demo-espera')
-    await setWin(900, 1000)
-    await sleep(800)
-    await measureHeader(`${T.name}-pane-unica-900`, 'demo-espera')
-    await shot(`sessao-${T.name}-pane-unica-900.png`)
-    await headerShot(`header-${T.name}-pane-unica-900.png`, 'demo-espera')
-    await setWin(1600, 1000)
-  }
-
-  // ---------------- Fase B: split com a Codex ----------------
-  await spawn('demo-codex', 'codex')
-  await closeOverlays(page).catch(() => {})
-  await goArea('projects')
-  await ensurePista(false)
-  await sleep(1000)
-  notes.push(`headers visíveis no split: ${await headers().count()}`)
-
-  // Começa pelo tema em que a fase A terminou (um reload a menos).
-  for (const [i, T] of [...THEMES].reverse().entries()) {
     if (i > 0) {
       await setTheme(T.id)
       await goArea('projects')
       await ensurePista(false)
+      await closeAllPanes()
+      await openFromPista('demo-espera')
     }
-    const widths: Array<{ tag: string; w: number; emulate: boolean }> = [
-      { tag: '2400', w: 2400, emulate: true },
-      { tag: '1900', w: 1900, emulate: true },
-      { tag: '1600', w: 1600, emulate: false },
-      { tag: '900', w: 900, emulate: false },
-    ]
-    for (const W of widths) {
-      const at = `${T.name}-split-${W.tag}`
-      const run = async () => {
-        await measureHeader(at, 'demo-espera')
-        await measureHeader(at, 'demo-codex')
-        await shot(`sessao-${at}.png`)
-        await headerShot(`header-${at}-espera.png`, 'demo-espera')
-        await headerShot(`header-${at}-codex.png`, 'demo-codex')
-      }
-      if (W.emulate) {
-        await setWin(1600, 1000)
-        await withViewport(W.w, 1000, run)
-      } else {
-        await setWin(W.w, 1000)
-        await sleep(900)
-        await run()
-      }
-    }
-    await setWin(1600, 1000)
-    await sleep(600)
-    // Aba do dock com o badge Codex.
-    const vp = await viewport()
-    const tab = page.locator('.dv-tab:visible', { hasText: 'demo-codex' }).first()
-    if (await tab.count())
-      await shot(`abas-${T.name}-codex.png`, { clip: pad(await boxOf(tab), 24, vp) })
-    else notes.push(`abas-${T.name}: sem aba demo-codex visível`)
-    // Pista expandido com o card Codex e o de "Aguardando você".
-    await ensurePista(true)
-    await sleep(800)
-    if (await dock.count()) {
-      const db = await boxOf(dock)
-      await shot(`pista-${T.name}-codex.png`, {
-        clip: pad({ x: db.x, y: db.y, width: db.width, height: db.height }, 12, vp),
-      })
-    } else notes.push(`pista-${T.name}: sem dock`)
-    await ensurePista(false)
+    await phaseA(T, espera.id)
+    if (i === 0) {
+      await spawn('demo-codex', 'codex')
+      await closeOverlays(page).catch(() => {})
+      await goArea('projects')
+      await ensurePista(false)
+    } else await openFromPista('demo-codex')
+    await sleep(1000)
+    await phaseB(T)
   }
   await closeOverlays(page).catch(() => {})
 } catch (e) {
@@ -608,7 +675,7 @@ for (const T of THEMES) {
     `sessao-${T.name}-pane-unica-900.png`,
     `header-${T.name}-pane-unica-900.png`,
     ...['repouso', 'hover', 'press', 'foco'].map((s) => `segmented-${T.name}-hero-${s}.png`),
-    ...['2400', '1900', '1600', '900'].flatMap((w) => [
+    ...['2600', '2000', '1600', '900'].flatMap((w) => [
       `sessao-${T.name}-split-${w}.png`,
       `header-${T.name}-split-${w}-espera.png`,
       `header-${T.name}-split-${w}-codex.png`,
@@ -626,19 +693,27 @@ check('capturas-completas', missing.length === 0, {
   faltando: missing.slice(0, 20),
 })
 const M = measures as Array<Record<string, any>>
-const layoutOf = (at: string, label: string) =>
-  M.find((m) => m.at === at && m.label === label)?.layout
+const find = (at: string, label: string) => M.find((m) => m.at === at && m.label === label)
 const layoutBad = THEMES.flatMap((T) =>
   [
     [`${T.name}-pane-unica-1600`, 'demo-espera', 'hero'],
     [`${T.name}-pane-unica-900`, 'demo-espera', 'strip'],
-    [`${T.name}-split-2400`, 'demo-espera', 'hero'],
-    [`${T.name}-split-1900`, 'demo-espera', 'strip'],
+    [`${T.name}-split-2600`, 'demo-espera', 'hero'],
+    [`${T.name}-split-2000`, 'demo-espera', 'strip'],
   ]
-    .filter(([at, label, want]) => layoutOf(at, label) !== want)
-    .map(([at, label, want]) => `${at}/${label}: ${layoutOf(at, label)} ≠ ${want}`),
+    .filter(([at, label, want]) => find(at, label)?.layout !== want)
+    .map(([at, label, want]) => `${at}/${label}: ${find(at, label)?.layout} ≠ ${want}`),
 )
 check('layouts-por-largura', layoutBad.length === 0, { problemas: layoutBad })
+const heroBad = THEMES.map((T) => find(`${T.name}-pane-unica-1600`, 'demo-espera')).filter(
+  (m) => !m || !/Aguardando/.test(m.status ?? '') || !/Opus/.test(m.telemetry ?? ''),
+)
+check('hero-em-espera-com-telemetria', heroBad.length === 0, {
+  porTema: THEMES.map((T) => {
+    const m = find(`${T.name}-pane-unica-1600`, 'demo-espera')
+    return `${T.name}: ${m?.status} · ${m?.telemetry} · ponto ${m?.dotBg}`
+  }),
+})
 check('sem-caixa-alta-no-header', M.length > 0 && !M.some((m) => m.uppercase), {
   comCaixaAlta: M.filter((m) => m.uppercase).map((m) => `${m.at}/${m.label}`),
 })
