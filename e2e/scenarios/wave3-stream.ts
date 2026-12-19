@@ -2,6 +2,8 @@
 // xvfb-run -a -s '-screen 0 1920x1080x24' node --import tsx e2e/scenarios/wave3-stream.ts
 // Dois terminais, sem copiar perfis ou usar APIs pagas. PW_STREAM_SECONDS reduz
 // a janela para depuração. A medição comparável usa o default de 60 segundos.
+// PW_STREAM_BUSY=1 mantém ambas busy durante streaming, atualizando o índice
+// e a contagem de tokens junto com o JSONL, sem alternar o status.
 import assert from 'node:assert/strict'
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,6 +21,7 @@ const { buildLongMotherLines } = tsxRequire(
   import.meta.url,
 ) as typeof import('../../electron/main/services/__fixtures__/long-mother-jsonl')
 
+const busy = process.env.PW_STREAM_BUSY === '1'
 const seconds = Number(process.env.PW_STREAM_SECONDS ?? 60)
 assert(Number.isFinite(seconds) && seconds >= 5 && seconds <= 60)
 const fake = createFakeHome()
@@ -115,18 +118,37 @@ try {
     const c0 = await cpuNow()
     await page.waitForTimeout(Math.min(20_000, seconds * 1000))
     const c1 = await cpuNow()
+    const updateBusy = () => {
+      for (const file of files) {
+        const session = JSON.parse(readFileSync(file, 'utf8'))
+        writeFileSync(file, JSON.stringify({ ...session, status: 'busy', updatedAt: Date.now() }))
+      }
+    }
+    let streamingBusy = busy
+    if (busy) {
+      result.streamingBusy = true
+      updateBusy()
+    }
     writeFileSync(noiseFlag, '1')
     let turn = BASE
     const timer = setInterval(() => {
       if (turn >= BASE + STREAM) return
       const lines = all.slice(turn * perTurn, (turn + 1) * perTurn)
+      if (streamingBusy) {
+        const last = JSON.parse(lines[lines.length - 1])
+        last.message.usage.input_tokens += turn
+        last.message.usage.output_tokens += turn
+        lines[lines.length - 1] = JSON.stringify(last)
+      }
       for (const p of transcripts) appendFileSync(p, lines.join('\n') + '\n')
+      if (streamingBusy) updateBusy()
       turn += 1
     }, 300)
     stops.push(() => clearInterval(timer))
     await perf.markPerf(page, 'streaming')
     await page.waitForTimeout(seconds * 1000)
     const c2 = await cpuNow()
+    streamingBusy = false
 
     // Turnos: cada sessão alterna busy↔idle a cada 3 s, defasadas em 1,5 s.
     let flips = 0
@@ -176,6 +198,9 @@ try {
       const phase = phases.find((p) => p.phase === name)
       assert(phase?.main.some((m) => m.pty > 0), `Sem saída de terminal em ${name}`)
       if (seconds === 60) {
+        if (busy && name === 'streaming') {
+          assert(phase.main.reduce((sum, m) => sum + m.global, 0) > 10, 'Poucos batches globais em busy')
+        }
         assert(phase.main.some((m) => m.activity > 0), `Sem atividade JSONL em ${name}`)
       }
     }
