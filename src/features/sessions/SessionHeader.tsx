@@ -236,14 +236,17 @@ export function SessionHeader({
     </span>
   )
 
-  const featureLink = tier !== 'narrow' && (feature || sessionId) && (
-    <SessionFeatureLink
-      feature={feature}
-      sessionId={sessionId}
-      repoId={repoId}
-      iconOnly={layout.featureLinkIconOnly}
-    />
-  )
+  const featureLinkEl = (iconOnly: boolean) =>
+    tier !== 'narrow' &&
+    (feature || sessionId) && (
+      <SessionFeatureLink
+        feature={feature}
+        sessionId={sessionId}
+        repoId={repoId}
+        iconOnly={iconOnly}
+      />
+    )
+  const featureLink = featureLinkEl(layout.featureLinkIconOnly)
 
   const chips = tier !== 'narrow' && sessionId && (
     <ConnectedChips sessionId={sessionId} shrink={layout.chipsShrink} />
@@ -326,7 +329,12 @@ export function SessionHeader({
     >
       {ctxUsage && (
         <TelemetryItem label="Contexto" title={ctxTooltip ?? undefined} stacked={hero}>
-          <MeasureBlocks ariaLabel="Contexto" percent={ctxUsage.pct} value={`${ctxUsage.pct}%`} />
+          <MeasureBlocks
+            tone="quiet"
+            ariaLabel="Contexto"
+            percent={ctxUsage.pct}
+            value={`${ctxUsage.pct}%`}
+          />
         </TelemetryItem>
       )}
       {modelName && inlineExtras && (
@@ -531,8 +539,11 @@ export function SessionHeader({
         >
           {statusDot}
           {projectMark}
-          {featureLink}
+          {feature && featureLink}
           {title}
+          {/* Sem frente, o "vincular" é invisível até o hover: depois do nome e só
+              como ícone, ele não abre um vão entre a pasta e o nome. */}
+          {!feature && featureLinkEl(true)}
           {chips}
         </div>
       )}

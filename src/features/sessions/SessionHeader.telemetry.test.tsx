@@ -158,6 +158,21 @@ describe('SessionHeader como faixa de telemetria', () => {
     expect(screen.queryByTestId('header-telemetry')).toBeNull()
   })
 
+  it('a barra de contexto do header é discreta: preenchido em text-dim abaixo de 85%', () => {
+    mount(1200)
+    const bar = screen.getByLabelText('Contexto')
+    expect(bar.innerHTML).toContain('var(--color-text-dim)')
+    expect(bar.innerHTML).not.toContain('var(--color-accent)')
+  })
+
+  it('na linha, sem frente, o vincular vem depois do nome e só como ícone', () => {
+    mount(720, { sessionId: 's-1', repoId: 'r1' })
+    const name = screen.getByRole('button', { name: /redesign apple-like/ })
+    const link = screen.getByTestId('header-feature-link')
+    expect(name.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(link).not.toHaveTextContent('vincular a uma frente')
+  })
+
   it('a linha do título do hero não muda de altura ao renomear', () => {
     mount(1200)
     const row = screen.getByRole('button', { name: 'redesign apple-like' }).parentElement!

@@ -86,7 +86,9 @@ describe('SessionHeader em painel estreito (4 panes)', () => {
     mount(720)
     expect(screen.queryByTestId('header-overflow')).toBeNull()
     expect(screen.getByTestId('header-pass-baton')).toBeTruthy()
-    expect(screen.getByText('vincular a uma frente')).toBeTruthy()
+    // Na linha, sem frente, o vínculo é só ícone e vem depois do nome.
+    expect(screen.getByLabelText('Vincular a uma frente')).toBeTruthy()
+    expect(screen.queryByText('vincular a uma frente')).toBeNull()
   })
 
   it('480px: vínculo só com ícone, secundárias no "…" e nada some', () => {
