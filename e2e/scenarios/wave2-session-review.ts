@@ -73,8 +73,12 @@ if (THEMES.length > 1) {
   process.exit(code)
 }
 const T = THEMES[0]
+// DR_SCOPE=header: só o header (hero, strip, segmented, nome e vincular), sem
+// 2600, abas, Pista e xterm, para caber numa janela curta.
+const HEADER_ONLY = process.env.DR_SCOPE === 'header'
 const ACT = 8000
 
+const segStyles: Record<string, unknown> = {}
 const notes: string[] = []
 const measures: Array<Record<string, unknown>> = []
 const files: Array<{ name: string; w: number; h: number }> = []
@@ -416,7 +420,7 @@ async function measureHeader(at: string, label: string) {
     measures.push({ at, label, error: 'header não visível' })
     return
   }
-  const m = await h.evaluate((el) => {
+  const m = await h.evaluate((el, lbl) => {
     const status = el.querySelector('[role="status"]')
     const dot = status?.querySelector(':scope > span') as HTMLElement | null
     const tel = el.querySelector('[data-testid="header-telemetry"]')
@@ -430,11 +434,23 @@ async function measureHeader(at: string, label: string) {
       segmented:
         el.querySelector('[data-testid="mode-segmented"]')?.getAttribute('data-mode') ?? null,
       chatDisabled: !!el.querySelector('[data-testid="chat-toggle-disabled"]'),
+      ...(() => {
+        const name = [...el.querySelectorAll<HTMLElement>('.truncate')].find((n) =>
+          n.textContent?.includes(lbl),
+        )
+        if (!name) return { nameVisible: false, nameTruncated: null, nameWidth: 0 }
+        const r = name.getBoundingClientRect()
+        return {
+          nameVisible: r.width > 0 && getComputedStyle(name).visibility !== 'hidden',
+          nameTruncated: name.scrollWidth > name.clientWidth + 1,
+          nameWidth: Math.round(r.width),
+        }
+      })(),
       uppercase: [...el.querySelectorAll('*')].some(
         (n) => getComputedStyle(n).textTransform === 'uppercase',
       ),
     }
-  })
+  }, label)
   measures.push({ at, label, ...m })
   say(`medida ${at} ${label}: ${JSON.stringify(m)}`)
 }
@@ -476,13 +492,27 @@ async function segmentedShots(prefix: string, label: string) {
   await blur()
   await sleep(300)
   await shot(`${prefix}-repouso.png`, { clip })
+  const style = (el: Element) => {
+    const c = getComputedStyle(el)
+    return {
+      bg: c.backgroundColor,
+      transform: c.transform,
+      outline: `${c.outlineStyle} ${c.outlineWidth} ${c.outlineColor} offset ${c.outlineOffset}`,
+    }
+  }
+  const thumb = seg.getByTestId('mode-segmented-thumb')
+  segStyles[`${prefix}-trilho`] = await seg.evaluate(style)
+  segStyles[`${prefix}-thumb`] = await thumb.evaluate(style)
+  segStyles[`${prefix}-repouso`] = await target.evaluate(style)
   await target.hover({ timeout: ACT })
   await sleep(400)
+  segStyles[`${prefix}-hover`] = await target.evaluate(style)
   await shot(`${prefix}-hover.png`, { clip })
   const tb = await boxOf(target)
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2)
   await page.mouse.down()
-  await sleep(150)
+  await sleep(400)
+  segStyles[`${prefix}-press`] = await target.evaluate(style)
   await shot(`${prefix}-press.png`, { clip })
   // Solta fora do botão: o press não vira clique (a pane continua no Terminal).
   await page.mouse.move(5, vp.h / 2)
@@ -494,6 +524,16 @@ async function segmentedShots(prefix: string, label: string) {
   await sleep(300)
   const fv = await target.evaluate((el) => el.matches(':focus-visible')).catch(() => false)
   notes.push(`${prefix}: foco de teclado no segmento de destino, :focus-visible=${fv}`)
+  segStyles[`${prefix}-foco`] = await target.evaluate(style)
+  // Onde ler o pixel do anel na captura: 1 px à esquerda da borda do segmento,
+  // na meia altura, em coordenadas da imagem (o PNG sai no devicePixelRatio).
+  const fb = await boxOf(target)
+  const dpr = await page.evaluate(() => window.devicePixelRatio)
+  segStyles[`${prefix}-foco-pixel`] = {
+    x: Math.round((fb.x - 1 - clip.x) * dpr),
+    y: Math.round((fb.y + fb.height / 2 - clip.y) * dpr),
+    dpr,
+  }
   await shot(`${prefix}-foco.png`, { clip })
   await blur()
   const mode = await seg.getAttribute('data-mode')
@@ -546,6 +586,46 @@ async function xtermSelection(name: string, sessionId: string) {
 }
 
 
+// O vincular (sem frente) só aparece no hover do header: passa o mouse nele.
+async function vincularHover(name: string) {
+  const h = await headerOf('demo-espera')
+  const link = h.getByLabel('Vincular a uma frente').first()
+  if (!(await link.count()) || !(await link.isVisible().catch(() => false))) {
+    notes.push(`${name}: vincular fora da linha (no menu "…" ou ausente)`)
+    return
+  }
+  await link.hover({ timeout: ACT })
+  await sleep(400)
+  await headerShot(name, 'demo-espera')
+  await page.mouse.move(5, (await viewport()).h / 2)
+  await sleep(200)
+}
+
+// "Ativa" é o rótulo de antes da primeira atividade: tenta pegá-lo no header da
+// sessão recém-aberta.
+async function tryAtiva(label: string, name: string) {
+  const seen: string[] = []
+  const until = Date.now() + 4000
+  while (Date.now() < until) {
+    const h = await headerOf(label)
+    const st = (await h.count())
+      ? await h
+          .locator('[role="status"]')
+          .first()
+          .getAttribute('aria-label')
+          .catch(() => null)
+      : null
+    if (st && !seen.includes(st)) seen.push(st)
+    if (st?.startsWith('Ativa')) {
+      await headerShot(name, label)
+      notes.push(`${name}: "${st}"`)
+      return
+    }
+    await sleep(150)
+  }
+  notes.push(`${name}: "Ativa" não observado; status vistos: ${seen.join(' → ') || 'nenhum'}`)
+}
+
 async function phaseA(T: (typeof THEMES)[number], esperaId: string) {
   await setWin(1600, 1000)
   await sleep(800)
@@ -555,7 +635,7 @@ async function phaseA(T: (typeof THEMES)[number], esperaId: string) {
   await shot(`sessao-${at}.png`)
   await headerShot(`header-${at}.png`, 'demo-espera')
   await segmentedShots(`segmented-${T.name}-hero`, 'demo-espera')
-  if (T.id === 'paper') await xtermSelection('xterm-claro-selecao.png', esperaId)
+  if (T.id === 'paper' && !HEADER_ONLY) await xtermSelection('xterm-claro-selecao.png', esperaId)
   await setWin(900, 1000)
   await sleep(900)
   await measureHeader(`${T.name}-pane-unica-900`, 'demo-espera')
@@ -568,7 +648,7 @@ async function phaseA(T: (typeof THEMES)[number], esperaId: string) {
 async function phaseB(T: (typeof THEMES)[number]) {
   notes.push(`${T.name}: headers visíveis no split: ${await headers().count()}`)
   const widths: Array<{ tag: string; w: number; emulate: boolean }> = [
-    { tag: '2600', w: 2600, emulate: true },
+    ...(HEADER_ONLY ? [] : [{ tag: '2600', w: 2600, emulate: true }]),
     { tag: '2000', w: 2000, emulate: true },
     { tag: '1600', w: 1600, emulate: false },
     { tag: '900', w: 900, emulate: false },
@@ -581,6 +661,7 @@ async function phaseB(T: (typeof THEMES)[number]) {
       await shot(`sessao-${at}.png`)
       await headerShot(`header-${at}-espera.png`, 'demo-espera')
       await headerShot(`header-${at}-codex.png`, 'demo-codex')
+      if (W.tag === '2000') await vincularHover(`header-${at}-vincular-hover.png`)
     }
     if (W.emulate) {
       await setWin(1600, 1000)
@@ -593,6 +674,7 @@ async function phaseB(T: (typeof THEMES)[number]) {
   }
   await setWin(1600, 1000)
   await sleep(600)
+  if (HEADER_ONLY) return
   const vp = await viewport()
   const tab = page.locator('.dv-tab:visible', { hasText: 'demo-codex' }).first()
   if (await tab.count())
@@ -640,6 +722,7 @@ try {
   await phaseA(T, espera.id)
   phase = 'codex'
   await spawn('demo-codex', 'codex')
+  await tryAtiva('demo-codex', `header-${T.name}-ativa.png`)
   await closeOverlays(page).catch(() => {})
   await goArea('projects')
   await ensurePista(false)
@@ -668,15 +751,15 @@ for (const T of THEMES) {
     `sessao-${T.name}-pane-unica-900.png`,
     `header-${T.name}-pane-unica-900.png`,
     ...['repouso', 'hover', 'press', 'foco'].map((s) => `segmented-${T.name}-hero-${s}.png`),
-    ...['2600', '2000', '1600', '900'].flatMap((w) => [
+    ...(HEADER_ONLY ? ['2000', '1600', '900'] : ['2600', '2000', '1600', '900']).flatMap((w) => [
       `sessao-${T.name}-split-${w}.png`,
       `header-${T.name}-split-${w}-espera.png`,
       `header-${T.name}-split-${w}-codex.png`,
     ]),
-    `abas-${T.name}-codex.png`,
-    `pista-${T.name}-codex.png`,
+    `header-${T.name}-split-2000-vincular-hover.png`,
   )
-  if (T.id === 'paper') expected.push('xterm-claro-selecao.png')
+  if (!HEADER_ONLY) expected.push(`abas-${T.name}-codex.png`, `pista-${T.name}-codex.png`)
+  if (T.id === 'paper' && !HEADER_ONLY) expected.push('xterm-claro-selecao.png')
 }
 const missing = expected.filter((n) => !names.has(n))
 check('rodada', exitCode === 0, { exitCode, temas: THEMES.map((t) => t.id) })
@@ -691,7 +774,7 @@ const layoutBad = THEMES.flatMap((T) =>
   [
     [`${T.name}-pane-unica-1600`, 'demo-espera', 'hero'],
     [`${T.name}-pane-unica-900`, 'demo-espera', 'strip'],
-    [`${T.name}-split-2600`, 'demo-espera', 'hero'],
+    ...(HEADER_ONLY ? [] : [[`${T.name}-split-2600`, 'demo-espera', 'hero']]),
     [`${T.name}-split-2000`, 'demo-espera', 'strip'],
   ]
     .filter(([at, label, want]) => find(at, label)?.layout !== want)
@@ -719,6 +802,24 @@ check(
     ),
   },
 )
+// Nome > status > resto: o nome da sessão aparece em toda medida da espera e,
+// na pane única a 900, inteiro.
+const nameBad = M.filter((m) => m.label === 'demo-espera' && !m.error).filter(
+  (m) => !m.nameVisible || (/pane-unica-900/.test(m.at) && m.nameTruncated),
+)
+check('nome-sempre-visivel', nameBad.length === 0, {
+  nomes: M.filter((m) => m.label === 'demo-espera').map(
+    (m) => `${m.at}: ${m.nameVisible ? `${m.nameWidth}px` : 'oculto'}${m.nameTruncated ? ' truncado' : ''}`,
+  ),
+})
+const foco = segStyles[`segmented-${T.name}-hero-foco`] as { outline?: string } | undefined
+const hov = segStyles[`segmented-${T.name}-hero-hover`] as { bg?: string } | undefined
+const prs = segStyles[`segmented-${T.name}-hero-press`] as { bg?: string; transform?: string } | undefined
+check(
+  'segmented-foco-e-press',
+  !!foco?.outline?.startsWith('solid 2px') && !!prs && (prs.bg !== hov?.bg || prs.transform !== 'none'),
+  { estilos: segStyles },
+)
 const consoleOthers = consoleErrors.filter((t) => !/dockview: failed to deserialize layout/.test(t))
 check('console', consoleOthers.length === 0, {
   total: consoleErrors.length,
@@ -732,7 +833,7 @@ const summary = {
 }
 writeFileSync(
   join(OUT, `index-${T.name}.json`),
-  JSON.stringify({ summary, checks, files, notes, consoleErrors, measures }, null, 2),
+  JSON.stringify({ summary, checks, files, notes, consoleErrors, measures, segStyles }, null, 2),
 )
 rmSync(SANDBOX, { recursive: true, force: true })
 for (const n of notes) say(`nota ${n}`)
