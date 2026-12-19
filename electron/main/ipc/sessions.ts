@@ -48,6 +48,7 @@ import {
   sessionActivityService,
   findTranscriptPath,
   buildSessionsFileIndex,
+  buildSessionsFileIndexAsync,
   readTranscriptTitle,
   readTail,
   deriveEnrichment,
@@ -1529,7 +1530,7 @@ export function registerSessionIpc(): void {
   // A mãe acorda pelo MCP (handoff_message), sem aba: a filha volta em 2º plano.
   setWakeHandoffChild((id) => resumeHandoffChild(id).session)
 
-  ipcMain.handle('sessions:list-by-repo', (_e, repoId: string): SessionSummary[] => {
+  ipcMain.handle('sessions:list-by-repo', async (_e, repoId: string): Promise<SessionSummary[]> => {
     const db = getDb()
     // Uma mesma cc_session_id pode ter VÁRIAS linhas (cada resume abre outra), e
     // o DISTINCT de antes escondia id/feature_id. Pegamos a linha mais recente
@@ -1559,7 +1560,7 @@ export function registerSessionIpc(): void {
       if (!seen.title && row.title) seen.title = row.title
     }
 
-    const liveIndex = buildSessionsFileIndex()
+    const liveIndex = await buildSessionsFileIndexAsync()
     const summaries: SessionSummary[] = []
 
     for (const row of byCcId.values()) {
@@ -1669,7 +1670,7 @@ export function registerSessionIpc(): void {
 
   ipcMain.handle('sessions:list-live-global', async (): Promise<LiveSessionInfo[]> => {
     const db = getDb()
-    const liveIndex = buildSessionsFileIndex()
+    const liveIndex = await buildSessionsFileIndexAsync()
     const out: LiveSessionInfo[] = []
 
     // runningIds() = sessions.id (UUID) das PTYs vivas neste app. Para cada uma,

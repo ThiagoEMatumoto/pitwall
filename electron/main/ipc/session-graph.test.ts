@@ -8,6 +8,7 @@ vi.mock('../services/db', () => ({ getDb: vi.fn() }))
 vi.mock('../services/pty-manager', () => ({ ptyManager: { runningIds: () => [] } }))
 vi.mock('../services/session-activity', () => ({
   buildSessionsFileIndex: () => new Map(),
+  buildSessionsFileIndexAsync: async () => new Map(),
   isPidAlive: () => true,
   mapStatus: () => 'idle',
 }))

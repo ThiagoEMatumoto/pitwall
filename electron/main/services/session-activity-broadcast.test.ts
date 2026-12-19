@@ -144,6 +144,16 @@ describe('sessionActivityService — batch global', () => {
     expect(heard).toEqual([[]])
   })
 
+  it('descarta a leitura da assinatura fechada durante a reabertura', async () => {
+    writeSession(A, 'busy')
+    await tick(() => {
+      start()
+      sessionActivityService.unwatchGlobal()
+      start()
+    })
+    expect(heard.map(ids)).toEqual([[A]])
+  })
+
   it('marca o batch só no main e mantém a assinatura com novos tokens e texto', async () => {
     const signatures: Array<string | undefined> = []
     const unsubscribe = onBroadcast('session:activity:global', (_, batch) => {

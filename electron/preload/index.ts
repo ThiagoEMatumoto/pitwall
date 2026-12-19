@@ -95,7 +95,8 @@ import type {
   SessionAutoTitledEvent,
   SessionRenamedEvent,
 } from '../../shared/types/ipc'
-import type { SessionGraph } from '../../shared/types/session-graph'
+import { createGraphClient } from './session-graph'
+import type { GraphSnapshot, GraphUpdate } from '../../shared/session-graph-patch'
 import type {
   ImportMotherPinsInput,
   MotherPin,
@@ -136,6 +137,11 @@ function subscribe<T>(channel: string, handler: (event: T) => void): () => void 
 
 const backlogRequests = createBacklogRequests(ipcRenderer)
 const ptyDataDispatch = createPtyDataDispatch(ipcRenderer)
+
+const graphClient = createGraphClient(
+  () => invoke<GraphSnapshot>('session-graph:get'),
+  (receive) => subscribe<GraphUpdate>('session-graph:updated', receive),
+)
 
 const api: Api = {
   boot: parseBootArg(process.argv),
@@ -465,9 +471,9 @@ const api: Api = {
     onRestart: (handler) => subscribe<MotherRestartEvent>('mother-pins:restart', handler),
   },
   sessionGraph: {
-    get: () => invoke('session-graph:get'),
+    get: graphClient.get,
     handoffEvents: (input: { handoffId: string }) => invoke('handoff-events:list', input),
-    onUpdated: (handler) => subscribe<SessionGraph>('session-graph:updated', handler),
+    onUpdated: graphClient.onUpdated,
     onLinkPulse: (handler) => subscribe<SessionLinkPulse>('session-link:pulse', handler),
   },
   attention: {

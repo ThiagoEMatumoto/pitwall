@@ -178,6 +178,7 @@ vi.mock('../services/session-activity', () => ({
   sessionActivityService: {},
   findTranscriptPath: () => '/tmp/transcript.jsonl',
   buildSessionsFileIndex: () => new Map(),
+  buildSessionsFileIndexAsync: async () => new Map(),
   readTranscriptTitle: () => null,
   readTail: () => null,
   deriveEnrichment: () => ({}),
@@ -466,12 +467,12 @@ describe('sessions:list-by-feature', () => {
 })
 
 describe('sessions:list-by-repo', () => {
-  it('devolve o id interno e o feature_id de cada sessão', () => {
+  it('devolve o id interno e o feature_id de cada sessão', async () => {
     seam.repoSessionRows = [
       { id: 's2', cc_session_id: CC_SESSION_ID, title: 'Fechar o loop', feature_id: 'feat-1' },
     ]
 
-    const out = handler('sessions:list-by-repo')(null, 'r1' as never) as SessionSummary[]
+    const out = (await handler('sessions:list-by-repo')(null, 'r1' as never)) as SessionSummary[]
 
     expect(out).toEqual([
       {
@@ -487,14 +488,14 @@ describe('sessions:list-by-repo', () => {
     ])
   })
 
-  it('colapsa as linhas da mesma cc_session_id herdando vínculo e título das antigas', () => {
+  it('colapsa as linhas da mesma cc_session_id herdando vínculo e título das antigas', async () => {
     // Cada resume abre outra linha; a mais nova nasce sem título nem feature.
     seam.repoSessionRows = [
       { id: 's3', cc_session_id: CC_SESSION_ID, title: null, feature_id: null },
       { id: 's2', cc_session_id: CC_SESSION_ID, title: 'Fechar o loop', feature_id: 'feat-1' },
     ]
 
-    const out = handler('sessions:list-by-repo')(null, 'r1' as never) as SessionSummary[]
+    const out = (await handler('sessions:list-by-repo')(null, 'r1' as never)) as SessionSummary[]
 
     expect(out).toHaveLength(1)
     expect(out[0].id).toBe('s3')

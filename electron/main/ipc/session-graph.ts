@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { getDb } from '../services/db'
 import { broadcast, onBroadcast } from '../services/notify'
 import { perfTime } from '../services/perf-probe'
-import { buildSessionsFileIndex } from '../services/session-activity'
+import { buildSessionsFileIndex, buildSessionsFileIndexAsync } from '../services/session-activity'
+import { createGraphStream } from '../services/session-graph-stream'
 import { graphActivitySignature } from '../services/session-graph-activity'
 import { liveSessionStates } from '../services/live-session-states'
 import { projectAndCount, readAttentionInputFrom } from '../services/attention/attention-service'
@@ -21,6 +22,7 @@ import { setSessionAutoTitle } from '../services/canvas-store'
 import { transcriptIndex } from '../services/transcript-index'
 import { onSessionLinkPulse } from '../services/session-link-pulse'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
+import { FeatureTranscriptWatch } from '../services/feature-transcript-watch'
 import { resolveLiveSessionFeatures } from '../services/feature-session-live'
 import type { HandoffEvent, SessionGraph } from '../../../shared/types/session-graph'
 
@@ -46,13 +48,10 @@ const GRAPH_CHANNEL_PREFIXES = [
 ] as const
 export const GRAPH_PUSH_DELAY_MS = 300
 const GRAPH_METADATA_MS = 5000
-// A branch muda no transcript, que nem sempre acorda um broadcast: este tick
-// garante que a troca de branch leva a sessão pro card certo em poucos segundos.
-const FEATURE_RESOLVE_TICK_MS = 3000
 
-function resolveFeaturesSafely(index?: SessionsFileIndex): void {
+function resolveFeaturesSafely(index: SessionsFileIndex, signals: FeatureTranscriptWatch): void {
   try {
-    resolveLiveSessionFeatures(index)
+    resolveLiveSessionFeatures(index, signals)
   } catch (err) {
     console.error('[feature-resolver] falhou:', err)
   }
@@ -150,41 +149,36 @@ function considerAutoTitles(graph: SessionGraph): void {
 const handoffEventsSchema = z.object({ handoffId: z.string().min(1) })
 
 export function registerSessionGraphIpc(): void {
-  // O get do renderer não lê transcript frio (orçamento 0): devolve os prompts já
-  // em cache, e o adiamento agenda o push, que lê o resto com orçamento.
-  ipcMain.handle(
-    'session-graph:get',
-    (): SessionGraph => withColdReadBudget(() => loadSessionGraph(), 0).value,
+  const stream = createGraphStream(
+    async (push) => {
+      if (push) return perfTime('graph.rebuild', pushGraph)
+      // O get não lê transcript frio. O orçamento adiado agenda um push.
+      const index = await buildSessionsFileIndexAsync()
+      return withColdReadBudget(() => loadSessionGraph(index), 0).value
+    },
+    (update) => broadcast('session-graph:updated', update),
   )
+  ipcMain.handle('session-graph:get', stream.get)
   // Bolinha no fio do mapa: evento efêmero, direto pra janela (sem grafo novo).
   onSessionLinkPulse((pulse) => broadcast('session-link:pulse', pulse))
   ipcMain.handle('handoff-events:list', (_e, input: unknown): HandoffEvent[] => {
     const { handoffId } = handoffEventsSchema.parse(input)
     return handoffStore.listEvents(handoffId)
   })
-  // O watcher agrupa a atividade antes de reconstruir o grafo; só vai pras janelas quando mudou.
-  let last = ''
-  const tick = setInterval(
-    () => perfTime('feature.resolveTick', () => resolveFeaturesSafely()),
-    FEATURE_RESOLVE_TICK_MS,
-  )
-  tick.unref?.()
-  const pushGraph = (): void => {
+  // Mudanças locais da branch podem chegar sem um novo status global.
+  const signals = new FeatureTranscriptWatch(stream.requestPush)
+  async function pushGraph(): Promise<SessionGraph> {
     // Antes do grafo: a sessão que trocou de branch já sai no card novo. Um
     // índice de session files só para os dois.
-    const index = buildSessionsFileIndex()
-    resolveFeaturesSafely(index)
+    const index = await buildSessionsFileIndexAsync()
+    resolveFeaturesSafely(index, signals)
     // Leituras frias de prompt com orçamento, auto-título incluído: o que não coube
     // volta na construção seguinte, que o watchSessionGraph agenda.
-    const graph = withColdReadBudget(() => {
+    return withColdReadBudget(() => {
       const built = loadSessionGraph(index)
       considerAutoTitles(built)
       return built
     }).value
-    const serialized = JSON.stringify(graph)
-    if (serialized === last) return
-    last = serialized
-    broadcast('session-graph:updated', graph)
   }
-  watchSessionGraph(() => perfTime('graph.rebuild', pushGraph))
+  watchSessionGraph(stream.requestPush)
 }

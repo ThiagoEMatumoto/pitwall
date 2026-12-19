@@ -82,6 +82,7 @@ vi.mock('../services/session-activity', () => ({
   ptyStatusFor: () => 'working',
   findTranscriptPath: () => null,
   buildSessionsFileIndex: () => new Map(),
+  buildSessionsFileIndexAsync: async () => new Map(),
   readTranscriptTitle: () => null,
   readTail: () => null,
   deriveEnrichment: () => ({}),

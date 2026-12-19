@@ -37,6 +37,7 @@ vi.mock('../../../electron/main/services/session-activity', async (importOrigina
   ...(await importOriginal<object>()),
   // O ~/.claude/sessions/<pid>.json: vazio até o claude recém-spawnado escrevê-lo.
   buildSessionsFileIndex: () => rt.index,
+  buildSessionsFileIndexAsync: async () => rt.index,
   isPidAlive: () => true,
 }))
 vi.mock('../../../electron/main/services/live-session-states', () => ({

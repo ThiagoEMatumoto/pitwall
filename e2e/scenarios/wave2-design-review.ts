@@ -731,7 +731,8 @@ try {
       const tbHome = await toolbarOverlap(page)
       const tbRectsHome = await toolbarRects(page)
       const home = await homeOverflow(page)
-      measures.push({ at: sfx, tbProj, tbHome, tbRectsProj, tbRectsHome, pistaProj, home, dv })
+      const pistaHome = await pistaLayout(page)
+      measures.push({ at: sfx, tbProj, tbHome, tbRectsProj, tbRectsHome, pistaProj, pistaHome, home, dv })
       const tbP = tbProj as any
       const tbH = tbHome as any
       const hm = home as any
@@ -963,6 +964,21 @@ const rectBad = M.flatMap((m) =>
 )
 check('toolbar-retangulos', M.length > 0 && rectBad.length === 0 ? 'PASS' : 'FAIL', {
   problemas: rectBad.slice(0, 6),
+})
+// A Home semeada tem várias sessões. A 900 px ainda devem caber dois cards
+// completos, com as ações e o contador de sessões fora da faixa.
+const homeBad = byKind(
+  ({ pistaHome }) =>
+    pistaHome?.expanded === 'true' &&
+    pistaHome.shown?.length >= 2 &&
+    pistaHome.shownOutside?.length === 0 &&
+    pistaHome.moreOk,
+)
+check('pista-home-expandida', M.length > 0 && homeBad.length === 0 ? 'PASS' : 'FAIL', {
+  problemas: homeBad,
+  porLargura: M.map(({ at, pistaHome }) => ({
+    at, largura: pistaHome?.trackW, visiveis: pistaHome?.shown, restantes: pistaHome?.more?.text,
+  })),
 })
 const pistaBad = byKind(
   (m) =>

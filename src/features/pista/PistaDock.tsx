@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { Plus } from 'lucide-react'
+import { ChevronDown, ChevronUp, Plus } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { cx } from '@/features/brand/cx'
 import type { NestedItem } from '@/features/sessions/conversation-hierarchy'
@@ -197,7 +197,12 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
     cards: entries.map((e) => ({ count: 1, waiting: needsAction(e.item) })),
     groups: groupWeights,
   })
+  // O contador enumera cards. O +N inclui também as filhas fora da faixa.
   const count = String(entries.length).padStart(2, '0')
+  const background = groupWeights.reduce((sum, weight) => sum + weight.count, 0)
+  const summary =
+    `${entries.length} ${entries.length === 1 ? 'sessão' : 'sessões'}` +
+    (background ? ` e ${background} em segundo plano` : '')
   const groupHidden = (i: number) => overflow.groups.includes(i)
   const moreLabel = `${overflow.count} ${overflow.count === 1 ? 'sessão' : 'sessões'} fora da vista${
     overflow.waiting ? ' (há sessão aguardando você)' : ''
@@ -263,7 +268,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
 
   return (
     // mx-g3: o mesmo recuo do conteúdo da toolbar (pl-g3 no TitleBar).
-    <div className="relative mx-g3 mb-g3">
+    <div className="relative mx-g3 mb-g3 pt-g2">
       {/* Reserva a caixa do recolhido (borda, respiro e uma linha g8): é só essa
           altura que o slot do AppShell mede. */}
       <div ref={sizerRef} aria-hidden className="invisible box-content h-g8 border p-g2" />
@@ -283,20 +288,28 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
         />
         <div
           data-pista-content
-          className="relative flex min-w-0 items-center gap-g3 border border-transparent p-g2"
+          className="@container/pista relative flex min-w-0 items-center gap-g3 border border-transparent p-g2"
         >
           <div className="flex shrink-0 items-center gap-g1">
             <button
+              // A 900 px a Home deixa 644 px para o dock. Recuperar 16 px aqui
+              // mantém dois cards de 200 px e o intervalo de 12 px entre eles.
               ref={toggleRef}
               type="button"
               data-testid="pista-toggle"
               onClick={() => clickTogglePista(context)}
               title={`${expanded ? 'Recolher' : 'Expandir'} o Pista (${toggleKeys})`}
+              aria-label={`${expanded ? 'Recolher' : 'Expandir'} o Pista · ${summary}`}
               aria-expanded={expanded}
-              className="focus-ring flex h-g8 shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g2 transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active"
+              className="focus-ring flex h-g8 shrink-0 items-center gap-g2 whitespace-nowrap rounded-control px-g2 transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active @max-[700px]/pista:gap-g1 @max-[700px]/pista:px-g1"
             >
+              <Icon as={expanded ? ChevronDown : ChevronUp} size={14} aria-hidden />
               <span className="text-label font-semibold text-text">Pista</span>
-              <span data-testid="pista-count" className="text-label numeric-tabular text-text-dim">
+              <span
+                data-testid="pista-count"
+                title={summary}
+                className="text-label numeric-tabular text-text-dim"
+              >
                 {count}
               </span>
             </button>
@@ -332,7 +345,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
             </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-g1">
+          <div className="flex shrink-0 items-center gap-g2">
             {overflow.count > 0 && (
               <button
                 type="button"
@@ -343,7 +356,7 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
                 aria-label={moreLabel}
                 className={cx(
                   DOCK_BUTTON,
-                  'relative text-label numeric-tabular',
+                  'relative min-w-max bg-fill-active px-g2 text-label numeric-tabular',
                   overflow.waiting
                     ? 'font-semibold text-flag-attention in-data-[scheme=light]:text-text'
                     : 'text-text-dim',

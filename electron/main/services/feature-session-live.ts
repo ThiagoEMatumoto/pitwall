@@ -3,6 +3,7 @@
 // trabalha numa sessão quando o sinal dela (cwd do session file + branch da
 // cauda do transcript + o estado das features/feature_repos) mudou. Escreve sessions.feature_id e avisa por
 // 'session:feature-changed' — o mesmo contrato do sessions:set-feature.
+import type { FeatureTranscriptWatch } from './feature-transcript-watch'
 import { statSync } from 'node:fs'
 import { getDb } from './db'
 import { forgetSessionPositions } from './canvas-store'
@@ -53,10 +54,7 @@ const branchCache = new Map<string, { mtime: number; size: number; branch: strin
 
 type SessionsFileIndex = ReturnType<typeof buildSessionsFileIndex>
 
-function transcriptBranch(ccSessionId: string): string | null {
-  // Map.get: o findTranscriptPath varreria ~/.claude/projects por sessão por tick.
-  const path = transcriptIndex.lookup(ccSessionId)
-  if (!path) return null
+function transcriptBranch(path: string): string | null {
   try {
     const st = statSync(path)
     const hit = branchCache.get(path)
@@ -169,12 +167,19 @@ function fuzzyFor(
 }
 
 // `index`: o mesmo índice de session files que o rebuild do grafo já montou.
-export function resolveLiveSessionFeatures(index?: SessionsFileIndex): void {
+export function resolveLiveSessionFeatures(
+  index?: SessionsFileIndex,
+  watch?: FeatureTranscriptWatch,
+): void {
   const running = ptyManager.runningIds()
   const alive = new Set(running)
   for (const id of [...lastSignal.keys()]) if (!alive.has(id)) lastSignal.delete(id)
   for (const id of [...lastRead.keys()]) if (!alive.has(id)) lastRead.delete(id)
-  if (running.length === 0) return
+  if (running.length === 0) {
+    watch?.retain(new Set())
+    branchCache.clear()
+    return
+  }
 
   const db = getDb()
   const rows = db
@@ -183,21 +188,37 @@ export function resolveLiveSessionFeatures(index?: SessionsFileIndex): void {
         WHERE id IN (SELECT value FROM json_each(?))`,
     )
     .all(JSON.stringify(running)) as SessionRow[]
+  watch?.retain(new Set(rows.flatMap((r) => r.cc_session_id ? [r.cc_session_id] : [])))
+  const activePaths = new Set<string>()
   const files = index ?? buildSessionsFileIndex()
   let worktrees: WorktreeRow[] | null = null
   const generation = featuresFingerprint()
-  const signalOf = (cwd: string | null, branch: string | null, fid: string | null, src: string | null) =>
-    [cwd ?? '', branch ?? '', fid ?? '', src ?? '', generation].join('\u0000')
+  const signalOf = (
+    row: SessionRow,
+    cwd: string | null,
+    branch: string | null,
+    fid: string | null,
+    src: string | null,
+  ) =>
+    [row.cc_session_id ?? '', row.repo_id ?? '', cwd ?? '', branch ?? '', fid ?? '', src ?? '', generation].join('\u0000')
 
   for (const row of rows) {
     const known = lastRead.get(row.id)
     const readCwd = row.cc_session_id ? (files.get(row.cc_session_id)?.cwd ?? null) : null
-    const readBranch = row.cc_session_id ? transcriptBranch(row.cc_session_id) : null
+    const cc = row.cc_session_id
+    const path = cc ? transcriptIndex.lookup(cc) : null
+    if (path) activePaths.add(path)
+    if (watch && cc && !path) transcriptIndex.want(cc)
+    const cached = cc && path ? watch?.branch(cc, path) : undefined
+    const readBranch = cached !== undefined ? cached : path ? transcriptBranch(path) : null
     const cwd = readCwd ?? known?.cwd ?? null
     const branch = readBranch ?? known?.branch ?? null
     lastRead.set(row.id, { cwd, branch })
-    const signal = signalOf(cwd, branch, row.feature_id, row.feature_source)
-    if (lastSignal.get(row.id) === signal) continue
+    const signal = signalOf(row, cwd, branch, row.feature_id, row.feature_source)
+    if (lastSignal.get(row.id) === signal) {
+      if (cc && path) watch?.update(cc, path, branch, false)
+      continue
+    }
     lastSignal.set(row.id, signal)
 
     worktrees ??= worktreeRows()
@@ -208,6 +229,7 @@ export function resolveLiveSessionFeatures(index?: SessionsFileIndex): void {
     const byWorktree = visibleFeatureId(matchWorktree(cwd, worktrees))
     const fuzzy = byBranch || byWorktree ? null : fuzzyFor(row, generation)
     const match = pickMatch({ byWorktree, byBranch, byFuzzy: fuzzy?.featureId ?? null })
+    if (cc && path) watch?.update(cc, path, branch, !!fuzzy?.pending)
     if (!match && fuzzy?.pending) lastSignal.delete(row.id)
     const decision = decideContinuous({
       current: row.feature_id,
@@ -222,7 +244,7 @@ export function resolveLiveSessionFeatures(index?: SessionsFileIndex): void {
       source,
       row.id,
     )
-    lastSignal.set(row.id, signalOf(cwd, branch, decision.featureId, source))
+    lastSignal.set(row.id, signalOf(row, cwd, branch, decision.featureId, source))
     console.log(
       `[feature-resolver] session ${row.id} -> ${decision.featureId ?? 'sem feature'} (${match?.by ?? 'sinal sumiu'})`,
     )
@@ -230,4 +252,5 @@ export function resolveLiveSessionFeatures(index?: SessionsFileIndex): void {
     broadcast('session:feature-changed', { sessionId: row.id, featureId: decision.featureId })
     broadcast('canvas:updated', { scope: null })
   }
+  for (const path of branchCache.keys()) if (!activePaths.has(path)) branchCache.delete(path)
 }
