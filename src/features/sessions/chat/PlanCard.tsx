@@ -109,7 +109,7 @@ export function PlanCard({
           data-testid="plan-decided"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex w-full min-w-0 items-center gap-g2 rounded-card px-g3 @xs/decision:px-g4 py-g2 text-left transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring"
+          className="flex w-full min-w-0 flex-wrap items-center gap-x-g2 gap-y-g0h rounded-card px-g3 @xs/decision:px-g4 py-g2 text-left [overflow-wrap:normal] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring"
         >
           <Chevron open={open} />
           <span className="font-semibold text-[var(--color-text)]">Plano</span>

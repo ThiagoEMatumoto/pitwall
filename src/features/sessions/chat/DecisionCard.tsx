@@ -9,16 +9,21 @@ const ATTENTION_BORDER = { borderColor: 'var(--color-flag-attention-fill)' } as 
 // O Button primitivo não encolhe nem quebra linha (pw-btn-intrinsic); num pane
 // estreito as ações passavam da borda do card. Aqui elas ficam limitadas à largura
 // do card e o rótulo quebra linha, como fazia o botão legado.
-export const DECISION_ACTIONS_FIT = '[&_.pw-btn]:max-w-full [&_.pw-btn]:whitespace-normal'
+export const DECISION_ACTIONS_FIT =
+  '[&_.pw-btn]:max-w-full [&_.pw-btn]:whitespace-normal @max-xs/decision:[&_.pw-btn]:px-g2'
 
 // Fileira de ações de um card de decisão: em linha, quebrando quando falta
 // espaço. Num card estreito (menos de 20rem) vira coluna de botões de largura
 // cheia, e as dicas de teclado (DECISION_KBD) somem: lá elas só empurravam o
 // rótulo para fora.
+// Uma fileira só quando os três botões cabem (24rem); abaixo disso, uma pilha de
+// largura cheia, como num alerta. A 20rem a fileira quebrava e deixava o último
+// botão sozinho na segunda linha. No card estreito o botão perde padding para a
+// palavra caber inteira.
 export function DecisionActions({ children }: { children: ReactNode }) {
   return (
     <div className="@container/actions">
-      <div className="flex flex-col items-stretch gap-g2 @xs/actions:flex-row @xs/actions:flex-wrap @xs/actions:items-center">
+      <div className="flex flex-col items-stretch gap-g2 @sm/actions:flex-row @sm/actions:flex-wrap @sm/actions:items-center">
         {children}
       </div>
     </div>
