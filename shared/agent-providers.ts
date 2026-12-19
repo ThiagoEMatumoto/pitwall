@@ -4,7 +4,7 @@
 import type { AgentProviderId } from './types/ipc'
 
 export interface ProviderSupports {
-  // Retomar por id nativo (claude --resume). Sem isso: sem resume nem adoção.
+  // Retomar pelo cc_session_id (claude --resume). O Codex possui um fluxo separado.
   resume: boolean
   // Transcript no disco que o app sabe ler (JSONL do claude).
   nativeTranscript: boolean
@@ -28,7 +28,7 @@ export const PROVIDER_SUPPORTS: Record<AgentProviderId, ProviderSupports> = {
     nativeTranscript: false,
     tuiMenus: false,
     permissionModes: true,
-    chatView: false,
+    chatView: true,
   },
 }
 

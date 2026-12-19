@@ -1,0 +1,124 @@
+import { open } from 'node:fs/promises'
+import type { CodexMessage } from '../../../shared/codex-chat'
+import { scrubHistory } from './baton/local-briefing'
+import { codexTranscriptPath } from './codex-thread'
+import { createSecretRedactor } from './custom-env'
+
+const MAX_BYTES = 2 * 1024 * 1024
+const MAX_MESSAGES = 100
+const MAX_TEXT = 16_000
+const MAX_TOTAL = 120_000
+
+// A própria CLI pode colocar instruções e contexto na role user.
+const GENERATED =
+  /^(?:# AGENTS\.md instructions\b|<(?:environment_context|permissions[ _]instructions|skills_instructions|system-reminder|multi_agent_role|turn_aborted|subagent_notification|user_instructions|system_reminder|developer_instructions|collaboration_mode|image|local_image)\b)/i
+
+function readLine(line: string): { message: CodexMessage; event: boolean } | null {
+  let row
+  try {
+    row = JSON.parse(line)
+  } catch {
+    // Uma escrita ainda incompleta no fim do arquivo é normal.
+    return null
+  }
+  const event = row?.type === 'event_msg'
+  const item = event && row.payload?.type === 'item_completed'
+  const payload = item ? row.payload.item : row?.payload
+  if (!payload || (payload.channel != null && !['commentary', 'final'].includes(payload.channel)))
+    return null
+  let message: CodexMessage
+  if (item || (row.type === 'response_item' && payload.type === 'message')) {
+    const { content } = payload
+    if (!Array.isArray(content)) return null
+    let role: CodexMessage['role']
+    let kind: string
+    if (item) {
+      if (payload.type !== 'UserMessage' && payload.type !== 'AgentMessage') return null
+      role = payload.type === 'UserMessage' ? 'user' : 'assistant'
+      kind = role === 'user' ? 'text' : 'Text'
+    } else {
+      if (payload.role !== 'user' && payload.role !== 'assistant') return null
+      role = payload.role
+      kind = role === 'user' ? 'input_text' : 'output_text'
+    }
+    const text = content
+      .filter((part) => part?.type === kind && typeof part.text === 'string')
+      .map((part) => part.text.trim())
+      .filter((value) => !GENERATED.test(value))
+      .join('\n')
+    message = { role, text }
+  } else if (event && (payload.type === 'user_message' || payload.type === 'agent_message')) {
+    if (typeof payload.message !== 'string') return null
+    message = {
+      role: payload.type === 'user_message' ? 'user' : 'assistant',
+      text: payload.message.trim(),
+    }
+  } else return null
+  if (payload.phase != null && payload.phase !== 'commentary' && payload.phase !== 'final_answer')
+    return null
+  if (!message.text || GENERATED.test(message.text)) return null
+  return { message, event }
+}
+
+function parseMessages(tail: string): CodexMessage[] {
+  // O mesmo turno pode ser registrado como resposta e como evento. Prefira
+  // mensagens canônicas por papel, preservando as repetições do usuário.
+  const records = []
+  const roles = new Set<CodexMessage['role']>()
+  for (const line of tail.split('\n')) {
+    const record = readLine(line)
+    if (!record) continue
+    records.push(record)
+    if (!record.event) roles.add(record.message.role)
+  }
+  if (!records.length) return []
+  const redact = createSecretRedactor()
+  let remaining = MAX_TOTAL
+  const messages: CodexMessage[] = []
+  for (let i = records.length - 1; i >= 0 && messages.length < MAX_MESSAGES && remaining > 0; i--) {
+    const { role, text } = records[i].message
+    if (records[i].event && roles.has(role)) continue
+    // Remova segredos ANTES de cortar para não exibir parte de uma credencial.
+    const clean = scrubHistory(redact(text)).trim()
+    if (!clean) continue
+    const limit = Math.min(remaining, MAX_TEXT)
+    const visible = clean.length <= limit ? clean : clean.slice(0, limit - 1) + '…'
+    messages.push({ role, text: visible })
+    remaining -= visible.length
+  }
+  return messages.reverse()
+}
+
+// Cache pequeno, somente com texto já filtrado. Não releia/decripte as
+// preferências nem analise o mesmo JSONL a cada tick do chat ocioso.
+const snapshots = new Map<string, { stamp: string; messages: CodexMessage[] }>()
+
+export async function readCodexMessages(sessionId: string): Promise<CodexMessage[]> {
+  try {
+    const path = await codexTranscriptPath(sessionId)
+    if (!path) return []
+    const file = await open(path, 'r')
+    try {
+      const { size, mtimeMs, ino } = await file.stat()
+      const stamp = `${ino}:${mtimeMs}:${size}`
+      const cached = snapshots.get(path)
+      if (cached?.stamp === stamp) return cached.messages
+      // Um byte extra permite distinguir o começo de uma linha inteira de
+      // uma linha truncada. Nunca trate um fragmento como evento independente.
+      const start = Math.max(0, size - MAX_BYTES - 1)
+      const buffer = Buffer.alloc(size - start)
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, start)
+      const first = start === 0 ? 0 : buffer.indexOf(10) + 1
+      const messages =
+        start > 0 && !first ? [] : parseMessages(buffer.toString('utf8', first, bytesRead))
+      if (snapshots.size >= 12) snapshots.delete(snapshots.keys().next().value!)
+      snapshots.set(path, { stamp, messages })
+      return messages
+    } finally {
+      await file.close()
+    }
+  } catch {
+    // Não exponha o caminho local de origem em mensagens de erro do IPC.
+    throw new Error('Não foi possível ler a conversa do Codex.')
+  }
+}

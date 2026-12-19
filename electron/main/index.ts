@@ -21,6 +21,7 @@ import { registerProjectIpc } from './ipc/projects'
 import { registerSessionIpc, resumeHandoffChild, sweepOrphanImageTemps } from './ipc/sessions'
 import { registerComposerDraftIpc, requestDraftFlush } from './ipc/composer-drafts'
 import { flushBeforeQuit } from './services/draft-flush'
+import { registerAiMemoryIpc } from './services/ai-memory'
 import { registerBatonIpc } from './ipc/baton'
 import { registerSessionGraphIpc } from './ipc/session-graph'
 import { registerMotherPinsIpc } from './ipc/mother-pins'
@@ -391,6 +392,7 @@ app.whenReady().then(async () => {
   void startBootScopeProbe()
   registerSessionIpc()
   registerBatonIpc()
+  registerAiMemoryIpc()
   registerSessionGraphIpc()
   registerMotherPinsIpc()
   registerAttentionIpc()

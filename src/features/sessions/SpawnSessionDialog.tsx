@@ -333,7 +333,7 @@ export function SpawnSessionDialog({
           {isCodex && (
             <div className="mt-g1 text-caption text-text-dim">
               Abre no terminal. Se o Codex pedir, confira a pasta e confirme a confiança para
-              continuar. O Pitwall ainda não retoma sessões Codex encerradas.
+              continuar. Após a primeira mensagem, use Chat para ler a conversa ou Retomar Codex na barra lateral ao encerrar.
             </div>
           )}
         </div>

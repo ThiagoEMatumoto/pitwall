@@ -383,10 +383,18 @@ export interface CreateHandoffInput {
 // que recebe o briefing destilado da antecessora. A antecessora NÃO é encerrada —
 // quem a encerra é o humano, quando quiser.
 
+export interface CodexHistoryItem {
+  sessionId: string
+  title: string
+  project: string | null
+  startedAt: number
+  available: boolean
+}
+
 export interface DistillBatonInput {
   localOnly?: boolean
-  // cc_session_id da sessão a destilar.
-  ccSessionId: string
+  ccSessionId?: string
+  codexSessionId?: string
   // Contexto que o humano acrescenta antes de destilar; prevalece sobre o inferido
   // do transcript.
   note?: string
@@ -509,7 +517,7 @@ export interface FsFile {
   content: string
 }
 
-// CLI de agente que roda a sessão (migration 050). Só 'claude' tem provider hoje.
+// CLI de agente que roda a sessão (migration 050).
 export type AgentProviderId = 'claude' | 'codex'
 
 export interface Session {
@@ -618,8 +626,8 @@ export interface SpawnSessionInput {
   // Ferramentas a NEGAR via `--disallowedTools <specs...>` (ex.: 'Bash(rm:*)').
   // Denylist destrutivo do handoff auto-edits. Cada spec é validado/escapado.
   disallowedTools?: string[]
-  // CLI de agente da sessão. Ausente = 'claude'. 'codex' é experimental: sem
-  // resume, sem Chat View, status pela PTY; filha autônoma só em plan.
+  // CLI de agente da sessão. Ausente = 'claude'. 'codex' usa o status
+  // da PTY e tem histórico próprio. Filha autônoma só em plan.
   provider?: AgentProviderId
   // Marca o spawn como sessão-filha de handoff. Efeitos (decididos no MAIN, não
   // aqui — o renderer não consegue injetar settings arbitrários):
@@ -2462,7 +2470,10 @@ export interface Api {
     unwatchActivity(ccSessionId: string): Promise<void>
     onActivity(handler: (event: SessionActivity) => void): () => void
     listLiveGlobal(): Promise<LiveSessionInfo[]>
-    /** Sessões encerradas com transcript no disco (todas retomáveis), globais. */
+    codexMessages(sessionId: string): Promise<import('../codex-chat').CodexMessage[]>
+    codexHistory(): Promise<CodexHistoryItem[]>
+    resumeCodex(sessionId: string): Promise<Session>
+    /** Sessões Claude encerradas com transcript no disco. */
     listEndedGlobal(): Promise<LiveSessionInfo[]>
     watchGlobalActivity(): void
     unwatchGlobalActivity(): void
@@ -2781,6 +2792,9 @@ export interface Api {
     // transcript da filha ainda existe (mesma checagem do resume).
     isResumable(id: string): Promise<boolean>
     onUpdated(handler: (payload: unknown) => void): () => void
+  }
+  aiMemory: {
+    query(sessionId: string, query: string): Promise<import('../ai-memory').MemoryResult>
   }
   baton: {
     // Destila o transcript da sessão no briefing que o humano vai editar. Síncrono

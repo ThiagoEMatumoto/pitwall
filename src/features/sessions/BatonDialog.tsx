@@ -12,7 +12,9 @@ import { useAppStore } from '@/store/appStore'
 import { useLiveSessionsCore } from '@/store/live-session-selectors'
 import { useHandoffsStore } from '@/store/handoffsStore'
 
+import { PROVIDER_LABELS } from '../../../shared/agent-providers'
 import type { PassBatonInput, PassBatonResult, Session } from '../../../shared/types/ipc'
+import BatonMemory from './BatonMemory'
 import { priorBriefing, rememberBriefing } from './baton-briefings'
 import { isLedByMother } from '../../../shared/handoff-lead'
 
@@ -129,7 +131,7 @@ export function BatonDialog({
 
   const distill = useCallback(
     async (extraNote: string, localOnly = false) => {
-      if (!ccSessionId) {
+      if (!ccSessionId && !fromCodex) {
         setError('Esta sessão ainda não tem transcript — não há o que destilar.')
         setPhase('error')
         return
@@ -140,8 +142,10 @@ export function BatonDialog({
       setElapsed(0)
       try {
         const text = await batonApi.distill({
-          ccSessionId,
-          ...(localOnly ? { localOnly: true } : {}),
+          ...(fromCodex
+            ? { codexSessionId: sessionId }
+            : { ccSessionId: ccSessionId ?? undefined }),
+          ...(localOnly || fromCodex ? { localOnly: true } : {}),
           note: extraNote.trim() || undefined,
         })
         if (run !== distillRun.current) return
@@ -154,7 +158,7 @@ export function BatonDialog({
         setPhase('error')
       }
     },
-    [ccSessionId],
+    [ccSessionId, fromCodex, sessionId],
   )
 
   useEffect(() => {
@@ -165,10 +169,7 @@ export function BatonDialog({
     setConnecting(null)
     setPassed(null)
     setCodex(false)
-    if (fromCodex) {
-      setError(null)
-      setPhase('manual')
-    } else void distill('', true)
+    void distill('', true)
     return () => {
       distillRun.current++
     }
@@ -323,13 +324,13 @@ export function BatonDialog({
             disabled={phase === 'passing' || phase === 'passed'}
             onChange={(e) => setCodex(e.target.value === 'codex')}
           >
-            <option value="claude">Claude Code</option>
-            <option value="codex">Codex (experimental)</option>
+            <option value="claude">{PROVIDER_LABELS.claude}</option>
+            <option value="codex">{PROVIDER_LABELS.codex}</option>
           </select>
         </label>
         <p className="text-caption text-text-dim">
           {fromCodex
-            ? 'Inclua objetivo, decisões, arquivos alterados, testes e próximo passo. O histórico do Codex fica no provedor de origem.'
+            ? 'O resumo usa as mensagens recentes do Codex nesta máquina, sem gastar créditos. Revise antes de enviar.'
             : 'O primeiro resumo é local. Revise o conteúdo antes de enviar.'}{' '}
           Pause a sessão anterior para evitar edições simultâneas.
           {manualStart &&
@@ -419,7 +420,7 @@ export function BatonDialog({
             <span className="min-w-0 flex-1">
               Não deu para resumir esta sessão automaticamente — escreva o briefing abaixo.
             </span>
-            <Button variant="ghost" className="shrink-0" onClick={() => void distill(note, codex)}>
+            <Button variant="ghost" className="shrink-0" onClick={() => void distill(note, true)}>
               Tentar de novo
             </Button>
           </div>
@@ -490,6 +491,15 @@ export function BatonDialog({
                 className="max-h-[40vh] min-h-[200px] w-full resize-y rounded-control border border-border bg-bg px-g3 py-g2 font-mono text-caption leading-relaxed outline-none [field-sizing:content] focus:border-accent"
               />
             </div>
+            {!busy && (
+              <BatonMemory
+                key={sessionId}
+                sessionId={sessionId}
+                onAppend={(text) =>
+                  setBriefing((value) => [value, text].filter(Boolean).join('\n\n'))
+                }
+              />
+            )}
             <div className="flex flex-wrap items-end gap-g3">
               <div className="min-w-[16rem] flex-1">
                 <Input
@@ -502,7 +512,6 @@ export function BatonDialog({
               </div>
               <div className="min-w-[16rem] flex-1">
                 <Input
-                  disabled={fromCodex}
                   label="Contexto extra pra destilar de novo (opcional)"
                   data-testid="baton-note"
                   value={note}
@@ -512,9 +521,9 @@ export function BatonDialog({
               </div>
               {/* Com a destilação em erro, a única ação de regerar é o "Tentar de
                   novo" do aviso (que também usa este contexto extra). */}
-              {!fromCodex && phase !== 'error' && (
+              {phase !== 'error' && (
                 <Button variant="ghost" disabled={busy} onClick={() => void distill(note, codex)}>
-                  Destilar de novo
+                  {manualStart ? 'Atualizar resumo local' : 'Resumir com Claude (usa créditos)'}
                 </Button>
               )}
             </div>

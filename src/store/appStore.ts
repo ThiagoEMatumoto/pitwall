@@ -711,7 +711,10 @@ function paneFromLiveSession(item: LiveSessionInfo, paneId: string): ActivePane 
     projectName: item.projectName,
     projectIcon: item.projectIcon,
     projectColor: item.projectColor,
-    mode: providerSupports(item.provider).chatView ? readPaneMode(item.ccSessionId) : 'terminal',
+    mode:
+      item.provider !== 'codex' && providerSupports(item.provider).chatView
+        ? readPaneMode(item.ccSessionId)
+        : 'terminal',
   }
 }
 
@@ -1050,7 +1053,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     options = { provider: 'claude' },
   ) => {
     const { paneMode, ...spawn } = options
-    const chosenMode = providerSupports(spawn.provider).chatView ? paneMode : 'terminal'
+    const chosenMode =
+      spawn.provider !== 'codex' && providerSupports(spawn.provider).chatView
+        ? paneMode
+        : 'terminal'
     // O spawn do processo acontece aqui, no clique — não no mount do Terminal.
     // Assim StrictMode (mount duplo do effect) não dispara dois processos claude.
     const session = await sessionsApi.spawn({ repoId: repo?.id ?? null, ...spawn })

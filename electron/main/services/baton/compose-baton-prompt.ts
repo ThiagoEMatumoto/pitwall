@@ -34,6 +34,7 @@ export interface BatonChild {
   status: string
   // Último handoff_progress da filha (current_step); null = ainda não reportou.
   lastProgress: string | null
+  pendingQuestion?: string | null
 }
 
 export const ACTIVE_CHILDREN_HEADING = '## Filhas ativas'
@@ -53,8 +54,10 @@ export function renderActiveChildrenSection(
   for (const c of children) {
     const who = c.alias ? `"${c.alias}"` : '(sem endereço)'
     const step = c.lastProgress?.trim() ? ` — último progresso: ${c.lastProgress.trim()}` : ''
+    const provider = c.provider ? ' · ' + (c.provider === 'codex' ? 'Codex' : 'Claude Code') : ''
+    const question = c.pendingQuestion ? ` — pergunta pendente: ${c.pendingQuestion}` : ''
     lines.push(
-      `- ${who} · handoffId ${c.handoffId} · ${c.status} · tarefa: ${c.task.trim()}${step}`,
+      `- ${who} · handoffId ${c.handoffId}${provider} · ${c.status} · tarefa: ${c.task.trim()}${step}${question}`,
     )
   }
   return lines.join('\n')

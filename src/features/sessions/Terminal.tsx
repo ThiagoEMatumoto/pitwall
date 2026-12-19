@@ -31,6 +31,7 @@ import { useAutoSummary } from './voice/useAutoSummary'
 import { useSummarizeNow } from './voice/useSummarizeNow'
 import { useVoiceRecorder } from './voice/useVoiceRecorder'
 import { stopSpeaking } from './voice/useVoiceSpeaker'
+import { CodexChatView } from './chat/CodexChatView'
 import { ChatView, type ChatViewHandle } from './chat/ChatView'
 import {
   buildPlanKeys,
@@ -317,8 +318,7 @@ function TerminalHost({
   leaseHost,
 }: Props) {
   perfCount('TerminalHost')
-  // Provider sem Chat View (Codex) fica no terminal cru, seja qual for o modo
-  // lembrado; sem parser de menu, nada de card/pill que digita na TUI do claude.
+  // A leitura do chat é independente do suporte aos menus da TUI do Claude.
   const caps = providerSupports(session.provider)
   const mode: PaneMode = caps.chatView ? requestedMode : 'terminal'
   const { exited, exitCode, error, write, resize, setDataHandler } = useSession(session.id)
@@ -1684,7 +1684,15 @@ function TerminalHost({
           className={`h-full bg-bg p-g2 ${mode === 'chat' ? 'invisible' : ''}`}
         />
 
-        {mode === 'chat' && (
+        {mode === 'chat' && session.provider === 'codex' && (
+          <CodexChatView
+            sessionId={session.id}
+            status={activityStatus}
+            paused={!paneVisible}
+            onToggleMode={onToggleMode && toggleMode}
+          />
+        )}
+        {mode === 'chat' && session.provider !== 'codex' && (
           <ChatView
             ref={chatViewRef}
             sessionId={session.id}

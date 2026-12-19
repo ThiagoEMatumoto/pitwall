@@ -22,6 +22,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { CodexHistory } from '@/features/sessions/CodexHistory'
 import { useProjects } from './useProjects'
 import { NewProjectDialog } from './NewProjectDialog'
 import { EditProjectDialog } from './EditProjectDialog'
@@ -239,6 +240,7 @@ export function ProjectsSidebar({ onCollapse }: { onCollapse: () => void }) {
         </div>
       )}
 
+      <CodexHistory />
       {/* Sessão avulsa: spawn sem repo, cwd = scratch dir (pref scratch_dir). */}
       <div
         role="group"

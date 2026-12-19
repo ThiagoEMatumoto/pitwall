@@ -27,6 +27,7 @@ export const featuresApi = api.features
 export const loopApi = api.loop
 export const objectivesApi = api.objectives
 export const handoffsApi = api.handoffs
+export const aiMemoryApi = api.aiMemory
 export const batonApi = api.baton
 export const sessionGraphApi = api.sessionGraph
 export const motherPinsApi = api.motherPins

@@ -1,0 +1,195 @@
+import { constants } from 'node:fs'
+import { open, readdir, realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { getDb } from './db'
+import { parseSpawnArgs } from './spawn-args'
+import type { CodexHistoryItem } from '../../../shared/types/ipc'
+
+export interface CodexOrigin {
+  session: string
+  started: number
+}
+type Row = {
+  id: string
+  repo_id: string | null
+  feature_id: string | null
+  title: string | null
+  project: string | null
+  started_at: number
+  launch_json: string | null
+  spawn_args: string | null
+}
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
+const select = `SELECT s.id,s.repo_id,s.feature_id,s.title,s.started_at,s.launch_json,s.spawn_args,
+  r.label AS project FROM sessions s LEFT JOIN repos r ON r.id=s.repo_id WHERE s.provider='codex'`
+
+// O originator é gravado pela CLI no cabeçalho, fora do texto da conversa.
+// A primeira sessão continua sendo a origem após um ou mais resumes.
+export function codexOriginator(session: string): string {
+  return 'pitwall_' + session.replaceAll('-', '_')
+}
+
+function origin(row: Row): CodexOrigin | null {
+  try {
+    const o = row.launch_json
+      ? JSON.parse(row.launch_json).codexOrigin
+      : { session: row.id, started: row.started_at }
+    return typeof o.session === 'string' && uuid.test(o.session) && Number.isSafeInteger(o.started)
+      ? o
+      : null
+  } catch {
+    return null
+  }
+}
+
+type Thread = { path: string; id: string; cwd: string; marker: string }
+async function header(path: string): Promise<Thread | null> {
+  if ((await realpath(path)) !== path) return null
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    if (!(await file.stat()).isFile()) return null
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(128 * 1024), 0, 128 * 1024, 0)
+    const end = buffer.subarray(0, bytesRead).indexOf(10)
+    if (end < 0) return null
+    const { type, payload: p } = JSON.parse(buffer.toString('utf8', 0, end))
+    if (
+      type !== 'session_meta' ||
+      p.source !== 'cli' ||
+      p.parent_thread_id ||
+      p.forked_from_id ||
+      typeof p.id !== 'string' ||
+      !uuid.test(p.id) ||
+      !path.endsWith('-' + p.id + '.jsonl') ||
+      typeof p.cwd !== 'string' ||
+      !p.originator?.startsWith('pitwall_')
+    )
+      return null
+    return { path, id: p.id, cwd: p.cwd, marker: p.originator }
+  } finally {
+    await file.close()
+  }
+}
+
+// Uma leitura compartilhada por dia de abertura, inclusive com várias abas.
+// Apenas os cabeçalhos são examinados. Uma pasta igual nunca decide a seleção.
+const days = new Map<string, { until: number; index: Promise<Thread[]> }>()
+async function indexDay(dir: string): Promise<Thread[]> {
+  const cached = days.get(dir)
+  if (cached && cached.until > Date.now()) return cached.index
+  const index = (async () => {
+    const names = (await readdir(dir, { withFileTypes: true }).catch(() => []))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .filter((n) => /^rollout-[0-9T-]+[a-f0-9-]+\.jsonl$/.test(n))
+      .sort()
+      .slice(-512)
+    const threads: Thread[] = []
+    for (let i = 0; i < names.length; i += 6) {
+      const batch = await Promise.all(
+        names.slice(i, i + 6).map((n) => header(join(dir, n)).catch(() => null)),
+      )
+      for (const item of batch) if (item) threads.push(item)
+    }
+    return threads
+  })()
+  if (days.size >= 64) days.delete(days.keys().next().value!)
+  days.set(dir, { until: Date.now() + 5000, index })
+  return index
+}
+
+const found = new Map<string, Thread>()
+export async function findCodexThread(o: CodexOrigin, cwd: string): Promise<Thread | null> {
+  try {
+    const root = await realpath(
+      join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
+    )
+    const marker = codexOriginator(o.session)
+    const key = join(root, marker)
+    const expected = await realpath(cwd)
+    const prior = found.get(key)
+    if (prior) {
+      const fresh = await header(prior.path)
+      return fresh?.marker === marker &&
+        fresh.id === prior.id &&
+        (await realpath(fresh.cwd)) === expected
+        ? fresh
+        : null
+    }
+    const candidates: Thread[] = []
+    for (const offset of [0, 1]) {
+      const d = new Date(o.started)
+      d.setDate(d.getDate() + offset)
+      const dir = join(
+        root,
+        String(d.getFullYear()),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+      )
+      candidates.push(...(await indexDay(dir)).filter((t) => t.marker === marker))
+    }
+    if (candidates.length !== 1) return null
+    const match = await header(candidates[0].path)
+    if (!match || match.marker !== marker || (await realpath(match.cwd)) !== expected) return null
+    if (found.size >= 256) found.delete(found.keys().next().value!)
+    found.set(key, match)
+    return match
+  } catch {
+    return null
+  }
+}
+
+function lookup(id: string) {
+  if (typeof id !== 'string' || !uuid.test(id)) return null
+  const row = getDb()
+    .prepare(select + ' AND s.id=?')
+    .get(id) as Row | undefined
+  if (!row) return null
+  const o = origin(row)
+  const args = parseSpawnArgs(row.spawn_args)
+  return o && args?.cwd ? { row, o, args, cwd: args.cwd } : null
+}
+
+export async function codexTranscriptPath(sessionId: string): Promise<string | null> {
+  const item = lookup(sessionId)
+  return item ? (await findCodexThread(item.o, item.cwd))?.path ?? null : null
+}
+
+function rows(): Row[] {
+  return getDb()
+    .prepare(select + ' ORDER BY s.started_at DESC')
+    .all() as Row[]
+}
+
+export async function codexHistory(running: (id: string) => boolean): Promise<CodexHistoryItem[]> {
+  // Uma sessão recém-encerrada já pode ter publicado o primeiro turno.
+  days.clear()
+  const all = rows()
+  const seen = new Set(all.filter((r) => running(r.id)).map((r) => origin(r)?.session))
+  const history: CodexHistoryItem[] = []
+  for (const row of all) {
+    const o = origin(row)
+    if (!o || seen.has(o.session)) continue
+    seen.add(o.session)
+    const cwd = parseSpawnArgs(row.spawn_args)?.cwd
+    history.push({
+      sessionId: row.id,
+      title: row.title || row.project || 'Sessão rápida',
+      project: row.project,
+      startedAt: row.started_at,
+      available: !!cwd && !!(await findCodexThread(o, cwd)),
+    })
+    if (history.length >= 50) break
+  }
+  return history
+}
+
+export async function codexResumeTarget(id: string, running: (id: string) => boolean) {
+  const item = lookup(id)
+  const thread = item && (await findCodexThread(item.o, item.cwd))
+  if (!thread || !item) throw new Error('Conversa do Codex indisponível neste perfil.')
+  const prior = rows().filter((r) => origin(r)?.session === item.o.session)
+  if (prior.some((r) => running(r.id))) throw new Error('Esta conversa já está aberta no Pitwall.')
+  if (prior[0]?.id !== id) throw new Error('Atualize a lista antes de retomar esta conversa.')
+  return { ...item, threadId: thread.id, prior: prior.map((r) => r.id) }
+}

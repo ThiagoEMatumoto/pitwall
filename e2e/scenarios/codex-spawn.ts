@@ -1,9 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import initSqlJs from 'sql.js'
-import { launchApp } from '../driver/launch'
+import { cleanCopy } from '../driver/crew-seed'
+import { launchApp, writeCopyPrefs } from '../driver/launch'
 import { FAKE_CODEX_DONE, createFakeHome } from '../driver/fake-home'
 import { goToArea, waitReady } from '../driver/nav'
 import { queryDb } from '../driver/inspect'
@@ -21,7 +20,6 @@ import type { LiveSessionInfo } from '../../shared/types/ipc'
 //      sem escrever nada, "Enviar agora" também; falar com ele é pelo terminal.
 // HOME fake + codex stub: nem o ~/.codex real nem a API são tocados.
 
-const require = createRequire(import.meta.url)
 const SCRATCH = process.env.CODEX_SCRATCH ?? join(tmpdir(), `codex-spawn-${Date.now()}`)
 mkdirSync(SCRATCH, { recursive: true })
 const fake = createFakeHome({ parentDir: SCRATCH })
@@ -35,32 +33,25 @@ function check(label: string, ok: boolean, detail = ''): void {
   if (!ok) failures.push(label)
 }
 
-// ---------- 1ª subida: migrations na cópia ----------
-const first = await launchApp()
+// Bootstrap descartável para que o cenário também funcione sem perfil instalado.
+const userData = join(SCRATCH, 'userdata')
+const repo = join(fake.root, 'demo')
+mkdirSync(userData)
+mkdirSync(repo)
+const first = await launchApp({ userDataDir: userData, env: fake.env })
 await first.app.close()
-const userData = first.userDataCopy
-
-const repos = (await queryDb(
-  userData,
-  'SELECT id, label, path FROM repos ORDER BY label',
-)) as Array<{
-  id: string
-  label: string
-  path: string
-}>
-const target = repos.find((r) => r.path && existsSync(r.path))
-if (!target) throw new Error('nenhum repo da cópia existe no disco')
-console.log('[codex] repo:', target.label)
-
-const SQL = await initSqlJs({ locateFile: () => require.resolve('sql.js/dist/sql-wasm.wasm') })
-const db = new SQL.Database(readFileSync(join(userData, 'app.db')))
-db.run("INSERT OR REPLACE INTO app_prefs (key, value) VALUES ('codex_command', ?)", [
-  fake.fakeCliPath('codex'),
-])
-db.run("DELETE FROM app_prefs WHERE key = 'keybindings'")
-db.run('UPDATE workspace_state SET open_panes = NULL, dock_layout = NULL WHERE id = 1')
-writeFileSync(join(userData, 'app.db'), Buffer.from(db.export()))
-db.close()
+const now = Date.now()
+await cleanCopy(userData, (db) => {
+  db.run('INSERT INTO projects (id,name,created_at,updated_at,position) VALUES (?,?,?,?,?)',
+    ['demo', 'Demo', now, now, 0])
+  db.run('INSERT INTO repos (id,project_id,label,path,position,created_at) VALUES (?,?,?,?,?,?)',
+    ['repo', 'demo', 'Projeto', repo, 0, now])
+})
+writeCopyPrefs(userData, {
+  vault_root: fake.root,
+  codex_command: fake.fakeCliPath('codex'),
+  'app.showIntroOnBoot': 'false',
+})
 
 // ---------- 2ª subida: app real, HOME fake ----------
 const { app, page } = await launchApp({ userDataDir: userData, env: fake.env })
@@ -82,18 +73,6 @@ async function waitFor(label: string, fn: () => Promise<boolean>, timeoutMs = 30
   }
 }
 
-async function dismissIntro(): Promise<void> {
-  const skip = page.locator('.spl-skip')
-  for (let i = 0; i < 30; i++) {
-    if (await skip.count()) {
-      await skip.click({ timeout: 5000 }).catch(() => {})
-      await skip.waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {})
-      return
-    }
-    await page.waitForTimeout(500)
-  }
-}
-
 // Um processo de stub por sessão: o cenário só cria uma.
 function codexLog(): string {
   const files = readdirSync(fake.logDir).filter((f) => f.startsWith('codex-'))
@@ -106,19 +85,19 @@ const codexLive = async () => (await live()).find((s) => s.provider === 'codex')
 let sessionIdSeen = ''
 try {
   await waitReady(page)
-  await dismissIntro()
+
 
   // ---------- 1. criar pela UI ----------
   await page.keyboard.press('Control+n')
   const search = page.getByPlaceholder('Nova sessão — escolher repo…')
   await search.waitFor({ state: 'visible', timeout: 10_000 })
-  await search.fill(target.label)
+  await search.fill('Projeto')
   await search.press('Enter')
   const providerSeg = page.getByTestId('spawn-provider')
   await providerSeg.waitFor({ state: 'visible', timeout: 10_000 })
   await providerSeg.locator('[data-provider="codex"]').click()
   await page.getByPlaceholder('opcional').first().fill(SESSION_NAME)
-  // O default de permissão vem do repo da cópia real (pode ser 'plan'): fixa o modo.
+  // Fixa o modo de permissão para conferir os argumentos da CLI.
   await page.getByRole('button', { name: 'Edita o workspace', exact: true }).click()
   check(
     'Codex esconde os controles do claude (modelo/advisor)',
@@ -180,12 +159,11 @@ try {
   const badge = page.locator('[data-testid="provider-badge"][data-provider="codex"]')
   check('badge Codex no SessionStrip/aba', (await badge.count()) >= 1, String(await badge.count()))
   // A pane nasceu com a área oculta: o header só sai do tier 'narrow' depois de medir.
-  await waitFor(
-    'Chat View desligado com o motivo',
-    async () => (await page.getByTestId('chat-toggle-disabled').count()) >= 1,
-    5000,
-  )
-  check('Chat View desligado com o motivo', true)
+  await page.getByRole('button', { name: 'Mudar para Chat' }).click()
+  await page.getByTestId('codex-chat').waitFor()
+  await page.getByRole('button', { name: 'Abrir terminal', exact: true }).click()
+  await page.getByTestId('codex-chat').waitFor({ state: 'detached' })
+  check('Chat do Codex abre e volta ao terminal', true)
   await page.screenshot({ path: join(SCRATCH, 'codex-2-strip-idle.png') })
 
   // ---------- 3. working enquanto imprime, idle quando para ----------
