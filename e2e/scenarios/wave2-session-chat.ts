@@ -679,6 +679,15 @@ try {
         await sleep(300)
         await center(chatRows().getByText('Pergunta respondida').first())
         await shot(`${sfx}-pergunta-respondida.png`)
+        // No Linux hyphens:auto pode não ter dicionário. Verifique o resultado
+        // visível no chip longo, mesmo quando o estilo calculado parece correto.
+        const label = chatRows().getByText('Arredondamento', { exact: true }).first()
+        const lines = await label.evaluate((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return range.getClientRects().length
+        })
+        if (lines !== 1) throw new Error(`Arredondamento ocupa ${lines} linhas`)
         wordMeasures.push({ at: sfx, ...(await proseBreaks(chatRows())) })
       })
       // (b) permissão pendente, no fim da conversa, desenhada nesta combinação.

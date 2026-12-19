@@ -153,7 +153,7 @@ export function QuestionCard({
 
   return (
     <DecisionCard pending={!answered && !sent} className="text-ui">
-      <div className="flex items-center gap-g2 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g2">
+      <div className="flex items-center gap-g2 border-b border-[var(--color-hairline)] px-g3 @max-[10rem]/decision:px-g2 @xs/decision:px-g4 py-g2">
         <Icon
           as={MessageCircleQuestion}
           size={14}
@@ -164,7 +164,7 @@ export function QuestionCard({
         </span>
       </div>
       {tabs && tabs.length > 0 && (
-        <div className="flex flex-wrap items-center gap-g1 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g1 text-caption">
+        <div className="flex flex-wrap items-center gap-g1 border-b border-[var(--color-hairline)] px-g3 @max-[10rem]/decision:px-g2 @xs/decision:px-g4 py-g1 text-caption">
           {positionLabel && (
             <span className="shrink-0 text-[var(--color-text-dim)]">{positionLabel}</span>
           )}
@@ -202,14 +202,14 @@ export function QuestionCard({
           </button>
         </div>
       )}
-      <div className="flex flex-col gap-g3 px-g3 @xs/decision:px-g4 py-g3">
+      <div className="flex flex-col gap-g3 px-g3 @max-[10rem]/decision:px-g2 @xs/decision:px-g4 py-g3">
         {questions.map((qq, qi) => {
           const answer = answers?.[qq.question]
           return (
             <div key={qi} className="flex flex-col gap-g1">
               <div className="flex flex-wrap items-baseline gap-x-g2 gap-y-g0h">
                 {qq.header && (
-                  <span className="max-w-full shrink-0 rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]">
+                  <span className="max-w-full shrink-0 rounded-control bg-[var(--color-surface-2)] px-g1 @max-[10rem]/decision:px-g0h py-g0h text-caption text-[var(--color-text-dim)]">
                     {qq.header}
                   </span>
                 )}
