@@ -24,10 +24,20 @@ export function ensureSessionGraph(): void {
   if (started) return
   started = true
   let pushed = false
-  sessionGraphApi.onUpdated((graph) => {
+  const unsubscribe = sessionGraphApi.onUpdated((graph) => {
     pushed = true
     useSessionGraphStore.setState({ graph })
   })
+  // Cada reload monta um preload novo. Também invalida a resposta inicial
+  // pendente quando o documento é descartado.
+  function dispose(event: PageTransitionEvent) {
+    if (event.persisted) return
+    window.removeEventListener('pagehide', dispose)
+    pushed = true
+    unsubscribe()
+    started = false
+  }
+  window.addEventListener('pagehide', dispose)
   // A carga inicial não pode sobrescrever um push que chegou antes dela.
   void sessionGraphApi
     .get()
