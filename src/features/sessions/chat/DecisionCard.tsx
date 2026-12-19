@@ -37,11 +37,12 @@ interface DecisionCardProps extends Omit<SurfaceProps, 'material' | 'elevation'>
   pending: boolean
 }
 
-// Num pane estreito o card não cresce além da coluna (min-w-0/max-w-full) e o
-// texto, código inline incluído, quebra onde for preciso: um token longo como
-// calcularJuros(fatura) empurrava o card para fora do pane. É container para o
+// Num pane estreito o card não cresce além da coluna (min-w-0/max-w-full). A prosa
+// quebra por palavra e hifeniza (lang pt-BR); só código e URL quebram em qualquer
+// ponto (chat.css): um token como calcularJuros(fatura) empurrava o card para fora
+// do pane, e anywhere na prosa partia "Pergunta" em "Pergu nta". É container para o
 // padding encolher de g4 para g3 abaixo de 20rem.
-const DECISION_FRAME = '@container/decision min-w-0 max-w-full [overflow-wrap:anywhere]'
+const DECISION_FRAME = '@container/decision min-w-0 max-w-full [overflow-wrap:break-word] hyphens-auto'
 
 // Moldura comum dos cards em que o humano decide algo no chat (plano, permissão,
 // pergunta). Um só sinal de "sua vez" — a borda —, sem pulso nem gradiente.

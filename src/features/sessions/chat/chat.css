@@ -34,6 +34,22 @@
 .chat-prose h3 {
   text-wrap: balance;
 }
+/* Prosa quebra por palavra e hifeniza (o html é pt-BR). Código e URL não têm onde
+   quebrar: só eles quebram em qualquer ponto, sem hífen inventado. */
+.chat-prose {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.chat-prose code,
+.chat-prose a,
+[data-decision-card] code,
+[data-decision-card] a,
+[data-chat-bubble] code,
+[data-chat-bubble] a {
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+
 /* O ::marker do Chromium usa algarismos tabulares: na fonte da UI o "1" tabular
    fica largo e a lista saía "1 .". */
 .chat-prose li::marker,

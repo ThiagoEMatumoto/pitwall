@@ -118,6 +118,11 @@ function OtherField({
 // - "Other" (texto livre): campo de texto inline via onOtherSubmit. No multi-select
 //   ele só marca a opção com o texto (sondas 2.1.317/318); o envio é o botão.
 // - "Chat about this": botão próprio (onChat), fora da lista de opções.
+// Abaixo de 20rem o ícone da opção sobe para a linha de cima e o texto fica com a
+// largura do card; acima, ícone e texto lado a lado.
+const OPTION_ROW =
+  'flex flex-col gap-g0h @xs/decision:flex-row @xs/decision:items-start @xs/decision:gap-g2'
+
 // A última aba do multi-select é a "Submit" da CLI: no card ela é "Enviar".
 function tabLabel(label: string): string {
   return label === 'Submit' ? 'Enviar' : label
@@ -152,7 +157,7 @@ export function QuestionCard({
         <Icon
           as={MessageCircleQuestion}
           size={14}
-          className={`shrink-0 ${answered ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-flag-attention)]'}`}
+          className={`hidden shrink-0 @xs/decision:block ${answered ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-flag-attention)]'}`}
         />
         <span className="font-medium text-[var(--color-text)]">
           {answered ? 'Pergunta respondida' : 'Claude perguntou'}
@@ -204,7 +209,7 @@ export function QuestionCard({
             <div key={qi} className="flex flex-col gap-g1">
               <div className="flex flex-wrap items-baseline gap-x-g2 gap-y-g0h">
                 {qq.header && (
-                  <span className="shrink-0 rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]">
+                  <span className="max-w-full shrink-0 rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]">
                     {qq.header}
                   </span>
                 )}
@@ -260,7 +265,7 @@ export function QuestionCard({
                           key={oi}
                           type="button"
                           onClick={() => onToggle?.(oi, opt.label)}
-                          className="flex w-full items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring"
+                          className={`${OPTION_ROW} w-full rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring`}
                         >
                           {content}
                         </button>
@@ -269,7 +274,11 @@ export function QuestionCard({
                     return (
                       <div
                         key={oi}
-                        className="flex items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1"
+                        className={`${OPTION_ROW} rounded-control border px-g2 py-g1 ${
+                          opt.checked
+                            ? 'border-[var(--color-text-dim)] bg-[var(--color-fill-active)]'
+                            : 'border-[var(--color-border)]'
+                        }`}
                       >
                         {content}
                       </div>
@@ -309,7 +318,7 @@ export function QuestionCard({
                         key={oi}
                         type="button"
                         onClick={() => onRespond?.(oi, opt.label)}
-                        className="flex w-full items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring"
+                        className={`${OPTION_ROW} w-full rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring`}
                       >
                         {content}
                       </button>
@@ -318,11 +327,11 @@ export function QuestionCard({
                   return (
                     <div
                       key={oi}
-                      className={`flex items-start gap-g2 rounded-control border px-g2 py-g1 ${
+                      className={`${OPTION_ROW} rounded-control border px-g2 py-g1 ${
                         selected
                           ? 'border-[var(--color-text-dim)] bg-[var(--color-fill-active)]'
                           : sentSelected
-                            ? 'border-[var(--color-border)] bg-[var(--color-surface-2)]'
+                            ? 'border-[var(--color-border)] bg-[var(--color-fill-active)]'
                             : 'border-[var(--color-border)]'
                       }`}
                     >

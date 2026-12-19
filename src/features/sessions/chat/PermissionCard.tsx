@@ -169,6 +169,14 @@ function Preview({ view }: { view: PermissionView }) {
 // Card de decisão dos prompts TTY-only (permissão de tool / trust de pasta). Ele
 // só declara a intenção; quem hospeda envia pelo caminho guardado do main, que
 // relê a tela e recusa se o menu mudou.
+// O resumo enviado diz o desfecho em português, não o rótulo da CLI ("Yes").
+function sentOutcome(view: PermissionView, label: string): string {
+  if (label === view.approve?.optionLabel) return 'Permitido'
+  if (label === view.deny?.optionLabel) return 'Negado'
+  if (view.always.some((a) => a.optionLabel === label)) return 'Sempre permitido'
+  return label
+}
+
 // O escopo do "Sempre" fica sob o botão, sem repetir o rótulo dele.
 function sentenceCase(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
@@ -272,7 +280,9 @@ export function PermissionCard({
         {/* O título quebra por palavra; quem trunca é a escolha enviada. */}
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-g1">
           <span>{view.title} ·</span>
-          <span className="min-w-0 max-w-full truncate text-[var(--color-text)]">{sentLabel}</span>
+          <span className="min-w-0 max-w-full truncate text-[var(--color-text)]">
+            {sentOutcome(view, sentLabel)}
+          </span>
         </span>
         <span className="shrink-0 text-caption">Enviado</span>
       </DecisionCard>
@@ -302,11 +312,11 @@ export function PermissionCard({
         <Icon
           as={KIND_ICON[view.kind]}
           size={15}
-          className="shrink-0 text-[var(--color-warning)]"
+          className="hidden shrink-0 text-[var(--color-warning)] @xs/decision:block"
         />
         <h3
           id={titleId}
-          className="min-w-0 flex-1 truncate font-semibold text-[var(--color-text)]"
+          className="min-w-0 flex-1 break-words font-semibold text-[var(--color-text)]"
           title={menu.question}
         >
           {view.title}

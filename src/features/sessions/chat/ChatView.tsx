@@ -1273,7 +1273,7 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
 
   return (
     <div ref={rootRef} className="absolute inset-0 z-10 flex bg-[var(--color-bg)]">
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col @container/chatpane">
         <PendingElsewhereChip sessionId={sessionId} />
         <div
           ref={scrollRef}
@@ -1286,7 +1286,7 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
         >
           <div
             ref={contentRef}
-            className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g6 px-g5 @container/chat"
+            className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g6 px-g2 @xs/chatpane:px-g5 @container/chat"
           >
             {windowStart != null && windowStart > 0 && (
               <button
@@ -1337,7 +1337,7 @@ const ChatTranscriptView = forwardRef<ChatViewHandle, Props>(function ChatView({
         </div>
         {/* Fora do scroller, no fluxo: por cima do transcript a faixa de espera e o
             "Ir para o fim" cobriam a prosa e um ao outro. */}
-        <div className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g2 px-g5 py-g2 empty:hidden">
+        <div className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g2 px-g2 @xs/chatpane:px-g5 py-g2 empty:hidden">
           {!stuck && <JumpToLatest unseen={unseen} onClick={jumpToLatest} />}
           <ChatWaitBanners
             pendingPrompt={showTuiCard || heldPending ? null : pendingPrompt}

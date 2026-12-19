@@ -65,7 +65,7 @@ function rowsThatCanOverflow(root: HTMLElement): string[] {
     .filter((el) => el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')
     // truncate corta com reticências e flex-wrap quebra os filhos: nenhum vaza.
     .filter((el) => !['truncate', 'flex-wrap', 'break-all'].some((c) => el.classList.contains(c)))
-    .filter((el) => !el.closest('.break-words, [class*="[overflow-wrap:anywhere]"]'))
+    .filter((el) => !el.closest('.break-words, [class*="[overflow-wrap:break-word]"]'))
     .map((el) => `encolhe sem quebrar: ${el.textContent?.trim().slice(0, 24)}`)
   return [...stuck, ...unbreakable]
 }
@@ -213,7 +213,9 @@ describe('ações dos cards de decisão cabem no card estreito', () => {
 // borda do pane: o card crescia até o min-content do token mais longo. A moldura
 // comum segura a largura e deixa o texto quebrar.
 describe('cards de decisão não crescem além do pane', () => {
-  const FRAME = ['min-w-0', 'max-w-full', '[overflow-wrap:anywhere]', '@container/decision']
+  // Prosa quebra por palavra e hifeniza; anywhere (que partia "Pergunta" em
+  // "Pergu nta") fica só para código e URL, no chat.css.
+  const FRAME = ['min-w-0', 'max-w-full', '[overflow-wrap:break-word]', 'hyphens-auto', '@container/decision']
   const frameOf = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-decision-card]')
   const LONG = 'Injetar `calcularJurosComMultaProporcional(fatura, hoje)` em `faturas/atraso.ts`'
   const QUESTION = {
@@ -244,6 +246,7 @@ describe('cards de decisão não crescem além do pane', () => {
     const pending = render(<QuestionCard questions={[QUESTION]} onRespond={() => {}} />)
     expect(frameOf(pending.container)!.dataset.pending).toBe('true')
     expect([...frameOf(pending.container)!.classList]).toEqual(expect.arrayContaining(FRAME))
+    expect(pending.container.querySelector('[class*="anywhere"]')).toBeNull()
   })
 
   it('a aba "Submit" da CLI aparece como "Enviar"', () => {

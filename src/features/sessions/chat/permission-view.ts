@@ -165,11 +165,16 @@ function describeFile(menu: TuiMenu, lines: string[], tool: string): Partial<Per
   }
 }
 
+// Subtítulo da CLI que o título do card já diz ("Claude quer rodar um comando").
+const REDUNDANT_NOTE_RE = /^this command requires approval\.?$/i
+
 function describeCommand(menu: TuiMenu, lines: string[]): Partial<PermissionView> {
   const command = menu.request?.command ?? ''
   const at = lines.findIndex((l) => l.trim() !== '' && command.includes(l.trim()))
   const before = at < 0 ? [] : lines.slice(0, at).filter((l) => l.trim() !== '')
-  const after = (at < 0 ? lines : lines.slice(at)).filter((l) => !command.includes(l.trim()))
+  const after = (at < 0 ? lines : lines.slice(at)).filter(
+    (l) => !command.includes(l.trim()) && !REDUNDANT_NOTE_RE.test(l.trim()),
+  )
   return {
     kind: 'command',
     title: 'Claude quer rodar um comando',

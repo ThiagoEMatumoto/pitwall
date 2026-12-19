@@ -15,12 +15,18 @@ function menuOf(name: string) {
 }
 
 describe('permissionView (capturas 2.1.316)', () => {
+  it('o subtítulo "This command requires approval" da CLI não vira nota: o título já diz', () => {
+    const v = permissionView(menuOf('permission-bash-curl'))
+    expect(v.command).toContain('curl')
+    expect(v.notes.join('\n')).not.toMatch(/requires approval/i)
+  })
+
   it('Bash: descrição do Claude separada do comando; Sempre com os dois escopos', () => {
     const v = permissionView(menuOf('permission-bash-curl'))
     expect(v.kind).toBe('command')
     expect(v.description).toBe('Fetch HTTP headers from example.com')
     expect(v.command).toBe('curl -sI https://example.com')
-    expect(v.notes.map((n) => n.trim())).toEqual(['This command requires approval'])
+    expect(v.notes).toEqual([])
     expect(v.approve?.optionIndex).toBe(0)
     expect(v.deny?.optionIndex).toBe(3)
     expect(v.always.map((a) => a.optionIndex)).toEqual([1])

@@ -131,6 +131,9 @@ describe('PermissionCard', () => {
       <PermissionCard menu={menuOf('permission-bash-curl')} onDecide={onDecide} sentLabel="Yes" />,
     )
     expect(screen.getByTestId('permission-sent').textContent).toContain('Enviado')
+    // O desfecho em português, não o rótulo da CLI.
+    expect(screen.getByTestId('permission-sent').textContent).toContain('Permitido')
+    expect(screen.getByTestId('permission-sent').textContent).not.toContain('Yes')
     expect(screen.queryByTestId('permission-approve')).toBeNull()
   })
 

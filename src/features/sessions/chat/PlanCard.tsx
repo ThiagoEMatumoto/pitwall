@@ -114,7 +114,7 @@ export function PlanCard({
           <Chevron open={open} />
           <span className="font-semibold text-[var(--color-text)]">Plano</span>
           <span className={`flex items-center gap-g1 text-caption ${status.cls}`}>
-            <Icon as={status.icon} size={12} />
+            <Icon as={status.icon} size={12} className="hidden @xs/decision:block" />
             {status.label}
           </span>
         </button>
