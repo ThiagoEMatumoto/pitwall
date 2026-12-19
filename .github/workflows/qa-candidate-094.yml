@@ -1,0 +1,56 @@
+name: Pitwall candidate 0.94.0 desktop checks
+on:
+  push:
+    branches: [qa/pitwall-094-rc1-drive]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CM_DRIVE_SAFE: '1'
+      CM_KEEP_SECRETS: '0'
+      CM_KEEP_SYNC: '0'
+      SHELL: /usr/bin/zsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.18.1'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth zsh libgtk-3-0t64 libasound2t64 libnss3 libgbm1
+          npm ci
+      - name: Unit tests with Node ABI
+        id: unit
+        continue-on-error: true
+        run: npm run test:unit -- --maxWorkers=2
+      - name: Build with Electron ABI
+        run: |
+          npm run rebuild:native
+          npm run build
+      - name: Playwright against clean profiles
+        run: |
+          mkdir -p reports
+          failed=0
+          for case in wave2-session-review wave2-room-review wave2-hubs-review wave2-session-chat wave2-design-review; do
+            echo "::group::$case"
+            timeout 300 xvfb-run -a -s '-screen 0 2880x1800x24' node --import tsx "e2e/scenarios/$case.ts" >"reports/$case.log" 2>&1 || failed=1
+            tail -35 "reports/$case.log"
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-checks
+          retention-days: 3
+          path: |
+            reports/*.log
+            .cm-drive/screenshots/**/*.png
+            .cm-drive/screenshots/**/*.json
+      - if: always() && steps.unit.outcome == 'failure'
+        run: exit 1
