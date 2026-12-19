@@ -16,5 +16,5 @@ Para transferir uma equipe, aguarde a descoberta das ferramentas pelo cliente MC
 - Rode `npm run typecheck`, `npm run lint:tokens` e `npm run test:unit`. Uma suíte por vez limita o consumo de memória.
 - Para Electron, rode `npm run rebuild:native`, seguido de `npm run build`. Mantenha dependências separadas das usadas nos testes de Node quando possível.
 - Para abrir a janela com atualização ao vivo, use `npm run dev`. Mudanças no processo principal ou no preload exigem reiniciar a prévia.
-- Para automatizar a interface, leia [.claude/skills/drive-app/SKILL.md](.claude/skills/drive-app/SKILL.md). Use perfis descartáveis e `CM_DRIVE_SAFE=1`. O cenário `node --import tsx e2e/scenarios/baton-roundtrip.ts` testa a troca de provedor com duas filhas, CLIs simuladas e o servidor MCP real do app.
+- Para automatizar a interface, leia [.claude/skills/drive-app/SKILL.md](.claude/skills/drive-app/SKILL.md). Use perfis descartáveis e `CM_DRIVE_SAFE=1`. O cenário `node --import tsx e2e/scenarios/baton-roundtrip.ts` testa a troca de provedor com quatro filhas, CLIs simuladas e o servidor MCP real do app.
 - Revise capturas, erros do console e medições de desempenho. Ao entregar o trabalho, registre o commit testado e as verificações pendentes no briefing da sessão.

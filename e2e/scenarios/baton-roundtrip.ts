@@ -41,7 +41,7 @@ try {
       const repoId = 'repo'
       const mother = await window.api.sessions.spawn({ repoId, name: 'coordenadora' })
       const children = []
-      for (const name of ['mapa', 'terminal']) {
+      for (const name of ['mapa', 'terminal', 'room', 'diagramas']) {
         const child = await window.api.sessions.spawn({ repoId, name, handoffChild: true })
         const { handoff } = await window.api.handoffs.createManual({
           repoId, motherSessionId: mother.id, task: 'Revisar ' + name, mode: 'plan',
@@ -52,7 +52,7 @@ try {
       return { mother, children }
     })
     assert(mother.ccSessionId)
-    assert(await waitFor(page, 'três terminais', async () => fake.readSessionFiles().length >= 3))
+    assert(await waitFor(page, 'mãe e quatro filhas', async () => fake.readSessionFiles().length === 5))
     const graph = () => page.evaluate(() => window.api.sessionGraph.get())
     async function transfer(input: PassBatonInput) {
       const previous = new Set((await graph()).nodes.map((node) => node.sessionId))
@@ -72,19 +72,20 @@ try {
       assert.equal(outcome.value.session.repoId, mother.repoId)
       const list = JSON.stringify(await client.call('handoff_list'))
       for (const child of children) assert(list.includes(child.handoffId))
-      console.log('[baton] ' + input.provider + ' assumiu as duas filhas')
+      console.log('[baton] ' + input.provider + ' assumiu as quatro filhas')
       return { id, client }
     }
-    const briefing = 'Acompanhe as duas revisões em andamento. Aguarde o relatório de cada filha.'
+    const briefing = 'Acompanhe as quatro revisões em andamento. Aguarde o relatório de cada filha.'
     const codex = await transfer({ ccSessionId: mother.ccSessionId, provider: 'codex', briefing })
     assert(await waitFor(page, 'Codex ocioso', async () =>
       (await graph()).nodes.some((node) => node.sessionId === codex.id && node.status === 'idle')))
     const next = await transfer({ codexSessionId: codex.id, provider: 'claude', briefing })
-    const { id, handoffId } = children[0]
-    const child = await mcpAs(userDataDir, fake.root, id)
-    await child.call('handoff_report', { handoffId, summary: 'Mapa revisado' })
-    const result = await next.client.call('handoff_result', { handoffId })
-    assert.equal(result.status, 'done')
+    for (const { id, handoffId } of children) {
+      const child = await mcpAs(userDataDir, fake.root, id)
+      await child.call('handoff_report', { handoffId, summary: 'Revisão concluída' })
+      const result = await next.client.call('handoff_result', { handoffId })
+      assert.equal(result.status, 'done')
+    }
     assert.deepEqual(errors, [])
     console.log('[baton] PASS Claude → Codex → Claude com relatório após o retorno')
   } finally {
