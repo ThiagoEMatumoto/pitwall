@@ -16,6 +16,13 @@ vi.mock('@/lib/ipc', () => ({
   },
 }))
 
+// Quantas sessões esperam você (ponto dos Projetos); 0 nos demais casos.
+const { waiting } = vi.hoisted(() => ({ waiting: { count: 0 } }))
+vi.mock('@/features/session-switcher/useWaitingCount', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/session-switcher/useWaitingCount')>()),
+  useWaitingCount: () => waiting.count,
+}))
+
 const { Sidebar } = await import('./Sidebar')
 const { useShellSidebarStore, SIDEBAR_COLLAPSED_KEY } = await import('./sidebar-store')
 const { useAppStore } = await import('@/store/appStore')
@@ -30,6 +37,25 @@ describe('Sidebar', () => {
     resetSidebarStore()
     useAppStore.setState({ area: 'overview', liveSessions: [] })
   })
+
+  // O pulso do Ápice oscila a opacidade (0.75–1) e desbotava o âmbar (#C89D40 no
+  // Claro): o ponto é estático e cheio, na mesma cor de atenção do resto do shell.
+  it.each([false, true])(
+    'aguardando você: ponto cheio em flag-attention-fill, sem pulso (recolhida=%s)',
+    (collapsed) => {
+      waiting.count = 2
+      useShellSidebarStore.setState({ collapsed, loaded: true })
+      try {
+        render(<Sidebar onOpenSettings={() => {}} />)
+        const dot = screen.getByRole('img', { name: '2 aguardando você' })
+        expect(dot.querySelector('.pw-pulse, .pw-ring')).toBeNull()
+        const fill = dot.querySelector('span')
+        expect(fill?.getAttribute('style')).toContain('var(--color-flag-attention-fill)')
+      } finally {
+        waiting.count = 0
+      }
+    },
+  )
 
   it('mostra as 12 áreas atuais, nas 4 seções e na ordem do contrato', () => {
     render(<Sidebar onOpenSettings={() => {}} />)

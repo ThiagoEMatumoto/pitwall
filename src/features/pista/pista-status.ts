@@ -4,7 +4,8 @@ type LiveStatus = LiveSessionInfo['status']
 
 // Rótulo de estado do card: SEMPRE texto, nunca só cor. Cor só em "Sua vez" (e em
 // "Erro", quando LiveSessionInfo.status ganhar um estado de erro: entra aqui com
-// flag-error); o resto fica em text-dim, peso regular.
+// flag-error); o resto fica em text-dim, peso regular. No Claro o "Sua vez" fica
+// na cor de texto e o âmbar vai só na barra (a bandeira de texto lá é ouro escuro).
 export interface PistaTone {
   label: 'Sua vez' | 'Andando' | 'Ocioso'
   // Classe do rótulo e a cor (var) da barra de 3px do card.
@@ -17,8 +18,8 @@ export function pistaTone(status: LiveStatus): PistaTone {
     case 'waiting':
       return {
         label: 'Sua vez',
-        textClass: 'font-medium text-flag-attention',
-        barColor: 'var(--color-flag-attention)',
+        textClass: 'font-medium text-flag-attention in-data-[scheme=light]:text-text',
+        barColor: 'var(--color-flag-attention-fill)',
       }
     case 'working':
     case 'starting':

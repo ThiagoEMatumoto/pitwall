@@ -5,9 +5,11 @@ describe('pistaTone', () => {
   it('todo estado tem rótulo em texto, em sentence case; cor só em "Sua vez"', () => {
     expect(pistaTone('waiting')).toMatchObject({
       label: 'Sua vez',
-      barColor: 'var(--color-flag-attention)',
+      barColor: 'var(--color-flag-attention-fill)',
     })
     expect(pistaTone('waiting').textClass).toContain('text-flag-attention')
+    // No Claro o rótulo vai na cor de texto; o âmbar fica na barra.
+    expect(pistaTone('waiting').textClass).toContain('in-data-[scheme=light]:text-text')
     for (const status of ['working', 'starting'] as const) {
       expect(pistaTone(status)).toMatchObject({ label: 'Andando', textClass: 'text-text-dim' })
     }

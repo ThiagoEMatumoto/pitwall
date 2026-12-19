@@ -128,6 +128,8 @@ describe('Popover', () => {
     expect(panel.className).toContain('fixed')
     expect(panel.className).toContain('z-[1010]')
     expect(panel.className).toContain('animate-popover-in')
+    // Vidro com hairline (tokens.css) e sombra 3: no Claro, branco sobre branco.
+    expect(panel).toHaveClass('material-floating', 'shadow-elevation-3')
     // jsdom: anchor em 0,0 com altura 0 → cabe abaixo → top definido.
     expect(panel.style.visibility).toBe('')
     expect(panel.style.top).not.toBe('')

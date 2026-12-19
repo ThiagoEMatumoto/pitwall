@@ -343,11 +343,21 @@ export function PistaDock({ context, onOpenSwitcher, onNewSession, activePaneId 
                 aria-label={moreLabel}
                 className={cx(
                   DOCK_BUTTON,
-                  'text-label numeric-tabular',
-                  overflow.waiting ? 'font-semibold text-flag-attention' : 'text-text-dim',
+                  'relative text-label numeric-tabular',
+                  overflow.waiting
+                    ? 'font-semibold text-flag-attention in-data-[scheme=light]:text-text'
+                    : 'text-text-dim',
                 )}
               >
                 +{overflow.count}
+                {/* No Claro a atenção sai do texto e vai para o ponto âmbar. */}
+                {overflow.waiting && (
+                  <span
+                    data-testid="session-strip-more-attention"
+                    aria-hidden
+                    className="absolute right-g1 top-g1 hidden size-g2 rounded-full bg-flag-attention-fill in-data-[scheme=light]:block"
+                  />
+                )}
               </button>
             )}
             <button

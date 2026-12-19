@@ -23,10 +23,6 @@ export function logoState(waiting: number): PitwallLogoState {
   return 'em-pista'
 }
 
-// A bandeira de atenção é a mesma nos temas claro e escuro: o texto escuro sobre
-// ela não segue o tema.
-const ON_FLAG = 'color-mix(in srgb, var(--color-flag-attention) 12%, black)'
-
 interface Props {
   onOpenSettings: () => void
 }
@@ -51,14 +47,18 @@ export function Sidebar({ onOpenSettings }: Props) {
         ? `${a.label} · ${needsYou} precisa de você`
         : a.label
 
+  // Atenção no shell tem um matiz só (flag-attention-fill, o âmbar do "N sua vez"),
+  // com o texto do badge em on-flag-attention.
   const badgeFor = (a: AreaDef): ReactNode => {
     if (a.id === 'projects' && waitingCount > 0)
       return (
+        // Estático: o pulso do Ápice oscila a opacidade (0.75–1), e o âmbar saía
+        // desbotado (#C89D40 no Claro). O ponto fica cheio, como os outros do shell.
         <ApexDot
           size={7}
-          active
+          active={false}
           className={collapsed ? 'absolute right-g1 top-g1' : 'ml-auto'}
-          color="var(--color-accent)"
+          color="var(--color-flag-attention-fill)"
           title={`${waitingCount} aguardando você`}
         />
       )
@@ -68,12 +68,11 @@ export function Sidebar({ onOpenSettings }: Props) {
           data-testid="rail-room-badge"
           aria-hidden="true"
           className={cx(
-            'flex h-g4 min-w-g4 items-center justify-center rounded-full px-g1 text-caption font-bold numeric-tabular',
+            'flex h-g4 min-w-g4 items-center justify-center rounded-full bg-flag-attention-fill px-g1 text-caption font-bold numeric-tabular text-on-flag-attention',
             // Dentro do botão: a -g1 ele passava 4px da lista e a rolagem horizontal
             // aparecia como uma pílula solta acima das Configurações.
             collapsed ? 'absolute right-g1 top-g1' : 'ml-auto',
           )}
-          style={{ background: 'var(--color-flag-attention)', color: ON_FLAG }}
         >
           {needsYou}
         </span>

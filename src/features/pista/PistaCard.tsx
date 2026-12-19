@@ -186,7 +186,7 @@ export function PistaCard({
           }}
           title="Encerrar o processo desta sessão"
           aria-label="Encerrar o processo desta sessão"
-          className={cx(ACTION_BUTTON, 'text-text-dim hover:text-danger')}
+          className={cx(ACTION_BUTTON, 'text-text-dim hover:text-text')}
         >
           <Icon as={Power} size={12} />
         </button>
