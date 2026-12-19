@@ -505,3 +505,18 @@
     transform: scale(1.3);
   }
 }
+
+/* A vinheta já compõe o fundo enquanto a janela estabiliza. Essa pequena
+   mudança de opacidade prepara o compositor antes do primeiro rastro. */
+.spl[data-mode='full']::after {
+  animation: spl-vignette 140ms ease-out both;
+}
+
+@keyframes spl-vignette {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -128,3 +128,12 @@
     transform: scaleX(1);
   }
 }
+
+/* A faixa começa fora da janela e transparente. Sem uma pintura na tela,
+   o compositor adia a rasterização até o primeiro movimento. No preparo,
+   pinte as texturas no centro com um nível de brilho em 255. */
+.spl[data-mode='full'][data-preparing] .spl-trail {
+  animation: none;
+  transform: none;
+  opacity: 0.004;
+}
