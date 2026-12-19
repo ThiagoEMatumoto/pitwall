@@ -112,7 +112,7 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
       'text-flag-attention',
       'in-data-[scheme=light]:text-[var(--color-text)]',
       'in-data-[scheme=light]:underline',
-      'in-data-[scheme=light]:decoration-flag-attention',
+      'in-data-[scheme=light]:decoration-flag-attention-fill',
     )
   })
 
@@ -197,6 +197,14 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(within(rows[0]).getByTestId('tower-row-action')).toBeInTheDocument()
     expect(within(rows[0]).getByTestId('tower-row-nested')).toBeInTheDocument()
     expect(within(rows[0]).getByText(/filha/)).toBeInTheDocument()
+    // Claro: o texto da linha "sua vez" (posição e tempo) vai na cor de texto; o
+    // âmbar fica só na barra e no ponto. Nenhum texto em flag-attention escapa disso.
+    const attentionText = rows[0].querySelectorAll('.text-flag-attention')
+    expect(attentionText.length).toBeGreaterThan(0)
+    for (const el of attentionText) {
+      expect(el).toHaveClass('in-data-[scheme=light]:text-text')
+    }
+    expect(within(rows[0]).getByText('01')).toHaveClass('in-data-[scheme=light]:text-text')
     // Estado com rótulo escrito, não só cor.
     expect(within(rows[1]).getByTestId('tower-row-state')).toHaveTextContent('Andando')
     expect(within(rows[2]).getByTestId('tower-row-state')).toHaveTextContent('Ocioso')
@@ -275,7 +283,7 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(card).toHaveClass('material-elevated', 'shadow-elevation-2')
     expect(card).not.toHaveAttribute('style')
     expect(card.innerHTML).not.toMatch(/text-flag-attention/)
-    expect(screen.getByTestId('your-turn-dot')).toHaveClass('bg-flag-attention')
+    expect(screen.getByTestId('your-turn-dot')).toHaveClass('bg-flag-attention-fill')
     unmount()
 
     publish([{ id: 'M', status: 'working', scan: null }])

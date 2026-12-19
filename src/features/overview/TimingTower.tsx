@@ -34,22 +34,28 @@ const LAST_ACTION_CELL = 'hidden truncate @min-[32rem]/tower:block'
 const TIME_CELL = 'hidden @min-[24rem]/tower:block'
 
 const STATE_DOT: Record<TowerState, string> = {
-  'your-turn': 'bg-flag-attention',
+  'your-turn': 'bg-flag-attention-fill',
   error: 'bg-flag-error',
   running: 'bg-flag-running shadow-[0_0_10px_var(--color-flag-running)]',
   idle: 'bg-[var(--color-text-dim)]',
 }
 
+// Texto de "sua vez" (posição, tempo, estado): amarelo nos escuros; no Claro a
+// cor de texto, com o âmbar só na barra e no ponto, como no shell (a bandeira de
+// texto do Claro é ouro escuro e fazia dois tons ao lado da barra âmbar).
+const YOUR_TURN_TEXT = 'text-flag-attention in-data-[scheme=light]:text-text'
+
 const STATE_TEXT: Record<TowerState, string> = {
-  'your-turn': 'text-flag-attention',
+  'your-turn': YOUR_TURN_TEXT,
   error: 'text-flag-error',
   running: 'text-flag-running',
   idle: 'text-[var(--color-text-dim)]',
 }
 
 // Linha neutra: a atenção fica só na barra (e no ponto/rótulo do estado). O degradê
-// de atenção no fundo ficava bege/oliva no tema Claro.
-const YOUR_TURN_ROW: CSSProperties = { boxShadow: 'inset 3px 0 0 var(--color-flag-attention)' }
+// de atenção no fundo ficava bege/oliva no tema Claro. Barra e ponto são marcas:
+// flag-attention-fill (o âmbar no Claro), como no shell.
+const YOUR_TURN_ROW: CSSProperties = { boxShadow: 'inset 3px 0 0 var(--color-flag-attention-fill)' }
 
 const ERROR_ROW: CSSProperties = { boxShadow: 'inset 3px 0 0 var(--color-flag-error)' }
 
@@ -160,7 +166,7 @@ function TowerRowView({ row, pos }: { row: TowerRow; pos: number }) {
         <span
           className={cx(
             'text-ui font-semibold numeric-tabular',
-            row.state === 'your-turn' ? 'text-flag-attention' : 'text-[var(--color-text-dim)]',
+            row.state === 'your-turn' ? YOUR_TURN_TEXT : 'text-[var(--color-text-dim)]',
           )}
         >
           {String(pos).padStart(2, '0')}

@@ -48,10 +48,14 @@ const ALL_THEMES = [
 const THEMES = process.env.DR_THEMES
   ? ALL_THEMES.filter((t) => process.env.DR_THEMES!.split(',').includes(t.id))
   : ALL_THEMES
-const WIDTHS = [
+const ALL_WIDTHS = [
   { tag: '900', w: 900, h: 1000 },
   { tag: 'cheia', w: 1600, h: 1000 },
 ] as const
+// DR_WIDTHS=cheia limita as larguras (rodada curta).
+const WIDTHS = process.env.DR_WIDTHS
+  ? ALL_WIDTHS.filter((w) => process.env.DR_WIDTHS!.split(',').includes(w.tag))
+  : ALL_WIDTHS
 const ACT = 8000
 
 const notes: string[] = []
@@ -250,6 +254,36 @@ async function boxOf(target: Locator) {
   const b = await target.boundingBox({ timeout: 3000 })
   if (!b) throw new Error('sem bounding box')
   return b
+}
+// DR_GALLERY=1: na galeria (paleta → "Design system"), a linha de estados do
+// Button (primário desabilitado) e o anel de foco de teclado sobre o primário.
+async function galleryShots(theme: string) {
+  await page.keyboard.press('Control+K')
+  await sleep(400)
+  await page.keyboard.type('Design system')
+  await sleep(400)
+  await page.keyboard.press('Enter')
+  const disabled = page.getByRole('button', { name: 'primary disabled' }).first()
+  await disabled.scrollIntoViewIfNeeded({ timeout: 8000 })
+  await sleep(600)
+  const row = disabled.locator('xpath=..')
+  await shot(`galeria-${theme}-desabilitados.png`, { clip: await boxOf(row) })
+  const primary = page.getByRole('button', { name: 'primary', exact: true }).first()
+  await primary.scrollIntoViewIfNeeded({ timeout: 5000 })
+  await primary.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await sleep(300)
+  const pad = 12
+  const b = await boxOf(primary.locator('xpath=..'))
+  const focusVisible = await primary.evaluate((el) => el.matches(':focus-visible'))
+  notes.push(`galeria ${theme}: primário com :focus-visible = ${focusVisible}`)
+  await shot(`galeria-${theme}-foco-primario.png`, {
+    clip: { x: Math.max(0, b.x - pad), y: Math.max(0, b.y - pad), width: b.width + 2 * pad, height: b.height + 2 * pad },
+  })
+  await page.keyboard.press('Escape')
+  await sleep(300)
+  await closeOverlays(page).catch(() => {})
 }
 async function setWin(w: number, h: number) {
   for (let i = 0; i < 3; i++) {
@@ -843,6 +877,7 @@ try {
     await shot(`pista-${T.name}-cheia-foco-teclado.png`, { clip: dockClip })
     await blur()
     await transition(`pista-${T.name}-cheia-transicao`)
+    if (process.env.DR_GALLERY) await galleryShots(T.name)
   }
   await closeOverlays(page).catch(() => {})
 } catch (e) {

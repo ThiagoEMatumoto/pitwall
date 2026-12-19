@@ -26,10 +26,12 @@ import { UsageWidget, usageText, useUsageStatus } from './UsageWidget'
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
 
-// Texto do chip "sua vez": a bandeira pura é ilegível sobre fundo claro; misturada
-// ao texto do tema fica amarelada no escuro e escura no claro.
-const FLAG_TEXT = 'color-mix(in srgb, var(--color-flag-attention) 45%, var(--color-text))'
-const FLAG_TINT = 'color-mix(in srgb, var(--color-flag-attention) 14%, transparent)'
+// Texto do chip "sua vez": no escuro, a bandeira misturada ao texto (amarelada);
+// no Claro, a cor de texto, com o âmbar só no ponto e na tinta do fundo (a
+// bandeira escura de texto puxava o chip para o oliva).
+const FLAG_TEXT =
+  'text-[color:color-mix(in_srgb,var(--color-flag-attention)_45%,var(--color-text))] in-data-[scheme=light]:text-text'
+const FLAG_TINT = 'color-mix(in srgb, var(--color-flag-attention-fill) 14%, transparent)'
 
 // A menor unidade do layout do Chromium: diferença menor que isso entre a borda
 // dos controles e a do header é arredondamento, não sobreposição.
@@ -141,8 +143,8 @@ export function TitleBar({ onOpenPalette, projectFocus }: Props) {
         {waitingCount > 0 && (
           <div
             data-testid="titlebar-attention"
-            className="flex h-g7 shrink-0 items-center rounded-control"
-            style={{ ...noDrag, background: FLAG_TINT, color: FLAG_TEXT }}
+            className={cx('flex h-g7 shrink-0 items-center rounded-control', FLAG_TEXT)}
+            style={{ ...noDrag, background: FLAG_TINT }}
           >
             <AttentionChip
               count={waitingCount}
@@ -191,13 +193,9 @@ export function AttentionChip({
         'flex h-g7 shrink-0 items-center justify-center whitespace-nowrap rounded-l-control text-label font-semibold numeric-tabular transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring',
         compact ? 'w-g7' : 'gap-g2 px-g2',
       )}
-      style={{ ...noDrag, color: FLAG_TEXT }}
+      style={noDrag}
     >
-      <span
-        aria-hidden="true"
-        className="size-g2 shrink-0 rounded-full"
-        style={{ background: 'var(--color-flag-attention)' }}
-      />
+      <span aria-hidden="true" className="size-g2 shrink-0 rounded-full bg-flag-attention-fill" />
       {!compact && label}
     </button>
   )
