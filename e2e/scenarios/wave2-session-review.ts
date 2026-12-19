@@ -837,8 +837,9 @@ check('sem-caixa-alta-no-header', M.length > 0 && !M.some((m) => m.uppercase), {
   comCaixaAlta: M.filter((m) => m.uppercase).map((m) => `${m.at}/${m.label}`),
 })
 check(
-  'codex-sem-chat',
-  M.filter((m) => m.label === 'demo-codex' && !m.error).every((m) => !m.segmented),
+  'codex-com-chat',
+  THEMES.every((theme) => find(`${theme.name}-split-2000`, 'demo-codex')?.segmented === 'terminal') &&
+    M.filter((m) => m.label === 'demo-codex' && !m.error).every((m) => !m.chatDisabled),
   {
     codex: M.filter((m) => m.label === 'demo-codex').map(
       (m) => `${m.at}: seg=${m.segmented} off=${m.chatDisabled}`,
