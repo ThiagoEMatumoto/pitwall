@@ -2,7 +2,7 @@
 // Room inteira com o cartão "Sua vez" aberto nos temas Vácuo (slate) e Claro
 // (paper), a 900 px e na largura cheia; close do cartão; menu "…" aberto; tile da
 // mãe com o disclosure "anteriores" fechado e aberto; anel de foco por TECLADO nos
-// 3 contêineres HOSTED_FOCUS e no gatilho "…" do cartão aberto (tema escuro); Pista
+// 3 contêineres da Room e no gatilho "…" do cartão aberto (tema escuro); Pista
 // expandido com a Room ao fundo. A 900 px, fila, filhas e mãe não podem se cobrir.
 //
 // Perfil LIMPO, como o wave2-design-review: um boot de bootstrap cria o app.db num
@@ -50,9 +50,6 @@ const PERMISSION_FIXTURE = join(
   REPO_ROOT,
   'shared/tui/__fixtures__/claude-2.1.286-permission-bash.ansi',
 )
-// Classe-assinatura do HOSTED_FOCUS (src/features/feature-room/room-ui.tsx): o
-// contêiner que a carrega desenha o anel nos descendentes com :focus-visible.
-const HOSTED_MARK = '[&_:focus-visible]:outline-focus-ring'
 const DECISION_Q = 'Qual token uso na borda do cartão Sua vez?'
 const DECISION_MATCH = 'Qual token uso na borda'
 
@@ -454,23 +451,26 @@ const overlaps = (a: Clip, b: Clip) =>
   Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1
 
 // ---------------- anel de foco ----------------
-// Onde está o foco: o elemento, o estilo computado do contorno e qual contêiner
-// HOSTED_FOCUS (se algum) o hospeda.
+// Identifica as regiões por estrutura, independente de quem pinta o foco.
+// O tile tem anel próprio. Na mãe, Tab no textarea vai para a TUI e
+// o anel é da superfície do composer (:focus-within), não do textarea.
 async function focusState() {
   await shim()
-  return page.evaluate((mark) => {
+  return page.evaluate(() => {
     const a = document.activeElement as HTMLElement | null
-    let host: HTMLElement | null = a
-    while (host && !(host.getAttribute('class') ?? '').includes(mark)) host = host.parentElement
+    const host = a?.closest<HTMLElement>(
+      '[data-testid="mother-tile-menu"], [data-tile-composer], [data-testid="room-mother"] > div, [data-testid="room-queue-open"]',
+    )
     let inside: string | null = null
     if (host) {
       if (host.getAttribute('data-testid') === 'mother-tile-menu') inside = 'tile-menu'
       else if (host.hasAttribute('data-tile-composer')) inside = 'tile-composer'
       else if (host.closest('[data-testid="room-mother"]')) inside = 'mother-host'
       else if (host.closest('[data-testid="room-queue-open"]')) inside = 'queue-menu'
-      else inside = 'outro'
     }
-    const cs = a ? getComputedStyle(a) : null
+    const field = inside === 'mother-host' && a instanceof HTMLTextAreaElement
+    const ring = field ? a.closest('[class~="group/composer"]:focus-within') : a
+    const cs = ring ? getComputedStyle(ring) : null
     const r = host?.getBoundingClientRect()
     const card = a?.closest('[data-testid="room-queue-open"]')?.getBoundingClientRect()
     return {
@@ -482,6 +482,8 @@ async function focusState() {
       text: (a?.textContent ?? '').trim().slice(0, 40),
       focusVisible: !!a?.matches(':focus-visible'),
       hasFocus: document.hasFocus(),
+      ringTarget: field ? 'composer' : 'control',
+      duplicateOutline: field && getComputedStyle(a).outlineStyle !== 'none',
       outlineStyle: cs?.outlineStyle ?? null,
       outlineColor: cs?.outlineColor ?? null,
       outlineWidth: cs?.outlineWidth ?? null,
@@ -489,10 +491,10 @@ async function focusState() {
       hostRect: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null,
       cardRect: card ? { x: card.x, y: card.y, width: card.width, height: card.height } : null,
     }
-  }, HOSTED_MARK)
+  })
 }
 type FocusState = Awaited<ReturnType<typeof focusState>>
-// Quando o Tab "chegou". Nos contêineres HOSTED_FOCUS, o foco dentro do host. Na
+// Quando o Tab "chegou". Nos contêineres da Room, o foco dentro do host. Na
 // fila, o próprio gatilho "…" do cartão aberto: o MenuBody do session_menu semeado
 // não tem tela ao vivo, então não tem focável.
 const arrived = (kind: HostKind, s: FocusState) =>
@@ -556,6 +558,8 @@ async function focusShot(
     elemento: { tagName: f.tagName, testid: f.testid, ariaLabel: f.ariaLabel, text: f.text },
     focusVisible: f.focusVisible,
     hasFocus: f.hasFocus,
+    ringTarget: f.ringTarget,
+    duplicateOutline: f.duplicateOutline,
     outlineStyle: f.outlineStyle,
     outlineColor: f.outlineColor,
     outlineWidth: f.outlineWidth,
@@ -924,7 +928,9 @@ const ringBad = (Object.keys(FOCUS_FILES) as HostKind[])
     if (!n) return `${k}: não tentado`
     if (!n.file) return `${k}: ${n.motivo}`
     if (!n.focusVisible) return `${k}: sem :focus-visible`
-    if (n.outlineStyle === 'none') return `${k}: outline none`
+    if (n.duplicateOutline) return `${k}: anel duplicado no textarea`
+    if (!n.outlineStyle || n.outlineStyle === 'none' || !parseFloat(String(n.outlineWidth)))
+      return `${k}: sem contorno visível`
     if (k === 'queue-menu' && !(n.enter as { focoDentro?: boolean } | undefined)?.focoDentro)
       return `${k}: Enter não levou o foco para dentro de Mais ações`
     return null
