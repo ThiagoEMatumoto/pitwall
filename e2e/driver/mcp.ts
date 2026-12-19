@@ -19,6 +19,7 @@ export interface McpRawResult {
 
 export interface McpClient {
   url: string
+  listTools(): Promise<string[]>
   // Parsed JSON of the first text block (what `ok()` tools return).
   call<T = any>(name: string, args?: Record<string, unknown>): Promise<T>
   // Full result, for tools that return image blocks (design_screenshot).
@@ -87,5 +88,11 @@ export async function connectMcp(userDataCopy: string): Promise<McpClient> {
     return (result.structuredContent ?? result) as T
   }
 
-  return { url, call, callRaw }
+  async function listTools(): Promise<string[]> {
+    const response = await rpc('tools/list', {})
+    if (response.error) throw new Error(response.error.message)
+    return response.result.tools.map((tool: { name: string }) => tool.name)
+  }
+
+  return { url, call, callRaw, listTools }
 }
