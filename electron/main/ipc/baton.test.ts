@@ -290,6 +290,21 @@ describe('baton:pass — sucessora sem herança', () => {
     expect(systemPromptOf(spawns[0].innerCmd)).toContain('O parser de bastão está pela metade.')
   })
 
+  it('preserva a restrição de leitura nas duas direções', () => {
+    predecessor({ spawn_args: JSON.stringify({ permissionMode: 'plan', cwd: '/tmp' }) })
+    pass({ provider: 'codex' })
+    expect(spawns[0].innerCmd).toContain("-s 'read-only'")
+    predecessor({ cc_session_id: null, spawn_args: JSON.stringify({ permissionMode: 'plan' }) })
+    pass({ ccSessionId: undefined, codexSessionId: 'sess-antiga' })
+    expect(spawns[1].innerCmd).toContain("--permission-mode 'plan'")
+  })
+
+  it('bloqueia a troca de checkout antes de criar uma sessão', () => {
+    predecessor({ spawn_args: JSON.stringify({ cwd: '/tmp/worktree-removido' }) })
+    expect(() => pass({ provider: 'codex' })).toThrow('worktree')
+    expect(spawns).toHaveLength(0)
+  })
+
   it('arquivos de contexto Claude são privados e exclusivos até no mesmo milissegundo', () => {
     vi.useFakeTimers()
     try {
@@ -590,6 +605,26 @@ describe('baton:pass — antecessora é mãe', () => {
     const value = cmd.match(/'developer_instructions=(".*?")'$/)![1]
     const path = JSON.parse(JSON.parse(value).match(/em (".*?")\./)[1])
     expect(readFileSync(path, 'utf8')).toContain('handoff_list')
+  })
+
+  it('exibe o terminal só para a solicitação certa e cancela sem encerrar a mãe', async () => {
+    mcpAvailable = codexRunning = true
+    const send = vi.fn()
+    const started = handlers.get('baton:pass')!(
+      { sender: { send } },
+      { ccSessionId: PRED_CC, briefing: BRIEFING, provider: 'codex' },
+      'dialogo-1',
+    )
+    const id = spawns[0].sessionId
+    expect(send).toHaveBeenCalledWith('baton:connecting:dialogo-1', expect.objectContaining({ id }))
+    const cancel = handlers.get('baton:cancel-connection')!
+    expect(cancel(null, 'sess-antiga')).toBe(false)
+    expect(cancel(null, id)).toBe(true)
+    markBatonReady(id)
+    await expect(started).rejects.toThrow('cancelada')
+    expect(killed).toEqual([[id]])
+    expect(transferMother).not.toHaveBeenCalled()
+    expect(cancel(null, id)).toBe(false)
   })
 
   it('mantém os vínculos se o Codex encerrar logo após o spawn', async () => {

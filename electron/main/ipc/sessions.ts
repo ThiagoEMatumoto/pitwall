@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { getDb } from '../services/db'
 import { chatFallbackCounters, noteChatFallback } from '../services/chat-fallback-counter'
@@ -590,7 +590,7 @@ function startSession(opts: {
 // broadcast de PTY é no-op com zero janelas, então nada aqui exige renderer.
 // Mantém a MESMA ordem de validação/flags do handler original — o main é a
 // autoridade que re-valida model/effort/advisor/permission contra as whitelists.
-export function spawnSession(input: SpawnSessionInput): Session {
+export function spawnSession(input: SpawnSessionInput, expectedCwd?: string | null): Session {
   const db = getDb()
   const repoId = input.repoId ?? null
 
@@ -619,6 +619,12 @@ export function spawnSession(input: SpawnSessionInput): Session {
   } else {
     cwd = resolveScratchDir()
     defaultName = QUICK_SESSION_NAME
+  }
+
+  // O diretório esperado vem do registro da origem, nunca de um caminho
+  // passado pelo renderer. Evita passar o trabalho para outro checkout em silêncio.
+  if (expectedCwd && resolve(expectedCwd) !== resolve(cwd)) {
+    throw new Error('A pasta de trabalho mudou. Confira o worktree da sessão antes de transferir.')
   }
 
   const sessionId = randomUUID()

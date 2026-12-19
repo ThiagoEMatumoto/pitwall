@@ -91,8 +91,21 @@ describe('BatonDialog', () => {
     await waitFor(() =>
       expect(pass).toHaveBeenCalledWith(
         expect.objectContaining({ codexSessionId: 'codex-1', briefing: 'Continuar os testes' }),
+        expect.any(Function),
       ),
     )
+  })
+
+  it('oferece apenas o briefing aprovado para esta sessão Codex e exige revisão na volta', async () => {
+    const { rememberBriefing } = await import('./baton-briefings')
+    rememberBriefing('codex-a', 'Objetivo e testes do projeto A')
+    rememberBriefing('codex-b', 'Outro trabalho')
+    render(<BatonDialog open fromCodex onClose={vi.fn()} sessionId="codex-a" ccSessionId={null} />)
+    expect(screen.getByTestId('baton-confirm')).toBeDisabled()
+    fireEvent.click(screen.getByText('Recuperar briefing anterior'))
+    expect(screen.getByTestId('baton-briefing')).toHaveValue('Objetivo e testes do projeto A')
+    expect(screen.queryByText('Recuperar briefing anterior')).toBeNull()
+    expect(pass).not.toHaveBeenCalled()
   })
 
   it('usa o histórico local e passa o texto revisado ao Codex', async () => {
@@ -105,6 +118,7 @@ describe('BatonDialog', () => {
     await waitFor(() =>
       expect(pass).toHaveBeenCalledWith(
         expect.objectContaining({ provider: 'codex', briefing: 'revisado' }),
+        expect.any(Function),
       ),
     )
   })
