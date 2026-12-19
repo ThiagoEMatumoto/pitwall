@@ -8,6 +8,7 @@ import {
   type Announcements,
   type DragEndEvent,
 } from "@dnd-kit/core";
+import { Button } from "@/components/ui/primitives";
 import { chipFollowsCursor, hubCollisionDetection } from "@/features/design/hub/hub-drag";
 import { parseDropId } from "@/features/design/hub/hub-filter";
 import { useDiagramsStore } from "@/store/diagramsStore";
@@ -110,16 +111,16 @@ export function DiagramsHub() {
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 px-6 pt-3 text-xs text-[var(--color-danger)]"
+            className="flex items-center gap-g2 px-g6 pt-g3 text-ui text-danger"
           >
             <span className="min-w-0 truncate">{error}</span>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => useDiagramsStore.setState({ error: null })}
-              className="shrink-0 rounded underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
             >
               Dispensar
-            </button>
+            </Button>
           </div>
         )}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

@@ -3,6 +3,7 @@ import { useDraggable } from '@dnd-kit/core'
 import { MoreHorizontal } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { Menu } from '@/components/ui/Menu'
+import { IconButton } from '@/components/ui/primitives'
 import { cx } from '@/features/brand'
 import { relativeTime } from '@/lib/time'
 import { useDesignStore } from '@/store/designStore'
@@ -18,11 +19,21 @@ import { folderDotStyle } from './folder-colors'
 // otherwise keep the last rows invisible for seconds.
 const MAX_STAGGER = 12
 
+// Hover: o card sobe 2px e ganha sombra (spring suave). Sem overflow-hidden: o
+// anel de foco do ::after fica fora da borda.
+const CARD_CLASS =
+  'relative flex h-full flex-col gap-g3 rounded-panel border border-hairline bg-surface p-g3 transition-[translate,scale,box-shadow,background-color] duration-(--duration-base) ease-spring-smooth hover:-translate-y-[2px] hover:shadow-elevation-2 motion-reduce:transition-none motion-reduce:hover:translate-y-0'
+
+// Press: afunda (spring rápida), menos quando o aperto é no menu do card. Só
+// com movimento permitido: o seletor arbitrário venceria um motion-reduce:scale-100.
+const CARD_PRESS_CLASS =
+  'active:duration-(--duration-fast) active:ease-spring-snappy motion-safe:[&:active:not(:has([data-card-action]:active))]:scale-[0.98]'
+
 function WorkingPill({ docId }: { docId: string }) {
   const fresh = useFreshActivity(useDesignStore((s) => s.activityByDoc[docId]))
   if (fresh.length === 0) return null
   return (
-    <span className="flex items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--color-bg)_82%,transparent)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-text)]">
+    <span className="flex items-center gap-g1 rounded-full bg-bg/80 px-g2 py-g0h text-caption font-medium text-text">
       <AgentWorkingDot docId={docId} />
       <span aria-hidden>Claude</span>
     </span>
@@ -31,10 +42,10 @@ function WorkingPill({ docId }: { docId: string }) {
 
 export function FolderChip({ folder }: { folder: DesignFolder }) {
   return (
-    <span className="flex min-w-0 items-center gap-1">
+    <span className="flex min-w-0 items-center gap-g1">
       <span
         aria-hidden
-        className="h-1.5 w-1.5 shrink-0 rounded-full"
+        className="size-g2 shrink-0 rounded-full"
         style={folderDotStyle(folder.color)}
       />
       <span className="truncate">{folder.name}</span>
@@ -79,14 +90,14 @@ export function DocCard({
       )}
       style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
     >
-      <div className="glass-card flex h-full flex-col overflow-hidden transition duration-200 ease-out group-hover:-translate-y-px group-hover:border-[var(--color-accent-dim)]/40 group-focus-within:border-[var(--color-accent-dim)]/60 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
-        <div className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.04] bg-[var(--color-surface-2)]">
+      <div className={cx(CARD_CLASS, !renaming && CARD_PRESS_CLASS)}>
+        <div className="relative aspect-[16/10] overflow-hidden rounded-control border border-hairline bg-surface-2">
           <DocThumb key={doc.thumbnailVersion ?? 'none'} docId={doc.id} version={doc.thumbnailVersion} />
-          <div className="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
+          <div className="pointer-events-none absolute inset-x-g2 top-g2 flex items-start justify-between gap-g2">
             {isNew ? (
               <span
                 title="Claude mudou este design desde a sua última visita"
-                className="rounded-full bg-[var(--color-accent)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--color-bg)]"
+                className="rounded-full bg-accent px-g2 py-g0h text-caption font-semibold text-on-accent"
               >
                 novo
               </span>
@@ -97,31 +108,35 @@ export function DocCard({
           </div>
         </div>
 
-        <div className="flex items-start gap-1 px-3 pb-2.5 pt-2">
+        <div className="flex items-start gap-g1">
           <div className="min-w-0 flex-1">
-            {renaming ? (
-              <InlineInput
-                placeholder="Nome do design"
-                initial={doc.title}
-                className="relative z-10 h-6 w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-bg)] px-1.5 text-[13px] text-[var(--color-text)] outline-none"
-                onSubmit={(title) => {
-                  setRenaming(false)
-                  if (title !== doc.title) void retitleDoc(doc.id, title)
-                }}
-                onCancel={() => setRenaming(false)}
-              />
-            ) : (
-              // Stretched over the whole card: one tab stop, the card is the target.
-              <button
-                type="button"
-                onClick={() => void openDoc(doc.id)}
-                className="block w-full truncate text-left text-[13px] font-medium leading-6 text-[var(--color-text)] outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-[var(--color-accent)]"
-              >
-                {doc.title}
-              </button>
-            )}
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--color-text-dim)]">
-              <span className="shrink-0 tabular-nums">{relativeTime(doc.updatedAt)}</span>
+            {/* Altura fixa: entrar e sair do modo renomear não mexe no card. */}
+            <div className="flex h-g6 items-center">
+              {renaming ? (
+                <InlineInput
+                  placeholder="Nome do design"
+                  initial={doc.title}
+                  className="relative z-10 h-g6 w-full rounded-control border border-hairline bg-surface px-g2 text-ui text-text placeholder:text-text-dim focus-ring"
+                  onSubmit={(title) => {
+                    setRenaming(false)
+                    if (title !== doc.title) void retitleDoc(doc.id, title)
+                  }}
+                  onCancel={() => setRenaming(false)}
+                />
+              ) : (
+                // Stretched over the whole card: one tab stop, the card is the target.
+                // O anel vai no ::after (o card inteiro), por isso não usa focus-ring.
+                <button
+                  type="button"
+                  onClick={() => void openDoc(doc.id)}
+                  className="block w-full truncate text-left text-ui font-medium text-text outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus-ring"
+                >
+                  {doc.title}
+                </button>
+              )}
+            </div>
+            <div className="flex min-w-0 items-center gap-g1 text-caption text-text-dim">
+              <span className="shrink-0 numeric-tabular">{relativeTime(doc.updatedAt)}</span>
               {folder && (
                 <>
                   <span aria-hidden>·</span>
@@ -132,8 +147,13 @@ export function DocCard({
           </div>
 
           {/* Pointer events from the portaled menu bubble here through React,
-              not up to the draggable card. */}
-          <div className="relative z-10" onPointerDown={(e) => e.stopPropagation()}>
+              not up to the draggable card. data-card-action: apertar o menu não
+              afunda o card. */}
+          <div
+            data-card-action
+            className="relative z-10"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
             <Menu
               open={menuOpen}
               onClose={() => setMenuOpen(false)}
@@ -151,16 +171,15 @@ export function DocCard({
                 moveSection(folders, doc.folderId, (folderId) => void moveDoc(doc.id, folderId)),
               ]}
             >
-              <button
-                type="button"
-                aria-label={`Opções de ${doc.title}`}
+              <IconButton
+                size="sm"
+                label={`Opções de ${doc.title}`}
                 title="Opções"
-                onClick={() => setMenuOpen((o) => !o)}
-                className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-dim)] opacity-0 outline-none transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
                 aria-expanded={menuOpen}
-              >
-                <Icon as={MoreHorizontal} size={14} />
-              </button>
+                onClick={() => setMenuOpen((o) => !o)}
+                icon={<Icon as={MoreHorizontal} size={12} />}
+                className="opacity-0 transition-[opacity,color,background-color] duration-(--duration-fast) focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
+              />
             </Menu>
           </div>
         </div>
@@ -172,11 +191,11 @@ export function DocCard({
 // What follows the pointer while dragging: the card's thumbnail and title.
 export function DragChip({ doc }: { doc: DesignDocumentMeta }) {
   return (
-    <div className="glass-card flex w-56 cursor-grabbing items-center gap-2 overflow-hidden p-1.5 pr-3 shadow-2xl">
-      <div className="aspect-[16/10] w-14 shrink-0 overflow-hidden rounded-md bg-[var(--color-surface-2)]">
+    <div className="flex w-g48 cursor-grabbing items-center gap-g2 overflow-hidden rounded-card border border-hairline bg-surface-2 p-g1 pr-g3 shadow-elevation-2">
+      <div className="aspect-[16/10] w-g12 shrink-0 overflow-hidden rounded-control bg-surface">
         <DocThumb docId={doc.id} version={doc.thumbnailVersion} />
       </div>
-      <span className="truncate text-[12px] font-medium text-[var(--color-text)]">{doc.title}</span>
+      <span className="truncate text-label font-medium text-text">{doc.title}</span>
     </div>
   )
 }

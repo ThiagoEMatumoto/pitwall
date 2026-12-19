@@ -114,12 +114,12 @@ export function DesignHub() {
           onCreate={() => void create()}
         />
         {error && (
-          <div role="alert" className="flex items-center gap-2 px-6 pt-3 text-xs text-[var(--color-danger)]">
+          <div role="alert" className="flex items-center gap-g2 px-g6 pt-g3 text-ui text-danger">
             <span className="min-w-0 truncate">{error}</span>
             <button
               type="button"
               onClick={() => useDesignStore.setState({ error: null })}
-              className="shrink-0 rounded underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+              className="shrink-0 rounded-control underline-offset-2 hover:underline focus-ring"
             >
               Dispensar
             </button>

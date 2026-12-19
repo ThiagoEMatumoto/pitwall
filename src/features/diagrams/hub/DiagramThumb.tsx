@@ -27,7 +27,7 @@ function Placeholder({ kind }: { kind: DiagramKind }) {
     <div
       aria-hidden
       data-testid="diagram-thumb-placeholder"
-      className="flex h-full w-full items-center justify-center text-[var(--color-text-dim)] opacity-60"
+      className="flex h-full w-full items-center justify-center text-text-dim opacity-60"
       style={{
         backgroundImage:
           "radial-gradient(color-mix(in srgb, var(--color-text-dim) 22%, transparent) 1px, transparent 1px)",
@@ -57,7 +57,9 @@ export function DiagramThumb({
       loading="lazy"
       draggable={false}
       onError={() => setFailedSrc(thumbnail)}
-      className="h-full w-full bg-[var(--color-surface-2)] object-contain"
+      // Fundo escuro fixo, em qualquer tema: o PNG sai do esquema escuro com
+      // fundo transparente e o traço claro some sobre o surface-2 do Claro.
+      className="h-full w-full bg-thumb-ink object-contain"
     />
   );
 }
