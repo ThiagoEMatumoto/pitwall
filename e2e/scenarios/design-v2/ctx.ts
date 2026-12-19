@@ -1,5 +1,6 @@
 // Shared state of the design-v2 scenario: the MCP client, the ids the tools
 // returned, the checker and small helpers every step uses.
+import { setStudioZoom } from '../../driver/design-toolbar'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Frame, Page } from 'playwright'
@@ -128,7 +129,7 @@ export async function samplePng(
 }
 
 export async function fitAll(ctx: V2Ctx): Promise<void> {
-  await ctx.page.getByTitle('Ajustar à tela (Ctrl+0)').click()
+  await setStudioZoom(ctx.page, 'fit')
   await ctx.page.waitForTimeout(700)
 }
 

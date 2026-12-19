@@ -1,5 +1,6 @@
 // Steps 1-4 (Claude builds the document, canvas renders it, read tools) and
 // 12-14 (versions, export, DB) of the Design Studio E2E.
+import { setStudioZoom, openStudioVersions, closeStudioVersions } from '../../driver/design-toolbar'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPO_ROOT } from '../../driver/launch'
@@ -108,7 +109,7 @@ export async function step3Canvas(ctx: Ctx): Promise<void> {
   }
   await docRow.waitFor({ state: 'visible', timeout: 10_000 })
   await docRow.click()
-  await page.getByTitle('Ajustar à tela (Ctrl+0)').click()
+  await setStudioZoom(page, 'fit')
   await page.waitForTimeout(2500)
   await screenshot(page, `${SHOT}-02-canvas-4-artboards`)
   const artboards = await page.locator('[data-artboard]').count()
@@ -164,13 +165,12 @@ export async function step4ReadTools(ctx: Ctx): Promise<void> {
 
 export async function step12Versions(ctx: Ctx): Promise<void> {
   const { page, checker } = ctx
-  await page.getByTestId('design-versions-button').click()
+  await openStudioVersions(page)
   const rows = page.locator('[data-version]')
   await rows.first().waitFor({ state: 'visible', timeout: 3000 })
   const n = await rows.count()
   await screenshot(page, `${SHOT}-08-versions`)
-  // Scoped to the dialog: the frameless titlebar has its own "Fechar".
-  await page.locator('div.fixed', { has: rows.first() }).getByLabel('Fechar').click()
+  await closeStudioVersions(page)
   await rows.first().waitFor({ state: 'hidden', timeout: 2000 })
   checker.check('12 history lists ≥ 2 versions', n >= 2, `versions=${n}`)
 }

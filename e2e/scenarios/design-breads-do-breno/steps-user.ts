@@ -1,6 +1,7 @@
 // The human side of the Breads do Breno run: what the designer sees after
 // Claude finished — canvas overview, Home at 100%, Preview navigation through
 // the prototype links, inspector, layers, Ask Claude chips and the versions panel.
+import { setStudioZoom, studioZoomLabel, openStudioVersions, closeStudioVersions } from '../../driver/design-toolbar'
 import type { Page } from 'playwright'
 import type { McpClient } from '../../driver/mcp'
 import { screenshot } from '../../driver/capture'
@@ -55,7 +56,7 @@ async function clickNode(
 }
 
 export async function stepCanvasOverview(ctx: UserCtx): Promise<void> {
-  await ctx.page.getByTitle('Ajustar à tela (Ctrl+0)').click()
+  await setStudioZoom(ctx.page, 'fit')
   await ctx.page.waitForTimeout(1200)
   await screenshot(ctx.page, `${SHOT}-10-canvas-fit`)
   const count = await ctx.page.locator('[data-artboard]').count()
@@ -71,10 +72,10 @@ export async function stepHomeAt100(ctx: UserCtx): Promise<void> {
   // Esc only reaches the composer while its textarea has focus; use the X.
   await ctx.page.getByTitle('Fechar (Esc)').click()
   await ctx.page.waitForTimeout(300)
-  await ctx.page.getByTitle('Zoom 100% na seleção (Ctrl+1)').click()
+  await setStudioZoom(ctx.page, 'selection')
   await ctx.page.waitForTimeout(1000)
   await screenshot(ctx.page, `${SHOT}-11-home-100`)
-  const zoomLabel = await ctx.page.getByTitle('Zoom 100% na seleção (Ctrl+1)').textContent()
+  const zoomLabel = await studioZoomLabel(ctx.page)
   ctx.check('user: Home at 100%', zoomLabel?.trim() === '100%', `label=${zoomLabel}`)
 }
 
@@ -122,7 +123,7 @@ export async function stepPreviewFlow(ctx: UserCtx): Promise<void> {
 }
 
 async function fitAll(ctx: UserCtx): Promise<void> {
-  await ctx.page.getByTitle('Ajustar à tela (Ctrl+0)').click()
+  await setStudioZoom(ctx.page, 'fit')
   await ctx.page.waitForTimeout(600)
 }
 
@@ -187,7 +188,7 @@ export async function stepAskClaude(ctx: UserCtx): Promise<void> {
 export async function stepVersions(ctx: UserCtx): Promise<number> {
   await fitAll(ctx)
   await clickNode(ctx, 'home', 'Headline')
-  await ctx.page.getByTestId('design-versions-button').click()
+  await openStudioVersions(ctx.page)
   const rows = ctx.page.locator('[data-version]')
   await rows
     .first()
@@ -195,6 +196,6 @@ export async function stepVersions(ctx: UserCtx): Promise<number> {
     .catch(() => undefined)
   const count = await rows.count()
   await screenshot(ctx.page, `${SHOT}-18-versions`)
-  await ctx.page.keyboard.press('Escape')
+  await closeStudioVersions(ctx.page)
   return count
 }

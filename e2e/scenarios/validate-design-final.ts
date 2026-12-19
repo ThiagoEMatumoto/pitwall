@@ -5,6 +5,7 @@
 //
 //   npm run rebuild:native && npm run build
 //   npx tsx e2e/scenarios/validate-design-final.ts
+import { setStudioZoom } from "../driver/design-toolbar";
 import { join } from "node:path";
 import { launchApp, REPO_ROOT } from "../driver/launch";
 import { captureLogs, screenshot } from "../driver/capture";
@@ -70,7 +71,7 @@ try {
   await docRow.waitFor({ state: "visible", timeout: 10_000 });
   await docRow.click();
   await page.waitForTimeout(2500);
-  await page.getByTitle("Ajustar à tela (Ctrl+0)").click();
+  await setStudioZoom(page, "fit");
   await page.waitForTimeout(1500);
   await screenshot(page, `${SHOT}-01-canvas`);
   const boards = await page.locator("[data-artboard]").count();

@@ -7,6 +7,7 @@
 //   npm run rebuild:native && npm run build
 //   DS_REAL_PAUSE=1 npx tsx e2e/scenarios/design-breads-do-breno.ts   # pause for ad-hoc rounds
 //   npx tsx e2e/scenarios/design-breads-do-breno.ts                   # full run
+import { setStudioZoom } from '../driver/design-toolbar'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { launchApp, REPO_ROOT } from '../driver/launch'
@@ -309,7 +310,7 @@ try {
   await docRow.waitFor({ state: 'visible', timeout: 10_000 })
   await docRow.click()
   await page.waitForTimeout(2500)
-  await page.getByTitle('Ajustar à tela (Ctrl+0)').click()
+  await setStudioZoom(page, 'fit')
   await page.waitForTimeout(1500)
   await screenshot(page, `${SHOT}-02-artboards`)
 
