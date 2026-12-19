@@ -179,3 +179,71 @@ describe('SessionHeader como faixa de telemetria', () => {
     expect(row.className).toContain('min-h-g6')
   })
 })
+
+// Na linha compacta o nome é o que importa: pasta, "Projeto · repo /", lápis e
+// "vincular" saem da linha (o contexto fica no tooltip, as ações no "…").
+describe('SessionHeader — o nome manda na linha compacta', () => {
+  it('404px: sem pasta nem prefixo; o nome sozinho, sem lápis nem vincular na linha', () => {
+    mount(404, { sessionId: 's-1', repoId: 'r1' })
+    const identity = screen.getByTestId('header-identity')
+    expect(screen.queryByTestId('header-project-mark')).toBeNull()
+    const name = within(identity).getByRole('button', { name: 'redesign apple-like' })
+    expect(name).toHaveTextContent(/^redesign apple-like$/)
+    expect(within(identity).queryByText('pitwall')).toBeNull()
+    expect(within(identity).queryByText('claude-manager')).toBeNull()
+    expect(screen.queryByLabelText('Renomear sessão')).toBeNull()
+    expect(screen.queryByTestId('header-feature-link')).toBeNull()
+    // O contexto que saiu da vista vive no tooltip do nome.
+    expect(name.getAttribute('title')).toContain('pitwall / claude-manager')
+  })
+
+  it('202px (narrow): o nome volta, depois do ponto de status', () => {
+    mount(202)
+    const name = screen.getByRole('button', { name: 'redesign apple-like' })
+    const dot = screen.getByRole('status')
+    expect(dot.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(name).toHaveTextContent(/^redesign apple-like$/)
+  })
+
+  it('404px: o "…" tem Renomear e Vincular a uma frente; Renomear abre o campo', () => {
+    mount(404, { sessionId: 's-1', repoId: 'r1' })
+    fireEvent.click(screen.getByTestId('header-overflow'))
+    // Por texto: o item do menu, não o gatilho da linha (que só tem aria-label).
+    expect(screen.getByText('Vincular a uma frente')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Renomear' }))
+    expect(screen.getByDisplayValue('redesign apple-like')).toBeInTheDocument()
+  })
+
+  it('404px: Vincular a uma frente pelo "…" abre o seletor de frentes', async () => {
+    mount(404, { sessionId: 's-1', repoId: 'r1' })
+    expect(screen.queryByTestId('header-feature-link')).toBeNull()
+    fireEvent.click(screen.getByTestId('header-overflow'))
+    fireEvent.click(screen.getByText('Vincular a uma frente'))
+    expect(await screen.findByTestId('header-feature-picker')).toBeInTheDocument()
+  })
+
+  it('202px: Renomear também está no "…"', () => {
+    mount(202)
+    fireEvent.click(screen.getByTestId('header-overflow'))
+    expect(screen.getByRole('button', { name: 'Renomear' })).toBeInTheDocument()
+  })
+
+  it('sem poder renomear e já com frente, o "…" não oferece nenhum dos dois', () => {
+    mount(404, {
+      sessionId: 's-1',
+      canRename: false,
+      feature: { id: 'f-1', title: 'Frente', liveness: null, lastActivityAt: null, issues: [] },
+    })
+    expect(screen.getByTestId('header-feature-chip')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('header-overflow'))
+    expect(screen.queryByRole('button', { name: 'Renomear' })).toBeNull()
+    expect(screen.queryByText('Vincular a uma frente')).toBeNull()
+  })
+
+  it('1200px: a pasta é neutra (text-text-dim); a cor do projeto fica na barra', () => {
+    mount(1200, { projectColor: '#ff0000' })
+    const mark = screen.getByTestId('header-project-mark')
+    expect(mark.className).toContain('text-text-dim')
+    expect(mark.getAttribute('style') ?? '').not.toContain('color')
+  })
+})

@@ -4,7 +4,10 @@ import type { SessionActivity } from '../../../shared/types/ipc'
 
 vi.mock('@/lib/ipc', () => ({
   featuresApi: { listWithStats: vi.fn().mockResolvedValue([]), get: vi.fn() },
-  sessionsApi: { setFeature: vi.fn().mockResolvedValue(undefined), listFeatureIndex: vi.fn().mockResolvedValue([]) },
+  sessionsApi: {
+    setFeature: vi.fn().mockResolvedValue(undefined),
+    listFeatureIndex: vi.fn().mockResolvedValue([]),
+  },
   loopApi: { onUpdated: vi.fn(() => () => {}) },
   motherPinsApi: new Proxy(
     {},
@@ -91,10 +94,11 @@ describe('SessionHeader em painel estreito (4 panes)', () => {
     expect(screen.queryByText('vincular a uma frente')).toBeNull()
   })
 
-  it('480px: vínculo só com ícone, secundárias no "…" e nada some', () => {
+  it('480px: vínculo e renomear saem da linha, secundárias no "…" e nada some', () => {
     const h = mount(480)
     expect(screen.queryByText('vincular a uma frente')).toBeNull()
-    expect(screen.getByLabelText('Vincular a uma frente')).toBeTruthy()
+    expect(screen.queryByTestId('header-feature-link')).toBeNull()
+    expect(screen.queryByLabelText('Renomear sessão')).toBeNull()
     expect(screen.queryByTestId('header-pass-baton')).toBeNull()
     expect(screen.queryByTestId('header-mother-pin')).toBeNull()
     expect(screen.getByLabelText('Mudar para Terminal')).toBeTruthy()
@@ -102,6 +106,8 @@ describe('SessionHeader em painel estreito (4 panes)', () => {
     fireEvent.click(screen.getByText('Passar o bastão'))
     expect(h.onPassBaton).toHaveBeenCalled()
     fireEvent.click(screen.getByTestId('header-overflow'))
+    expect(screen.getByText('Renomear')).toBeTruthy()
+    expect(screen.getByText('Vincular a uma frente')).toBeTruthy()
     expect(screen.getByText('Marcar como mãe')).toBeTruthy()
     fireEvent.click(screen.getByText('Tornar sessão filha'))
     expect(h.onAdopt).toHaveBeenCalled()

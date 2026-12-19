@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link2, Target } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { FeaturePicker } from '@/features/features/FeaturePicker'
@@ -18,15 +18,28 @@ interface Props {
   repoId?: string | null
   /** Painel estreito: a ação de vincular vira só o ícone (o texto fica no tooltip). */
   iconOnly?: boolean
+  /** Sem gatilho na linha: quem abre o seletor é outro controle (o "…" do header). */
+  hideTrigger?: boolean
+  /** Abre o seletor quando muda para um valor > 0 (o valor da montagem não conta). */
+  openSignal?: number
 }
 
 // Identidade de frente da sessão no header: o chip de volta pro dossiê (quando
 // há vínculo) e a ação de vincular/trocar — o meio da sessão é justamente onde a
 // pessoa descobre a qual frente aquilo pertence.
-export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly = false }: Props) {
+export function SessionFeatureLink({
+  feature,
+  sessionId,
+  repoId = null,
+  iconOnly = false,
+  hideTrigger = false,
+  openSignal = 0,
+}: Props) {
   const [open, setOpen] = useState(false)
   const [features, setFeatures] = useState<FeatureWithActivity[]>([])
   const note = useSessionFeatureStore((s) => s.note)
+  // Remontar com um sinal antigo (o header trocou de layout) não pode reabrir.
+  const seenSignal = useRef(openSignal)
 
   function toggle() {
     if (open) {
@@ -38,6 +51,13 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
     // de frentes não vale um IPC por sessão viva.
     void featuresApi.listWithStats().then(setFeatures)
   }
+
+  useEffect(() => {
+    if (openSignal <= seenSignal.current) return
+    seenSignal.current = openSignal
+    setOpen(true)
+    void featuresApi.listWithStats().then(setFeatures)
+  }, [openSignal])
 
   function pick(featureId: string | null) {
     setOpen(false)
@@ -74,6 +94,7 @@ export function SessionFeatureLink({ feature, sessionId, repoId = null, iconOnly
         </button>
       )}
       {sessionId &&
+        !hideTrigger &&
         (feature ? (
           // Trocar fica separado do chip de propósito: o clique no chip continua
           // sendo a volta pro dossiê (comportamento que já existia).

@@ -113,13 +113,16 @@ function TelemetryItem({
 //   hero (painel ≥960px)  status · projeto / repo · frente · relacionadas
 //                         Título                     Contexto  Modelo  Atividade  [Chat|Terminal]  ações
 //   linha (split)         ● ◆ Projeto · título ✎ ……  ▮▮▯ 41%  Opus 5.5  há 12s  [⇄]  ações
+//   linha compacta        ● título ……………………………  ▮▮▯ 41%  [⇄]  …  ações
 // Regra de ouro: nenhuma informação se perde — o que sai da vista (label de
 // status, tempo relativo, modelo, path do repo, detalhe de contexto) vive em
 // tooltip/aria-label. Degrada pela largura REAL do painel (não da janela):
 // - ≥960: hero (meta sobre o título grande, rótulo sobre valor);
 // - <960: uma linha; <720: modelo e tempo só no tooltip, secundárias no "…";
+//   o nome fica sozinho (pasta e "projeto · repo /" vão pro tooltip, renomear e
+//   vincular vão pro "…") — na linha estreita o nome vale mais que o contexto;
 // - <480: o Chat/Terminal também vai para o "…";
-// - narrow: somem telemetria + toggle + título/rename; ficam dot + ícone + Minus + Power.
+// - narrow: somem telemetria + toggle; ficam dot + nome + "…" + Minus + Power.
 export function SessionHeader({
   projectName,
   projectIcon,
@@ -154,11 +157,21 @@ export function SessionHeader({
   const { ref, tier, width } = usePanelTier<HTMLDivElement>()
   const layout = headerLayout(width)
   const hero = layout.hero && tier !== 'narrow'
+  // Abaixo de 720px (narrow incluso) a linha é só do nome: nada reserva espaço
+  // invisível ao lado dele (lápis e vincular viviam em opacity-0 até o hover).
+  const compactStrip = !hero && layout.secondaryInMenu
   const [moreOpen, setMoreOpen] = useState(false)
+  // Vincular pelo "…": o seletor é do SessionFeatureLink, que abre a cada pulso.
+  const [featureLinkSignal, setFeatureLinkSignal] = useState(0)
   const motherPin = useHeaderMotherPin(sessionId ?? '')
 
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+
+  function startRename() {
+    setDraft(nameValue)
+    setEditing(true)
+  }
 
   function commitRename() {
     setEditing(false)
@@ -194,6 +207,14 @@ export function SessionHeader({
   // Bastão crítico fica na linha: é o "o que fazer" ao lado do ctx quase cheio.
   const batonInline = live && onPassBaton && (!layout.secondaryInMenu || ctxCritical)
   const overflow: MenuItem[] = []
+  if (compactStrip) {
+    if (canRename) overflow.push({ label: 'Renomear', onClick: startRename })
+    if (!feature && sessionId)
+      overflow.push({
+        label: 'Vincular a uma frente',
+        onClick: () => setFeatureLinkSignal((n) => n + 1),
+      })
+  }
   if (live && layout.secondaryInMenu) {
     if (onPassBaton && !ctxCritical)
       overflow.push({ label: 'Passar o bastão', onClick: onPassBaton })
@@ -230,8 +251,9 @@ export function SessionHeader({
     </span>
   )
 
+  // Pasta neutra: a cor do projeto já está na barra inset à esquerda do header.
   const projectMark = projectName && (
-    <span className="shrink-0" style={{ color: projectColor ?? 'var(--color-accent)' }}>
+    <span data-testid="header-project-mark" className="shrink-0 text-text-dim">
       {renderProjectIcon(projectIcon)}
     </span>
   )
@@ -252,61 +274,64 @@ export function SessionHeader({
     <ConnectedChips sessionId={sessionId} shrink={layout.chipsShrink} />
   )
 
-  const titleTooltip = [displayTitle, titleHint, repoPath && `${repoPath} — clique para copiar`]
+  const repoPrefix = repoLabel && repoLabel !== displayTitle ? repoLabel : null
+  const titleTooltip = [
+    displayTitle,
+    compactStrip && [projectName, repoPrefix].filter(Boolean).join(' / '),
+    titleHint,
+    repoPath && `${repoPath} — clique para copiar`,
+  ]
     .filter(Boolean)
     .join('\n')
   const copyRepoPath = () => {
     if (repoPath) void navigator.clipboard.writeText(repoPath)
   }
-  const repoPrefix = repoLabel && repoLabel !== displayTitle ? repoLabel : null
 
   // Path saiu da vista: vive no tooltip do nome e o clique segue copiando.
-  // Lápis só no hover do header — rename continua acessível sem poluir.
-  const title =
-    tier === 'narrow' ? null : editing ? (
-      <input
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitRename}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commitRename()
-          if (e.key === 'Escape') setEditing(false)
-        }}
-        placeholder={repoLabel}
-        className="w-g40 rounded-control border border-border bg-surface-2 px-g1 py-g0h text-ui font-medium outline-none focus:border-accent"
-      />
-    ) : (
-      <>
-        <button
-          type="button"
-          onClick={copyRepoPath}
-          title={titleTooltip}
-          className={`min-w-0 truncate text-left hover:text-accent ${
-            hero ? 'text-headline text-text' : 'text-ui font-medium'
-          }`}
-        >
-          {!hero && projectName && (
-            <>
-              <span className="text-text-dim">{projectName}</span>
-              <span className="text-border"> · </span>
-            </>
-          )}
-          {!hero && repoPrefix && (
-            <>
-              <span className="text-text-dim">{repoPrefix}</span>
-              <span className="text-border"> / </span>
-            </>
-          )}
-          {displayTitle}
-        </button>
+  // Lápis só no hover do header — rename continua acessível sem poluir. Na linha
+  // compacta nem o lápis fica: o rename é o "Renomear" do "…".
+  const title = editing ? (
+    <input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commitRename}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commitRename()
+        if (e.key === 'Escape') setEditing(false)
+      }}
+      placeholder={repoLabel}
+      className="w-g40 min-w-0 rounded-control border border-border bg-surface-2 px-g1 py-g0h text-ui font-medium outline-none focus:border-accent"
+    />
+  ) : (
+    <>
+      <button
+        type="button"
+        onClick={copyRepoPath}
+        title={titleTooltip}
+        className={`min-w-0 truncate text-left hover:text-accent ${
+          hero ? 'text-headline text-text' : 'text-ui font-medium'
+        }`}
+      >
+        {!hero && !compactStrip && projectName && (
+          <>
+            <span className="text-text-dim">{projectName}</span>
+            <span className="text-border"> · </span>
+          </>
+        )}
+        {!hero && !compactStrip && repoPrefix && (
+          <>
+            <span className="text-text-dim">{repoPrefix}</span>
+            <span className="text-border"> / </span>
+          </>
+        )}
+        {displayTitle}
+      </button>
+      {!compactStrip && (
         <button
           type="button"
           disabled={!canRename}
-          onClick={() => {
-            setDraft(nameValue)
-            setEditing(true)
-          }}
+          onClick={startRename}
           title={
             canRename
               ? (titleHint ?? 'Renomear sessão')
@@ -317,8 +342,9 @@ export function SessionHeader({
         >
           <Icon as={Pencil} size={12} />
         </button>
-      </>
-    )
+      )}
+    </>
+  )
 
   const telemetry = showTelemetry && (
     <dl
@@ -538,12 +564,25 @@ export function SessionHeader({
           className="flex min-w-0 flex-1 items-center gap-g2 overflow-hidden"
         >
           {statusDot}
-          {projectMark}
+          {!compactStrip && projectMark}
           {feature && featureLink}
           {title}
           {/* Sem frente, o "vincular" é invisível até o hover: depois do nome e só
               como ícone, ele não abre um vão entre a pasta e o nome. */}
-          {!feature && featureLinkEl(true)}
+          {!feature && !compactStrip && featureLinkEl(true)}
+          {/* Na linha compacta o gatilho é o "…": aqui fica só a âncora do
+              seletor, de largura zero e com o gap anulado, sem cortar o painel. */}
+          {!feature && compactStrip && sessionId && (
+            <div className="-ml-g2 w-0 shrink-0">
+              <SessionFeatureLink
+                feature={null}
+                sessionId={sessionId}
+                repoId={repoId}
+                hideTrigger
+                openSignal={featureLinkSignal}
+              />
+            </div>
+          )}
           {chips}
         </div>
       )}
