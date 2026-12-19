@@ -1,8 +1,4 @@
-// Provider da CLI `codex` (OpenAI), EXPERIMENTAL. Flags conferidas no
-// `codex --help` 0.145: -m, -s, -a, -c key=value (TOML), --no-alt-screen e o
-// prompt inicial posicional. Não há id de sessão escolhido no spawn nem índice
-// de status no disco: o status vem da própria PTY (pty-status.ts) e a sessão
-// não é retomável nem adotável (sem cc_session_id, o mesmo gate de adopt.ts).
+// A CLI escolhe o id. O vínculo com o Pitwall fica em codex-thread.ts.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -75,11 +71,12 @@ function buildCodexInnerCmd(opts: LaunchOpts): string {
         'Se não conseguir ler o arquivo, avise o usuário.',
     )
   }
+  if (opts.codexThreadId) innerCmd += ` resume ${shquote(opts.codexThreadId)}`
   if (opts.initialPrompt?.trim()) innerCmd += ` ${shquote(opts.initialPrompt.trim())}`
   return innerCmd
 }
 
-export const codexProvider: AgentProvider & { discoverNativeId(): string | null } = {
+export const codexProvider: AgentProvider = {
   id: 'codex',
   label: PROVIDER_LABELS.codex,
   resolveCommand: (readPref) => readPref(CODEX_COMMAND_KEY) || 'codex',
@@ -92,8 +89,4 @@ export const codexProvider: AgentProvider & { discoverNativeId(): string | null 
       : '',
   mcpEnv: ({ token }) => ({ [CODEX_MCP_TOKEN_ENV]: token }),
   supports: PROVIDER_SUPPORTS.codex,
-  // Stub: o Codex grava sessões em ~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl,
-  // mas sem login não há rollout real para confirmar o formato. Enquanto isto
-  // devolve null, a sessão fica sem cc_session_id → resume/adoção desligados.
-  discoverNativeId: () => null,
 }

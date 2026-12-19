@@ -1,4 +1,12 @@
 import { app, ipcMain } from 'electron'
+import { readCodexMessages } from '../services/codex-chat'
+import {
+  codexHistory,
+  codexOriginator,
+  codexResumeTarget,
+  type CodexOrigin,
+} from '../services/codex-thread'
+import { waitForBatonClient } from '../services/baton/readiness'
 import { currentSessionIds } from '../services/session-conversation'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
@@ -507,6 +515,7 @@ function startSession(opts: {
   env?: Record<string, string>
   // Flags com que este processo subiu (sessions.spawn_args): o wake de uma
   // hibernação as reaplica.
+  codexOrigin?: CodexOrigin
   spawnArgs?: SpawnArgs | null
 }): Session {
   const provider = opts.provider ?? getProvider(SESSION_PROVIDER)
@@ -547,6 +556,12 @@ function startSession(opts: {
       opts.spawnArgs ? JSON.stringify({ ...opts.spawnArgs, cwd: opts.cwd }) : null,
     )
     inserted = true
+    if (opts.codexOrigin) {
+      db.prepare('UPDATE sessions SET launch_json = ? WHERE id = ?').run(
+        JSON.stringify({ codexOrigin: opts.codexOrigin }),
+        id,
+      )
+    }
     const inheritedTitle = row.cc_session_id
       ? inheritSessionCanvasFields(row.id, row.cc_session_id)
       : null
@@ -590,7 +605,11 @@ function startSession(opts: {
 // broadcast de PTY é no-op com zero janelas, então nada aqui exige renderer.
 // Mantém a MESMA ordem de validação/flags do handler original — o main é a
 // autoridade que re-valida model/effort/advisor/permission contra as whitelists.
-export function spawnSession(input: SpawnSessionInput, expectedCwd?: string | null): Session {
+export function spawnSession(
+  input: SpawnSessionInput,
+  expectedCwd?: string | null,
+  codexResume?: { threadId: string; o: CodexOrigin },
+): Session {
   const db = getDb()
   const repoId = input.repoId ?? null
 
@@ -682,6 +701,7 @@ export function spawnSession(input: SpawnSessionInput, expectedCwd?: string | nu
     command,
     sessionId,
     name,
+    codexThreadId: codexResume?.threadId,
     mcpConfigArg: mcp.arg,
     model,
     effort,
@@ -714,14 +734,18 @@ export function spawnSession(input: SpawnSessionInput, expectedCwd?: string | nu
     cols: input.cols,
     rows: input.rows,
     provider,
-    env: mcp.env,
+    codexOrigin: codexResume?.o,
+    env:
+      provider.id === 'codex'
+        ? { ...mcp.env, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: codexOriginator(internalSessionId) }
+        : mcp.env,
     spawnArgs: {
       model,
       effort,
       advisorModel,
       permissionMode,
       disallowedTools,
-      // O Codex não tem resume no Pitwall. O briefing privado não deve
+      // O briefing privado do Codex não deve
       // sobreviver ao arquivo temporário como cópia em sessions.spawn_args.
       systemPromptText: provider.supports.resume ? input.systemPromptText?.trim() || null : null,
       handoffChild: Boolean(input.handoffChild),
@@ -1467,6 +1491,38 @@ export function registerSessionIpc(): void {
     listenersAttached = true
   }
 
+  ipcMain.handle('sessions:codex-messages', (_e, id: string) => readCodexMessages(id))
+  ipcMain.handle('sessions:codex-history', () => codexHistory((id) => ptyManager.isRunning(id)))
+  const resumingCodex = new Set<string>()
+  ipcMain.handle('sessions:resume-codex', async (_e, id: string) => {
+    if (resumingCodex.has(id)) throw new Error('Retomada em andamento.')
+    resumingCodex.add(id)
+    try {
+      const target = await codexResumeTarget(id, (sid) => ptyManager.isRunning(sid))
+      const { row, args, cwd, prior } = target
+      const session = spawnSession(
+        {
+          provider: 'codex',
+          name: row.title ?? undefined,
+          repoId: row.repo_id,
+          featureId: row.feature_id ?? undefined,
+          permissionMode: args.permissionMode === 'plan' || args.handoffChild ? 'plan' : 'default',
+          model: args.model ?? undefined,
+          handoffChild: args.handoffChild,
+        },
+        cwd,
+        target,
+      )
+      // Abra o terminal já, para que o usuário possa responder a confiança/login.
+      // Apenas a descoberta autenticada do MCP pode reassociar a equipe.
+      void waitForBatonClient(session.id, () => ptyManager.isRunning(session.id))
+        .then(() => transferLeadershipToResumed(prior, session, 'renderer'))
+        .catch(() => console.warn('[Codex] A retomada não confirmou os vínculos de equipe.'))
+      return session
+    } finally {
+      resumingCodex.delete(id)
+    }
+  })
   // Corpo extraído para o módulo (spawnSession) — chamável sem renderer.
   ipcMain.handle('sessions:spawn', (_e, input: SpawnSessionInput) => spawnSession(input))
 

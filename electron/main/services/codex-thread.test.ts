@@ -1,0 +1,112 @@
+// @vitest-environment node
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import Database from 'better-sqlite3'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  codexHistory,
+  codexOriginator,
+  codexResumeTarget,
+  codexTranscriptPath,
+} from './codex-thread'
+
+let db: Database.Database
+let home: string
+let day: string
+const started = new Date(2026, 4, 19, 23, 59).getTime()
+vi.mock('./db', () => ({ getDb: () => db }))
+
+function add(id: string, original?: string) {
+  db.prepare("INSERT INTO sessions VALUES (?, 'codex', 'r', null, 'Dev', ?, ?, ?)").run(
+    id,
+    started + (original ? 1000 : 0),
+    original ? JSON.stringify({ codexOrigin: { session: original, started } }) : null,
+    JSON.stringify({ cwd: home, permissionMode: 'plan' }),
+  )
+}
+async function write(id: string, overrides = {}, folder = day) {
+  const thread = randomUUID()
+  const path = join(folder, 'rollout-2026-05-19T23-59-04-' + thread + '.jsonl')
+  const payload = {
+    id: thread,
+    originator: codexOriginator(id),
+    cwd: home,
+    source: 'cli',
+    ...overrides,
+  }
+  await writeFile(path, JSON.stringify({ type: 'session_meta', payload }) + '\n')
+  return { path, thread }
+}
+
+beforeEach(async () => {
+  db = new Database(':memory:')
+  db.exec(`CREATE TABLE sessions(id,provider,repo_id,feature_id,title,started_at,launch_json,spawn_args);
+    CREATE TABLE repos(id,label);
+    INSERT INTO repos VALUES ('r','App');`)
+  home = await mkdtemp(join(tmpdir(), 'pitwall-thread-'))
+  vi.stubEnv('CODEX_HOME', home)
+  day = join(home, 'sessions', '2026', '05', '19')
+  await mkdir(day, { recursive: true })
+})
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  db.close()
+  await rm(home, { recursive: true, force: true })
+})
+
+it('distingue sessões simultâneas e não confia em forks, subagentes ou outra pasta', async () => {
+  const a = randomUUID(),
+    b = randomUUID(),
+    c = randomUUID()
+  add(a)
+  add(b)
+  add(c)
+  const first = await write(a)
+  const second = await write(b)
+  await write(a, { forked_from_id: first.thread })
+  await write(b, { parent_thread_id: second.thread })
+  await write(c, { cwd: tmpdir() })
+  expect(await codexTranscriptPath(a)).toBe(first.path)
+  expect(await codexTranscriptPath(b)).toBe(second.path)
+  expect(await codexTranscriptPath(c)).toBeNull()
+  expect(await codexTranscriptPath(first.path)).toBeNull()
+  await rm(first.path)
+  await symlink(second.path, first.path)
+  expect(await codexTranscriptPath(a)).toBeNull()
+})
+it('recusa origem ambígua, id diferente do nome e sessões de outro provedor', async () => {
+  const a = randomUUID(),
+    b = randomUUID(),
+    c = randomUUID()
+  add(a)
+  add(b)
+  add(c)
+  await write(a)
+  await write(a)
+  await write(b, { id: randomUUID() })
+  await write(c)
+  db.prepare("UPDATE sessions SET provider='claude' WHERE id=?").run(c)
+  for (const id of [a, b, c]) expect(await codexTranscriptPath(id)).toBeNull()
+})
+it('retoma após meia-noite, mantém a política e impede duas instâncias da mesma conversa', async () => {
+  const a = randomUUID(),
+    b = randomUUID()
+  add(a)
+  const tomorrow = join(day, '..', '20')
+  await mkdir(tomorrow)
+  const { thread } = await write(a, {}, tomorrow)
+  expect(await codexResumeTarget(a, () => false)).toMatchObject({
+    threadId: thread,
+    args: { permissionMode: 'plan' },
+  })
+  add(b, a)
+  expect(await codexHistory((id) => id === b)).toEqual([])
+  await expect(codexResumeTarget(a, (id) => id === b)).rejects.toThrow(/já está aberta/)
+  await expect(codexResumeTarget(a, () => false)).rejects.toThrow(/Atualize/)
+  expect(await codexHistory(() => false)).toEqual([
+    { sessionId: b, project: 'App', title: 'Dev', available: true, startedAt: started + 1000 },
+  ])
+  expect(await codexResumeTarget(b, () => false)).toMatchObject({ threadId: thread, prior: [b, a] })
+})

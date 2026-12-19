@@ -115,15 +115,21 @@ describe('codexProvider', () => {
     expect(codexProvider.resolveCommand(() => undefined)).toBe('codex')
   })
 
-  it('sem id nativo: resume/transcript/menus/chat desligados', () => {
+  it('chat próprio e sem recursos específicos da CLI do Claude', () => {
     expect(codexProvider.supports).toEqual({
       resume: false,
       nativeTranscript: false,
       tuiMenus: false,
       permissionModes: true,
-      chatView: false,
+      chatView: true,
     })
-    expect(codexProvider.discoverNativeId()).toBeNull()
+    const cmd = codexProvider.buildLaunch({
+      ...base,
+      permissionMode: 'plan',
+      codexThreadId: 'test-id',
+    })
+    expect(cmd).toContain(" -s 'read-only'")
+    expect(cmd).toMatch(/ resume 'test-id'$/)
   })
 
   it('está registrado', () => {

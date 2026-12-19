@@ -195,6 +195,9 @@ const api: Api = {
     unwatchActivity: (ccSessionId) => invoke('session:activity:unwatch', ccSessionId),
     onActivity: (handler) => subscribe<SessionActivity>('session:activity', handler),
     listLiveGlobal: () => invoke('sessions:list-live-global'),
+    codexMessages: (sessionId) => invoke('sessions:codex-messages', sessionId),
+    codexHistory: () => invoke('sessions:codex-history'),
+    resumeCodex: (sessionId) => invoke('sessions:resume-codex', sessionId),
     listEndedGlobal: () => invoke('sessions:list-ended-global'),
     watchGlobalActivity: () => {
       void invoke('session:activity:watch-global')
@@ -456,6 +459,9 @@ const api: Api = {
     isResumable: (id: string) => invoke('handoffs:is-resumable', id),
     spawnContext: (id: string) => invoke('handoffs:spawn-context', id),
     onUpdated: (handler) => subscribe<unknown>('handoff:updated', handler),
+  },
+  aiMemory: {
+    query: (sessionId, query) => invoke('ai-memory:query', sessionId, query),
   },
   baton: {
     distill: (input: DistillBatonInput) => invoke('baton:distill', input),
