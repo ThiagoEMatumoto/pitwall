@@ -19,10 +19,19 @@
 // Rodar (com out/ buildado e nativos na ABI do Electron), sem pipe na saída:
 //   npx tsx e2e/scenarios/wave2-session-review.ts > <log> 2>&1
 // DR_THEMES=paper limita os temas; DR_OUT muda a pasta das capturas.
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Locator } from 'playwright'
 import { cleanCopy, closeOverlays } from '../driver/crew-seed'
 import { createFakeHome } from '../driver/fake-home'
@@ -48,6 +57,22 @@ const ALL_THEMES = [
 const THEMES = process.env.DR_THEMES
   ? ALL_THEMES.filter((t) => process.env.DR_THEMES!.split(',').includes(t.id))
   : ALL_THEMES
+// Um lançamento do app por tema, com o tema definido antes do boot: trocar de
+// tema com reload no meio da rodada deixava a janela sem quadros (o rAF para no
+// Wayland) e o restore do dockview perde o split (task 94007046).
+if (THEMES.length > 1) {
+  rmSync(SANDBOX, { recursive: true, force: true })
+  let code = 0
+  for (const t of THEMES) {
+    const r = spawnSync('npx', ['tsx', fileURLToPath(import.meta.url)], {
+      env: { ...process.env, DR_THEMES: t.id },
+      stdio: 'inherit',
+    })
+    code ||= r.status ?? 1
+  }
+  process.exit(code)
+}
+const T = THEMES[0]
 const ACT = 8000
 
 const notes: string[] = []
@@ -283,15 +308,6 @@ async function waitBoot() {
     .catch(() => {})
   await shim()
 }
-async function setTheme(id: string) {
-  await page.evaluate((id) => (window as any).api.prefs.set('theme', { presetId: id }), id)
-  await page.reload()
-  await waitBoot()
-  await requireFrames(`tema ${id}`)
-  await sleep(1200)
-  const scheme = await page.evaluate(() => document.documentElement.dataset.scheme ?? null)
-  notes.push(`tema ${id}: scheme=${scheme}`)
-}
 const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
 const headers = () => page.locator('[data-testid="session-header"]:visible')
 // Pelo nome; a pane estreita (tier narrow) não mostra o nome, então cai na
@@ -359,43 +375,38 @@ async function spawn(label: string, provider: 'claude' | 'codex' = 'claude'): Pr
   if (!ok || !row) throw new Error(`a sessão ${label} não subiu`)
   return row
 }
-// Transcript no formato que o session-activity lê: message.model vira o modelo
-// e usage (input + cache_read) vira o contexto.
-function transcript(cc: string, model: string, context: number) {
-  const dir = join(fake.home, '.claude', 'projects', 'demo')
-  mkdirSync(dir, { recursive: true })
+// Usage no shape que o session-activity lê (message.model e usage com
+// input + cache_read), anexado ao JSONL do próprio stub
+// (~/.claude/projects/<cwd>/<sessão>.jsonl) depois que ele escreveu o dele: a
+// última mensagem assistant é a que vale.
+function appendTranscript(cc: string, cwd: string, model: string, context: number) {
+  const root = join(fake.home, '.claude', 'projects')
+  const found = readdirSync(root)
+    .map((d) => join(root, d, `${cc}.jsonl`))
+    .find((f) => existsSync(f))
+  const file = found ?? join(root, cwd.replace(/[/.]/g, '-'), `${cc}.jsonl`)
+  mkdirSync(join(file, '..'), { recursive: true })
   const ts = new Date().toISOString()
-  writeFileSync(
-    join(dir, `${cc}.jsonl`),
-    [
-      {
-        type: 'user',
-        uuid: 'u0',
-        sessionId: cc,
-        timestamp: ts,
-        message: { role: 'user', content: 'roda a suíte de pagamentos' },
+  const line = {
+    type: 'assistant',
+    uuid: `a-review-${Date.now()}`,
+    sessionId: cc,
+    timestamp: ts,
+    message: {
+      id: `m-review-${Date.now()}`,
+      role: 'assistant',
+      model,
+      content: [{ type: 'text', text: 'Rodando a suíte de testes do módulo de pagamentos…' }],
+      usage: {
+        input_tokens: 8000,
+        cache_creation_input_tokens: 2000,
+        cache_read_input_tokens: context - 8000,
+        output_tokens: 900,
       },
-      {
-        type: 'assistant',
-        uuid: 'a0',
-        sessionId: cc,
-        timestamp: ts,
-        message: {
-          id: 'm0',
-          role: 'assistant',
-          model,
-          content: [{ type: 'text', text: 'Rodando a suíte de testes do módulo de pagamentos…' }],
-          usage: {
-            input_tokens: 8000,
-            cache_read_input_tokens: context - 8000,
-            output_tokens: 900,
-          },
-        },
-      },
-    ]
-      .map((l) => JSON.stringify(l))
-      .join('\n') + '\n',
-  )
+    },
+  }
+  appendFileSync(file, JSON.stringify(line) + '\n')
+  notes.push(`transcript: ${found ? 'anexado ao do stub' : 'arquivo novo'} em ${file}`)
 }
 
 // O que a revisão de design precisa ler de cada header, além da captura.
@@ -534,24 +545,6 @@ async function xtermSelection(name: string, sessionId: string) {
   })
 }
 
-// Panes abertas pela via do usuário: minimizar fecha a aba (a sessão segue viva)
-// e o card do Pista reabre. Sem pane ativa abre sozinha; com ativa, split à direita.
-async function closeAllPanes() {
-  for (let i = 0; i < 4; i++) {
-    const h = headers().first()
-    if (!(await h.count())) return
-    await h.getByRole('button', { name: 'Minimizar', exact: true }).click({ timeout: ACT })
-    await sleep(600)
-  }
-}
-async function openFromPista(label: string) {
-  await ensurePista(false)
-  await dock
-    .locator(`[data-pista-card-main][aria-label^="${label} · "]`)
-    .first()
-    .click({ timeout: ACT })
-  await sleep(1500)
-}
 
 async function phaseA(T: (typeof THEMES)[number], esperaId: string) {
   await setWin(1600, 1000)
@@ -617,49 +610,49 @@ async function phaseB(T: (typeof THEMES)[number]) {
 }
 
 let exitCode = 0
+let phase = 'boot'
 try {
   await setWin(1600, 1000)
   await waitBoot()
   await requireFrames('boot')
+  notes.push(`tema ${T.id}: scheme=${await page.evaluate(() => document.documentElement.dataset.scheme ?? null)}`)
 
+  phase = 'espera'
   const espera = await spawn('demo-espera')
   await waitFor('stub espera', async () => stubPid(espera.ccSessionId ?? '') !== null)
-  transcript(espera.ccSessionId!, 'claude-opus-5-5', 120_000)
   await page.evaluate((id) => (window as any).api.sessions.write(id, 'PEDE-PERMISSAO\r'), espera.id)
   await waitFor(
     'espera waiting',
     async () => (await live()).find((r) => r.id === espera.id)?.status === 'waiting',
   )
+  await sleep(800)
+  appendTranscript(
+    espera.ccSessionId!,
+    join(SANDBOX, 'repos', 'demo-espera'),
+    'claude-opus-5-5',
+    120_000,
+  )
   await closeOverlays(page).catch(() => {})
   await goArea('projects')
   await ensurePista(false)
 
-  // Cada tema monta o próprio split depois do reload do tema: o restore do
-  // dockview perde o split no reload (task 94007046), fora do escopo daqui.
-  for (const [i, T] of THEMES.entries()) {
-    if (i > 0) {
-      await setTheme(T.id)
-      await goArea('projects')
-      await ensurePista(false)
-      await closeAllPanes()
-      await openFromPista('demo-espera')
-    }
-    await phaseA(T, espera.id)
-    if (i === 0) {
-      await spawn('demo-codex', 'codex')
-      await closeOverlays(page).catch(() => {})
-      await goArea('projects')
-      await ensurePista(false)
-    } else await openFromPista('demo-codex')
-    await sleep(1000)
-    await phaseB(T)
-  }
+  phase = 'fase A'
+  await phaseA(T, espera.id)
+  phase = 'codex'
+  await spawn('demo-codex', 'codex')
+  await closeOverlays(page).catch(() => {})
+  await goArea('projects')
+  await ensurePista(false)
+  await sleep(1000)
+  phase = 'fase B'
+  await phaseB(T)
   await closeOverlays(page).catch(() => {})
 } catch (e) {
   const err = e as Error
   notes.push(
-    `${err instanceof NoFrames ? 'RODADA INVÁLIDA' : 'erro'}: ${err.message.split('\n')[0]}`,
+    `${err instanceof NoFrames ? 'RODADA INVÁLIDA' : 'erro'} em ${phase}: ${err.message.split('\n')[0]}`,
   )
+  await page.screenshot({ path: join(OUT, `erro-${T.name}.png`), timeout: 8000 }).catch(() => {})
   exitCode = err instanceof NoFrames ? 3 : 1
 }
 
@@ -738,7 +731,7 @@ const summary = {
   falhas: rows.filter(([, v]) => v.status === 'FAIL').map(([k]) => k),
 }
 writeFileSync(
-  join(OUT, 'index.json'),
+  join(OUT, `index-${T.name}.json`),
   JSON.stringify({ summary, checks, files, notes, consoleErrors, measures }, null, 2),
 )
 rmSync(SANDBOX, { recursive: true, force: true })
@@ -746,5 +739,5 @@ for (const n of notes) say(`nota ${n}`)
 say(`arquivos: ${files.length}`)
 say(`RESUMO: ${summary.pass} PASS · ${summary.fail} FAIL`)
 for (const [k, v] of rows) say(`  ${v.status.padEnd(4)} ${k}`)
-say(`índice: ${join(OUT, 'index.json')}`)
+say(`índice: ${join(OUT, `index-${T.name}.json`)}`)
 process.exit(exitCode)
