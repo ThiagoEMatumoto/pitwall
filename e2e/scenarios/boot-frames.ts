@@ -47,6 +47,9 @@ try {
         const page = await app.firstWindow()
         const errors: string[] = []
         page.on('pageerror', (e) => errors.push(e.message))
+        page.on('console', (msg) => {
+          if (msg.type() === 'error') errors.push(msg.text())
+        })
         await page.evaluate('globalThis.__name ??= f => f')
         const frames = await page.evaluateHandle(() => {
           const times: number[] = []
@@ -67,7 +70,11 @@ try {
           const end = mark('intro-end-by:clock')
           const gaps = times.slice(1).flatMap((time, i) =>
             times[i] >= start && time <= end ? [time - times[i]] : [])
+          const slowFrames = times.slice(1).flatMap((time, i) =>
+            times[i] >= start && time <= end && time - times[i] > 25
+              ? [{ offsetMs: times[i] - start, durationMs: time - times[i] }] : [])
           return {
+            slowFrames,
             gpuOff: window.api.boot.gpuOff,
             start, end, gone: mark('intro-gone'), durationMs: end - start,
             frames: gaps.length, maxFrameMs: Math.max(...gaps), longFrames: gaps.filter((ms) => ms > 50),
@@ -79,6 +86,7 @@ try {
         console.log(JSON.stringify({ run, ...data, errors: errors.length }))
         assert.equal(data.gpuOff, gpuOff)
         assert(data.covered && data.frames > 0 && data.durationMs > 0)
+        if (process.env.PW_EXPECT_TABS) assert.equal(data.restored, Number(process.env.PW_EXPECT_TABS))
         if (data.durationMs > 1200 || data.longFrames.length || errors.length) process.exitCode = 1
       } finally {
         await app.close()
