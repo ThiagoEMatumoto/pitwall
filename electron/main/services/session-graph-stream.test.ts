@@ -145,6 +145,24 @@ describe('grafo no preload', () => {
     expect(handler.mock.calls).toEqual([[second.graph]])
   })
 
+  it('recupera a primeira carga com falha mesmo sem nenhum push posterior', async () => {
+    vi.useFakeTimers()
+    try {
+      const read = vi.fn().mockRejectedValueOnce(new Error('io')).mockResolvedValue(first)
+      const view = client(read)
+      const handler = vi.fn()
+      const off = view.onUpdated(handler)
+      await expect(view.get()).rejects.toThrow('io')
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(handler.mock.calls).toEqual([[first.graph]])
+      expect(read).toHaveBeenCalledTimes(2)
+      off()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('recupera a última atualização mesmo se o pedido de ressincronização falhar', async () => {
     vi.useFakeTimers()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})

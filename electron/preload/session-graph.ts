@@ -53,6 +53,9 @@ export function createGraphClient(
     const owner = generation
     pending ??= load(owner)
       .catch((err) => {
+        // Sem primeira foto, o main pode ficar estável e nunca enviar um
+        // patch. Peça a revisão inicial e entregue-a pelo onUpdated no retry.
+        if (owner === generation && !current && !wanted) wanted = 1
         // Uma falha no último patch não pode deixar o mapa parado até a próxima
         // atividade. Uma única tentativa pendente por janela, cancelada na saída.
         if (owner === generation && wanted > delivered && !retry) {
