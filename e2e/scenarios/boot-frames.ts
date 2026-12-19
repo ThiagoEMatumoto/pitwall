@@ -2,6 +2,7 @@
 // PW_EXECUTABLE aponta para o executável Linux empacotado. Sem ele, usa out/.
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { _electron } from 'playwright'
 import { copyRealUserData, inheritedEnv, REPO_ROOT, writeCopyPrefs } from '../driver/launch'
@@ -15,7 +16,7 @@ const fake = createFakeHome()
 try {
   for (let run = 1; run <= rounds; run++) {
     for (const gpuOff of [false, true]) {
-      const dir = copyRealUserData(true)
+      const dir = copyRealUserData(true, { skipMeetings: true })
       const db = new DatabaseSync(join(dir, 'app.db'))
       try {
         db.exec("UPDATE handoffs SET status='rejected' WHERE status='pending'")
@@ -90,6 +91,8 @@ try {
         if (data.durationMs > 1200 || data.longFrames.length || errors.length) process.exitCode = 1
       } finally {
         await app.close()
+        // Libera o tmpfs entre rodadas. O driver cobre também a saída por erro.
+        rmSync(dir, { recursive: true, force: true })
       }
     }
   }
