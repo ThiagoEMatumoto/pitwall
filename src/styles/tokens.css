@@ -65,6 +65,11 @@
   --color-hairline: color-mix(in srgb, var(--color-text) 10%, transparent);
   --color-fill-hover: color-mix(in srgb, var(--color-text) 6%, transparent);
   --color-fill-active: color-mix(in srgb, var(--color-text) 10%, transparent);
+  /* Thumb de controle segmentado, mais claro que o trilho (fill-hover sobre a
+     superfície) nos 2 esquemas, como no HIG. Nos escuros o surface-2 ficava mais
+     escuro que o trilho; o texto a 16% sobre ele levanta o thumb. No Claro é a
+     superfície (branca). Travado em tokens.contrast.test.ts. */
+  --color-control-thumb: color-mix(in srgb, var(--color-text) 16%, var(--color-surface-2));
   --color-on-accent: var(--color-bg);
   --color-focus-ring: color-mix(in srgb, var(--color-accent) 80%, transparent);
   --color-scrim: rgb(0 0 0 / 0.5);
@@ -247,6 +252,7 @@
   --material-elevated: var(--color-surface);
   --material-floating: color-mix(in srgb, var(--color-surface) 92%, transparent);
   --material-floating-solid: var(--color-surface);
+  --color-control-thumb: var(--color-surface);
 }
 
 :root {

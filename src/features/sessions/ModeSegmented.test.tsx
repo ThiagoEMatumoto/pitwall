@@ -33,24 +33,35 @@ describe('ModeSegmented', () => {
     expect(onToggleMode).toHaveBeenCalledTimes(1)
   })
 
-  it('o thumb é elevado (mais claro que o trilho) e o inativo tem hover e press distintos', () => {
+  it('o thumb usa o token de controle (mais claro que o trilho nos 2 esquemas)', () => {
     render(<ModeSegmented mode="chat" onToggleMode={() => {}} />)
     const thumb = screen.getByTestId('mode-segmented-thumb').className
-    expect(thumb).toContain('material-elevated')
+    // material-elevated é surface-2 nos escuros, mais escuro que o trilho
+    // (fill-hover sobre surface); a luminância fica travada em tokens.contrast.test.ts.
+    expect(thumb).toContain('bg-control-thumb')
     expect(thumb).toContain('shadow-elevation-1')
-    expect(thumb).not.toContain('bg-fill-active')
+    expect(thumb).not.toContain('material-elevated')
+  })
+
+  it('o inativo tem hover e press distintos: o press escurece mais e afunda', () => {
+    render(<ModeSegmented mode="chat" onToggleMode={() => {}} />)
     const inactive = screen.getByRole('button', { name: 'Mudar para Terminal' }).className
     expect(inactive).toContain('hover:bg-fill-hover')
     expect(inactive).toContain('active:bg-fill-active')
+    expect(inactive).toContain('active:scale-95')
   })
 
-  it('o anel de foco usa a cor do texto, não o focus-ring laranja', () => {
+  it('o anel de foco aparece: na cor do texto, sólido e rente ao segmento', () => {
     render(<ModeSegmented mode="chat" onToggleMode={() => {}} />)
     for (const name of ['Chat', 'Mudar para Terminal']) {
       const classes = screen.getByRole('button', { name }).className.split(/\s+/)
-      expect(classes).toContain('outline-none')
+      // No Tailwind v4, outline-none zera --tw-outline-style e o
+      // focus-visible:outline-2 herda "none": o anel nunca era desenhado.
+      expect(classes).not.toContain('outline-none')
+      expect(classes).toContain('focus-visible:outline-solid')
       expect(classes).toContain('focus-visible:outline-2')
-      expect(classes).toContain('focus-visible:outline-offset-2')
+      // Offset 0: o anel cabe no respiro do trilho e nada o corta.
+      expect(classes).toContain('focus-visible:outline-offset-0')
       expect(classes).toContain('focus-visible:outline-text')
       expect(classes).not.toContain('focus-ring')
     }
