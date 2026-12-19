@@ -66,6 +66,7 @@ interface Props {
   open: boolean
   onClose: () => void
   onOpenSettings: () => void
+  onNewSession: (repoId: string) => void
   /** Sessão CC da pane focada. null/undefined esconde o grupo "Sessão ativa". */
   activeCcSessionId?: string | null
 }
@@ -115,7 +116,13 @@ function sessionHint(s: LiveSessionInfo): ReactNode {
   )
 }
 
-export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionId }: Props) {
+export function CommandPalette({
+  open,
+  onClose,
+  onOpenSettings,
+  onNewSession,
+  activeCcSessionId,
+}: Props) {
   const context = useCommandContext((s) => open ? s.current : null)
   const setArea = useAppStore((s) => s.setArea)
   const setActiveProject = useAppStore((s) => s.setActiveProject)
@@ -232,7 +239,10 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
             group: 'Lançar em',
             run: () => {
               if (chosenItem) {
-                void openSession(r, p.name, p.icon, p.color, undefined, undefined, undefined, text)
+                void openSession(r, p.name, p.icon, p.color, undefined, {
+                  provider: 'claude',
+                  initialCommand: text,
+                })
               }
             },
           })
@@ -412,7 +422,7 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
           icon: <Icon as={TerminalSquare} />,
           hint: p.name,
           group: 'Nova sessão',
-          run: () => void openSession(r, p.name, p.icon, p.color),
+          run: () => onNewSession(r.id),
         })
       }
     }
@@ -478,6 +488,7 @@ export function CommandPalette({ open, onClose, onOpenSettings, activeCcSessionI
     focusOrOpenSession,
     resumeSession,
     onOpenSettings,
+    onNewSession,
   ])
 
   const filtered = useMemo(

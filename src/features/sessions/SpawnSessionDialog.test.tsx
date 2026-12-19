@@ -39,7 +39,6 @@ const liveSessions: LiveSessionInfo[] = [
   },
 ]
 vi.mock('@/store/appStore', () => ({
-  setNextPaneMode: vi.fn(),
   useAppStore: (selector: (s: { liveSessions: LiveSessionInfo[] }) => unknown) =>
     selector({ liveSessions }),
 }))
@@ -50,7 +49,7 @@ const repo = { id: 'repo-1', label: 'legal-core' } as Repo
 
 // act assíncrono: o diálogo resolve prefs/features no mount, e sem esperar esse
 // tick o React reclama de update fora de act.
-async function setup(onConfirmChild?: ReturnType<typeof vi.fn>, providerChoice = false) {
+async function setup(onConfirmChild?: ReturnType<typeof vi.fn>, initialFeatureId?: string) {
   const onConfirm = vi.fn()
   await act(async () => {
     render(
@@ -60,7 +59,7 @@ async function setup(onConfirmChild?: ReturnType<typeof vi.fn>, providerChoice =
         repo={repo}
         onConfirm={onConfirm}
         onConfirmChild={onConfirmChild}
-        providerChoice={providerChoice}
+        initialFeatureId={initialFeatureId}
       />,
     )
   })
@@ -121,7 +120,7 @@ describe('SpawnSessionDialog — abrir como sessão filha', () => {
 
 describe('SpawnSessionDialog — trocar de provider e voltar', () => {
   it('olhar o Codex e voltar ao Claude restaura a permissão e o "abrir como filha"', async () => {
-    const { onConfirm } = await setup(vi.fn(), true)
+    const { onConfirm } = await setup(vi.fn())
     fireEvent.click(screen.getByText('Aceitar edições'))
     fireEvent.click(screen.getByTestId('as-child-toggle'))
     fireEvent.click(document.querySelector('[data-provider="codex"]')!)
@@ -130,6 +129,50 @@ describe('SpawnSessionDialog — trocar de provider e voltar', () => {
     fireEvent.click(screen.getByTestId('as-child-toggle'))
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(onConfirm.mock.calls[0][4]).toBe('acceptEdits')
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ provider: 'claude', permissionMode: 'acceptEdits' })
+  })
+})
+
+describe('SpawnSessionDialog — nova sessão comum', () => {
+  it('oferece Codex sem fluxo de filha e mantém nome, feature e somente leitura', async () => {
+    const { onConfirm } = await setup(undefined, 'feat-42')
+    fireEvent.click(screen.getByText('Bypass'))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByText('Somente leitura'))
+    fireEvent.change(screen.getByPlaceholderText('opcional'), { target: { value: ' Meu projeto ' } })
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm).toHaveBeenCalledWith({
+      name: 'Meu projeto',
+      featureId: 'feat-42',
+      provider: 'codex',
+      paneMode: 'terminal',
+      permissionMode: 'plan',
+    })
+  })
+
+  it('trocar para Codex nunca herda bypass ou opções de filha do Claude', async () => {
+    const onConfirmChild = vi.fn()
+    const { onConfirm } = await setup(onConfirmChild)
+    fireEvent.click(screen.getByText('Bypass'))
+    fireEvent.click(screen.getByTestId('as-child-toggle'))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    expect(screen.queryByTestId('as-child-toggle')).toBeNull()
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirmChild).not.toHaveBeenCalled()
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({
+      provider: 'codex',
+      paneMode: 'terminal',
+      permissionMode: 'default',
+    })
+  })
+
+  it('ao alternar duas vezes preserva a restrição do Codex', async () => {
+    const { onConfirm } = await setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByText('Somente leitura'))
+    fireEvent.click(screen.getByText('Claude Code'))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0].permissionMode).toBe('plan')
   })
 })

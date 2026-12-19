@@ -16,7 +16,7 @@ import {
   useSessionPrefsStore,
   type RepoSessionDefaults,
 } from '@/lib/session-prefs-store'
-import { setNextPaneMode, type PaneMode } from '@/store/appStore'
+import type { OpenSessionOptions, PaneMode } from '@/store/appStore'
 import { PERMISSION_OPTIONS } from './permission-modes'
 import { MODEL_OPTIONS, EFFORT_OPTIONS, ADVISOR_OPTIONS } from './spawn-options'
 import { WORK_MODE_PRESETS } from './work-mode-presets'
@@ -51,26 +51,10 @@ interface Props {
   open: boolean
   onClose: () => void
   repo: Repo
-  // Feature já existente neste projeto (filtradas por projeto do repo).
-  // Confirmar dispara o spawn com name, featureId, model, effort, permission,
-  // advisorModel e initialCommand (este último só vem de um preset, ex. Ultracode).
-  onConfirm: (
-    name: string | undefined,
-    featureId: string | undefined,
-    model: string | undefined,
-    effort: EffortLevel | undefined,
-    permission: PermissionMode,
-    advisorModel: AdvisorModel | undefined,
-    initialCommand: string | undefined,
-    provider: AgentProviderId,
-  ) => void
-  // Mostra o seletor de CLI (Claude Code | Codex). Só quem repassa o provider
-  // ao spawn liga isto — os outros callers seguem só com o claude.
-  providerChoice?: boolean
+  onConfirm: (options: OpenSessionOptions) => void
   // Saída ALTERNATIVA: abrir como sessão-filha de handoff em vez de aba. A
   // presença do callback é o que habilita a opção no diálogo — caller que não
-  // sabe criar filha simplesmente não a oferece (evita um 8º parâmetro posicional
-  // no onConfirm, que já está no limite).
+  // sabe criar filha simplesmente não a oferece.
   onConfirmChild?: (input: {
     task: string
     motherSessionId: string
@@ -89,7 +73,6 @@ export function SpawnSessionDialog({
   onConfirm,
   onConfirmChild,
   initialFeatureId,
-  providerChoice = false,
 }: Props) {
   const [provider, setProvider] = useState<AgentProviderId>('claude')
   const isCodex = provider === 'codex'
@@ -127,9 +110,12 @@ export function SpawnSessionDialog({
   const [hasRepoDefaults, setHasRepoDefaults] = useState(false)
   const [saveAsRepoDefault, setSaveAsRepoDefault] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
-  // O que o Codex desligou ao ser escolhido volta quando o Claude é reescolhido:
-  // olhar o Codex e voltar não pode trocar o modo pré-preenchido do repo.
-  const claudeChoice = useRef<{ permission: PermissionMode; asChild: boolean } | null>(null)
+  // A permissão do Codex é independente dos presets (assíncronos) do Claude.
+  const [codexPermission, setCodexPermission] = useState<'default' | 'plan' | null>(null)
+  const activePermission = isCodex
+    ? codexPermission ?? (permission === 'plan' ? 'plan' : 'default')
+    : permission
+  const childSelected = !isCodex && asChild
 
   function applyDefaults(d: RepoSessionDefaults) {
     setModel(d.model)
@@ -183,7 +169,7 @@ export function SpawnSessionDialog({
     setChildTask('')
     setMotherSessionId(null)
     setProvider('claude')
-    claudeChoice.current = null
+    setCodexPermission(null)
     // Pré-preenche modelo + effort + permissão + advisor: override do repo
     // (app_prefs session.defaults.<repoId>) > defaults globais (Settings).
     void Promise.all([
@@ -241,7 +227,8 @@ export function SpawnSessionDialog({
   const selectedFeatureItem = features.find((f) => f.id === selectedFeature) ?? null
 
   function pickPermission(v: PermissionMode) {
-    setPermission(v)
+    if (isCodex) setCodexPermission(v === 'plan' ? 'plan' : 'default')
+    else setPermission(v)
     setConfirmingBypass(false)
   }
 
@@ -249,17 +236,6 @@ export function SpawnSessionDialog({
     if (v === provider) return
     setProvider(v)
     setConfirmingBypass(false)
-    if (v === 'codex') {
-      claudeChoice.current = { permission, asChild }
-      setAsChild(false)
-      if (permission !== 'plan') setPermission('default')
-      return
-    }
-    const saved = claudeChoice.current
-    claudeChoice.current = null
-    if (!saved) return
-    setPermission(saved.permission)
-    setAsChild(saved.asChild)
   }
 
   function confirm() {
@@ -270,8 +246,8 @@ export function SpawnSessionDialog({
     }
     // Filha de handoff: não vira aba (nasce em background, no painel lateral), o
     // nome vem do apelido resolvido no main e modelo/esforço não chegam ao spawn
-    // de background — por isso o caminho curto aqui, sem setNextPaneMode.
-    if (asChild && onConfirmChild) {
+    // de background.
+    if (childSelected && onConfirmChild) {
       const task = childTask.trim()
       if (!task || !motherSessionId) return
       onConfirmChild({ task, motherSessionId, featureId, permission })
@@ -279,18 +255,13 @@ export function SpawnSessionDialog({
       return
     }
     if (isCodex) {
-      // Sem Chat View no Codex: a pane abre no terminal, seja qual for o default.
-      setNextPaneMode('terminal')
-      onConfirm(
-        name.trim() || undefined,
+      onConfirm({
+        name: name.trim() || undefined,
         featureId,
-        undefined,
-        undefined,
-        permission,
-        undefined,
-        undefined,
-        'codex',
-      )
+        permissionMode: activePermission,
+        provider: 'codex',
+        paneMode: 'terminal',
+      })
       onClose()
       return
     }
@@ -303,19 +274,17 @@ export function SpawnSessionDialog({
         paneMode,
       })
     }
-    // O diálogo não conhece o paneId (quem spawna é o caller); o appStore consome
-    // esta escolha no próximo openSession.
-    setNextPaneMode(paneMode)
-    onConfirm(
-      name.trim() || undefined,
+    onConfirm({
+      name: name.trim() || undefined,
       featureId,
-      model || undefined,
-      effort || undefined,
-      permission,
-      advisorModel || undefined,
-      initialCommand || undefined,
-      'claude',
-    )
+      model: model || undefined,
+      effort: effort || undefined,
+      permissionMode: permission,
+      advisorModel: advisorModel || undefined,
+      initialCommand: initialCommand || undefined,
+      provider: 'claude',
+      paneMode,
+    })
     onClose()
   }
 
@@ -329,45 +298,45 @@ export function SpawnSessionDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={confirm} disabled={asChild && !childTask.trim()}>
-            {confirmingBypass ? 'Confirmar bypass' : asChild ? 'Abrir como filha' : 'Abrir'}
+          <Button onClick={confirm} disabled={childSelected && !childTask.trim()}>
+            {confirmingBypass ? 'Confirmar bypass' : childSelected ? 'Abrir como filha' : 'Abrir'}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-g4">
-        {providerChoice && (
-          <div>
-            <label className="mb-g1 block text-caption text-text-dim">Agente</label>
-            <div
-              data-testid="spawn-provider"
-              className="inline-flex overflow-hidden rounded-control border border-border"
-            >
-              {PROVIDER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  data-provider={opt.value}
-                  aria-pressed={provider === opt.value}
-                  onClick={() => pickProvider(opt.value)}
-                  className={`px-g3 py-g1 text-caption transition ${
-                    provider === opt.value
-                      ? 'bg-surface-2 text-accent'
-                      : 'text-text-dim hover:bg-surface hover:text-text'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {isCodex && (
-              <div className="mt-g1 text-caption text-text-dim">
-                Experimental: abre no terminal, sem Chat View e sem retomar depois. O status vem da
-                tela (trabalhando enquanto imprime, ocioso quando para).
-              </div>
-            )}
+        <div>
+          <label className="mb-g1 block text-caption text-text-dim">Agente</label>
+          <div
+            data-testid="spawn-provider"
+            role="group"
+            aria-label="Agente"
+            className="inline-flex overflow-hidden rounded-control border border-border"
+          >
+            {PROVIDER_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                data-provider={opt.value}
+                aria-pressed={provider === opt.value}
+                onClick={() => pickProvider(opt.value)}
+                className={`px-g3 py-g1 text-caption transition ${
+                  provider === opt.value
+                    ? 'bg-surface-2 text-accent'
+                    : 'text-text-dim hover:bg-surface hover:text-text'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
-        )}
+          {isCodex && (
+            <div className="mt-g1 text-caption text-text-dim">
+              Abre no terminal. Se o Codex pedir, confira a pasta e confirme a confiança para
+              continuar. O Pitwall ainda não retoma sessões Codex encerradas.
+            </div>
+          )}
+        </div>
 
         {!isCodex && (
           <div>
@@ -538,9 +507,10 @@ export function SpawnSessionDialog({
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={activePermission === opt.value}
                 onClick={() => pickPermission(opt.value)}
                 className={`shrink-0 px-g3 py-g1 text-caption transition ${
-                  permission === opt.value
+                  activePermission === opt.value
                     ? 'bg-surface-2 text-accent'
                     : 'text-text-dim hover:bg-surface hover:text-text'
                 }`}

@@ -68,7 +68,24 @@ function writeSidebarCollapsed(collapsed: boolean): void {
 // PTY segue vivo nos dois modos; chat é só uma camada de leitura por cima.
 export type PaneMode = 'terminal' | 'chat'
 
+// A escolha acompanha este pedido, inclusive quando dois diálogos são
+// confirmados em sequência. O mapa abre sem pane e não altera o próximo pedido.
+export interface OpenSessionOptions {
+  provider: AgentProviderId
+  featureId?: string
+  name?: string
+  initialCommand?: string
+  model?: string
+  effort?: EffortLevel
+  systemPromptText?: string
+  permissionMode?: PermissionMode
+  advisorModel?: AdvisorModel
+  paneMode?: PaneMode
+}
+
 export interface ActivePane {
+  // A sessão reanexada pelo mapa pode não informar a permissão original.
+  codexPermission?: 'default' | 'plan'
   paneId: string
   session: Session
   // null = sessão avulsa (sem repo/projeto), rodando no scratch dir.
@@ -202,20 +219,6 @@ let defaultPaneMode: PaneMode = 'terminal'
 
 export function setDefaultPaneModeFallback(mode: PaneMode): void {
   defaultPaneMode = mode
-}
-
-// Escolha pontual do SpawnSessionDialog ("Abrir em"), consumida pelo próximo
-// openSession. One-shot: o diálogo não conhece o paneId (quem spawna é o caller).
-let nextPaneMode: PaneMode | null = null
-
-export function setNextPaneMode(mode: PaneMode): void {
-  nextPaneMode = mode
-}
-
-function takeNextPaneMode(): PaneMode | null {
-  const m = nextPaneMode
-  nextPaneMode = null
-  return m
 }
 
 function readPaneModes(): Record<string, PaneMode> {
@@ -708,7 +711,7 @@ function paneFromLiveSession(item: LiveSessionInfo, paneId: string): ActivePane 
     projectName: item.projectName,
     projectIcon: item.projectIcon,
     projectColor: item.projectColor,
-    mode: readPaneMode(item.ccSessionId),
+    mode: providerSupports(item.provider).chatView ? readPaneMode(item.ccSessionId) : 'terminal',
   }
 }
 
@@ -807,25 +810,7 @@ interface AppState {
     projectIcon: string | null,
     projectColor: string | null,
     paneId?: string,
-    featureId?: string,
-    name?: string,
-    initialCommand?: string,
-    // Modelo inicial ('opus' | 'sonnet' | 'haiku'); validado no main.
-    model?: string,
-    // Effort inicial; validado no main contra whitelist.
-    effort?: EffortLevel,
-    // Texto de system-prompt anexado via arquivo (--append-system-prompt-file).
-    // Trailing/opcional: callers existentes omitem. Usado pelo handoff pra
-    // entregar o prompt completo íntegro (sem quebrar no REPL).
-    systemPromptText?: string,
-    // Modo de permissão inicial (--permission-mode); validado no main. Trailing/
-    // opcional: callers que não escolhem permissão omitem (= default da CLI).
-    permissionMode?: PermissionMode,
-    // Modelo do advisor tool (--advisor <model>); validado no main. Trailing/
-    // opcional: callers existentes omitem (= advisor desligado).
-    advisorModel?: AdvisorModel,
-    // CLI da sessão; ausente = claude.
-    provider?: AgentProviderId,
+    options?: OpenSessionOptions,
     // Retorna o id da sessão criada. Callers existentes ignoram o retorno; o fluxo
     // de handoff usa pra marcar mark-running com o childSessionId.
   ) => Promise<string>
@@ -853,7 +838,8 @@ interface AppState {
     provider?: AgentProviderId
   }) => Promise<string>
   // Sessão avulsa: spawn sem repo (cwd = scratch dir do backend).
-  openQuickSession: () => Promise<void>
+  openQuickSession: (provider: AgentProviderId) => Promise<void>
+  openSiblingSession: (pane: ActivePane) => Promise<string>
   resumeSession: (
     repo: Repo | null,
     projectName: string | null,
@@ -1061,33 +1047,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     projectIcon,
     projectColor,
     paneId,
-    featureId,
-    name,
-    initialCommand,
-    model,
-    effort,
-    systemPromptText,
-    permissionMode,
-    advisorModel,
-    provider,
+    options = { provider: 'claude' },
   ) => {
-    // Consome ANTES do await: se dois spawns dispararem em sequência, cada um
-    // leva (no máximo) a escolha do seu próprio diálogo.
-    const chosenMode = takeNextPaneMode()
+    const { paneMode, ...spawn } = options
+    const chosenMode = providerSupports(spawn.provider).chatView ? paneMode : 'terminal'
     // O spawn do processo acontece aqui, no clique — não no mount do Terminal.
     // Assim StrictMode (mount duplo do effect) não dispara dois processos claude.
-    const session = await sessionsApi.spawn({
-      repoId: repo?.id ?? null,
-      featureId,
-      name,
-      initialCommand,
-      model,
-      effort,
-      systemPromptText,
-      permissionMode,
-      advisorModel,
-      provider,
-    })
+    const session = await sessionsApi.spawn({ repoId: repo?.id ?? null, ...spawn })
+    const codexPermission = spawn.permissionMode === 'plan' ? 'plan' : 'default'
     set((s) => ({
       panes: [
         ...s.panes,
@@ -1099,13 +1066,14 @@ export const useAppStore = create<AppState>((set, get) => ({
           projectIcon,
           projectColor,
           mode: chosenMode ?? readPaneMode(session.ccSessionId ?? null),
+          codexPermission: spawn.provider === 'codex' ? codexPermission : undefined,
         },
       ],
     }))
     if (chosenMode) writePaneMode(session.ccSessionId ?? null, chosenMode)
     // Vínculo recém-criado: o índice reverso (chip do header) sabe na hora, sem
     // esperar o hydrate — que só conhece sessões já persistidas.
-    if (featureId) useSessionFeatureStore.getState().note(session.id, featureId)
+    if (spawn.featureId) useSessionFeatureStore.getState().note(session.id, spawn.featureId)
     schedulePersist(get().panes)
     void get().refreshLiveSessions()
     return session.id
@@ -1135,8 +1103,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     return session.id
   },
 
-  openQuickSession: async () => {
-    await get().openSession(null, null, null, null)
+  // Nova aba, divisão ou reabertura mantém a CLI da pane ativa. Sem a
+  // permissão original, a sessão irmã do Codex inicia somente em leitura.
+  openSiblingSession: (pane) => {
+    const options: OpenSessionOptions | undefined =
+      pane.session.provider === 'codex'
+        ? { provider: 'codex', permissionMode: pane.codexPermission ?? 'plan' }
+        : undefined
+    return get().openSession(
+      pane.repo,
+      pane.projectName,
+      pane.projectIcon,
+      pane.projectColor,
+      undefined,
+      options,
+    )
+  },
+
+  openQuickSession: async (provider) => {
+    await get().openSession(null, null, null, null, undefined, { provider })
   },
 
   resumeSession: async (repo, projectName, projectIcon, projectColor, ccSessionId, paneId) => {

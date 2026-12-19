@@ -34,6 +34,7 @@ import { renderProjectIcon } from '@/components/ui/projectIcon'
 import { useAppStore } from '@/store/appStore'
 import { useRepoPullStore } from '@/store/repoPullStore'
 import { repoApi } from '@/lib/ipc'
+import { PROVIDER_BADGES, PROVIDER_LABELS } from '../../../shared/agent-providers'
 import type {
   CloneMissingResult,
   MissingRepo,
@@ -239,16 +240,26 @@ export function ProjectsSidebar({ onCollapse }: { onCollapse: () => void }) {
       )}
 
       {/* Sessão avulsa: spawn sem repo, cwd = scratch dir (pref scratch_dir). */}
-      <div className="border-b border-[var(--color-border)] px-3 py-2">
-        <button
-          type="button"
-          onClick={() => void openQuickSession()}
-          title="Abrir uma sessão Claude avulsa (sem projeto)"
-          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--color-border)] px-2 py-1.5 text-xs font-medium text-[var(--color-text)] transition hover:bg-[var(--color-surface-2)]"
-        >
+      <div
+        role="group"
+        aria-label="Sessão rápida"
+        className="flex items-center gap-g1 border-b border-border px-g3 py-g2"
+      >
+        <span className="flex flex-1 items-center gap-g1 text-caption text-text-dim">
           <Icon as={Zap} size={13} />
           Sessão rápida
-        </button>
+        </span>
+        {(['claude', 'codex'] as const).map((provider) => (
+          <button
+            key={provider}
+            type="button"
+            onClick={() => void openQuickSession(provider)}
+            title={`Abrir sessão sem projeto com ${PROVIDER_LABELS[provider]}`}
+            className="shrink-0 rounded-control border border-border px-g2 py-g1 text-label text-text transition hover:bg-surface-2"
+          >
+            {PROVIDER_BADGES[provider]}
+          </button>
+        ))}
       </div>
 
       <div className="flex-1 overflow-y-auto">

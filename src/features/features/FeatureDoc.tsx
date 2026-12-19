@@ -360,7 +360,7 @@ export function FeatureDoc({ feature, loading, reposById, projectsById, onBack }
           onClose={() => setWorkRepo(null)}
           repo={workRepo}
           initialFeatureId={feature.id}
-          onConfirm={(name, featureId, model, effort, permission, advisorModel, initialCommand) => {
+          onConfirm={(options) => {
             const project = projectsById.get(workRepo.projectId)
             void openSession(
               workRepo,
@@ -368,14 +368,7 @@ export function FeatureDoc({ feature, loading, reposById, projectsById, onBack }
               project?.icon ?? null,
               project?.color ?? null,
               undefined,
-              featureId,
-              name,
-              initialCommand,
-              model,
-              effort,
-              undefined,
-              permission,
-              advisorModel,
+              options,
             )
             setWorkRepo(null)
             // Features e terminais são áreas exclusivas: trabalhar troca de tela.
