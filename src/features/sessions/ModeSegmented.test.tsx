@@ -33,6 +33,29 @@ describe('ModeSegmented', () => {
     expect(onToggleMode).toHaveBeenCalledTimes(1)
   })
 
+  it('o thumb é elevado (mais claro que o trilho) e o inativo tem hover e press distintos', () => {
+    render(<ModeSegmented mode="chat" onToggleMode={() => {}} />)
+    const thumb = screen.getByTestId('mode-segmented-thumb').className
+    expect(thumb).toContain('material-elevated')
+    expect(thumb).toContain('shadow-elevation-1')
+    expect(thumb).not.toContain('bg-fill-active')
+    const inactive = screen.getByRole('button', { name: 'Mudar para Terminal' }).className
+    expect(inactive).toContain('hover:bg-fill-hover')
+    expect(inactive).toContain('active:bg-fill-active')
+  })
+
+  it('o anel de foco usa a cor do texto, não o focus-ring laranja', () => {
+    render(<ModeSegmented mode="chat" onToggleMode={() => {}} />)
+    for (const name of ['Chat', 'Mudar para Terminal']) {
+      const classes = screen.getByRole('button', { name }).className.split(/\s+/)
+      expect(classes).toContain('outline-none')
+      expect(classes).toContain('focus-visible:outline-2')
+      expect(classes).toContain('focus-visible:outline-offset-2')
+      expect(classes).toContain('focus-visible:outline-text')
+      expect(classes).not.toContain('focus-ring')
+    }
+  })
+
   it('só ícones no header compacto, com o nome no aria-label', () => {
     render(<ModeSegmented mode="chat" onToggleMode={() => {}} iconOnly />)
     expect(screen.queryByText('Chat')).toBeNull()

@@ -42,7 +42,7 @@ export function statusDotView(status: SessionActivity['status'] | undefined): St
     case 'ended':
       return { label: 'Encerrada', className: 'text-text-dim', dotClassName: 'bg-text-dim' }
     default:
-      return { label: 'Running', className: 'text-success', dotClassName: 'bg-success' }
+      return { label: 'Ativa', className: 'text-success', dotClassName: 'bg-success' }
   }
 }
 

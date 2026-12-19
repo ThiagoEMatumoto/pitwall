@@ -31,9 +31,9 @@ describe('statusDotView', () => {
     }
   })
 
-  it('undefined → generic Running (success)', () => {
+  it('undefined → generic Ativa (success)', () => {
     expect(statusDotView(undefined)).toEqual({
-      label: 'Running',
+      label: 'Ativa',
       className: 'text-success',
       dotClassName: 'bg-success',
     })

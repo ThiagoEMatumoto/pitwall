@@ -35,7 +35,7 @@ export function ModeSegmented({ mode, onToggleMode, iconOnly = false }: Props) {
         <span
           aria-hidden
           data-testid="mode-segmented-thumb"
-          className={`absolute inset-y-0 left-0 w-1/2 rounded-control bg-fill-active shadow-elevation-1 transition-transform duration-(--duration-base) ease-spring-snappy ${
+          className={`absolute inset-y-0 left-0 w-1/2 rounded-control material-elevated shadow-elevation-1 transition-transform duration-(--duration-base) ease-spring-snappy ${
             mode === 'terminal' ? 'translate-x-full' : 'translate-x-0'
           }`}
         />
@@ -49,7 +49,7 @@ export function ModeSegmented({ mode, onToggleMode, iconOnly = false }: Props) {
               aria-label={active ? s.label : `Mudar para ${s.label}`}
               title={active ? `${s.label} — modo atual` : `Mudar para ${s.label} — ${s.hint}`}
               onClick={active ? undefined : onToggleMode}
-              className={`relative flex items-center justify-center rounded-control font-medium transition-colors duration-(--duration-fast) ease-standard focus-ring ${
+              className={`relative flex items-center justify-center rounded-control font-medium transition-colors duration-(--duration-fast) ease-standard outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text ${
                 iconOnly ? 'h-g5 px-g2' : 'h-g6 px-g3 text-label'
               } ${
                 active
