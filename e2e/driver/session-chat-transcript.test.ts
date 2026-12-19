@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import xtermHeadless from '@xterm/headless'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '../../shared/types/chat'
@@ -29,7 +30,8 @@ vi.mock('../../src/features/sessions/chat/useChatTranscript', () => ({
 vi.mock('electron', () => ({ app: { getPath: () => '/nonexistent', getVersion: () => '0' } }))
 
 import { parseChatMessages } from '../../electron/main/services/chat-transcript'
-import { parseTuiMenu } from '../../shared/tui/tui-menu-parser'
+import { readBufferTail } from '../../shared/tui/read-tail'
+import { gateMenuByStatus, parseTuiMenu, parseTuiMenuFull } from '../../shared/tui/tui-menu-parser'
 import { ChatView } from '../../src/features/sessions/chat/ChatView'
 import { buildChatRows } from '../../src/features/sessions/chat/chat-rows'
 import { summarizeTools } from '../../src/features/sessions/chat/tool-view'
@@ -37,9 +39,15 @@ import {
   SESSION_CHAT_MARKER,
   SESSION_CHAT_PROMPT,
   SESSION_CHAT_TOOL_IDS,
+  narrowPermissionScreen,
   narrowQuestionScreen,
   sessionChatJsonl,
 } from './session-chat-transcript'
+
+// CJS sem named exports detectáveis pelo Node ESM (mesmo padrão do tui-menu-watch).
+const { Terminal: HeadlessTerminal } = xtermHeadless as unknown as {
+  Terminal: typeof import('@xterm/headless').Terminal
+}
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -143,7 +151,7 @@ describe('transcript sintético da visão Chat (parser real)', () => {
     // Permissão viva (menu da TUI): card pendente com a borda de "sua vez".
     const perm = screen.getByTestId('permission-card')
     expect(perm.getAttribute('data-pending')).toBe('true')
-    expect(perm.getAttribute('style') ?? '').toContain('--color-flag-attention')
+    expect(perm.getAttribute('style') ?? '').toContain('--color-flag-attention-fill')
     expect(within(perm).getByTestId('permission-approve')).toBeTruthy()
   })
 
@@ -174,11 +182,58 @@ describe('transcript sintético da visão Chat (parser real)', () => {
     expect(screen.getByText('Claude perguntou').closest('[data-pending]')).not.toBeNull()
   })
 
+  it('a permissão estreita (a que o stub desenha a 900 px) é lida como pendente pela cadeia do Terminal', async () => {
+    const narrow = narrowPermissionScreen(
+      readFileSync(join(FIXTURES, 'claude-2.1.316-permission-bash-curl.txt'), 'utf8'),
+    )
+    expect(Math.max(...narrow.split('\r\n').map((l) => [...l].length))).toBeLessThanOrEqual(12)
+
+    // Mesmo caminho do scanTui (Terminal.tsx): o buffer do xterm lido linha a linha por
+    // readBufferTail, parseTuiMenuFull e o gate de status. Os bytes são os do stub:
+    // limpa a tela e o scrollback e despeja o arquivo.
+    const scan = async (cols: number) => {
+      const term = new HeadlessTerminal({ cols, rows: 40, scrollback: 1000, allowProposedApi: true })
+      await new Promise<void>((done) =>
+        term.write(`recebido: pedido anterior\r\n\x1b[2J\x1b[3J\x1b[H${narrow}`, done),
+      )
+      const menu = gateMenuByStatus(
+        parseTuiMenuFull((n) => readBufferTail(term, n), term.buffer.active.length),
+        'waiting',
+      )
+      term.dispose()
+      return menu
+    }
+    for (const cols of [12, 13, 14, 16, 55]) {
+      const menu = await scan(cols)
+      expect(menu?.kind, `cols=${cols}`).toBe('permission')
+      expect(menu?.question, `cols=${cols}`).toMatch(/Do you want to proceed\?/)
+      expect(menu?.options.map((o) => o.label)).toEqual(['Yes', 'No'])
+      expect(menu?.request?.tool).toBe('Bash')
+    }
+
+    const menu = await scan(13)
+    transcript.messages = parseChatMessages(sessionChatJsonl())
+    const { container } = render(
+      createElement(ChatView, {
+        sessionId: 'demo-chat',
+        status: 'waiting',
+        tuiMenu: menu,
+        reparseMenu: () => menu,
+        onRespond: vi.fn(),
+        onToggleMode: vi.fn(),
+      }),
+    )
+    const card = within(container).getByTestId('permission-card')
+    expect(card.getAttribute('data-pending')).toBe('true')
+    expect(within(card).getByTestId('permission-approve')).toBeTruthy()
+    expect(within(card).getByTestId('permission-deny')).toBeTruthy()
+  })
+
   it('com a pergunta viva da TUI, o QuestionCard pendente aparece ao lado do transcript', () => {
     renderChat('2.1.317-question-multi-other')
     const pending = screen.getByText('Claude perguntou').closest('[data-pending]')
     expect(pending).not.toBeNull()
-    expect(pending!.getAttribute('style') ?? '').toContain('--color-flag-attention')
+    expect(pending!.getAttribute('style') ?? '').toContain('--color-flag-attention-fill')
     expect(screen.getByTestId('question-submit-multi')).toBeTruthy()
     // O respondido do transcript continua lá.
     expect(screen.getByText('Pergunta respondida')).toBeTruthy()

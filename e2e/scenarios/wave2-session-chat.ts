@@ -15,9 +15,10 @@
 //   ainda inexistente (chat-transcript-service.ts, startTailPoll);
 // - permissão e pergunta pendentes: tela real da CLI que o stub desenha no PTY ao
 //   receber uma linha com PEDE-PERMISSAO (o arquivo da tela é trocado antes de cada
-//   pedido: permissão 2.1.286 ou pergunta 2.1.317 estreitada). O stub não redesenha na
-//   largura nova, então cada combinação pede a tela com a janela larga e só depois
-//   estreita; quem fica sem card pula hover e foco com nota;
+//   pedido: permissão 2.1.286, permissão 2.1.316 em 12 colunas para o pane de 900 px,
+//   ou pergunta 2.1.317 estreitada). O stub não redesenha na largura nova: a permissão
+//   estreita é desenhada já a 900; a pergunta, larga e depois estreitada. Quem fica
+//   sem card pula hover e foco com nota;
 // - permissão enviada: o stub espera 3 s antes de limpar a tela depois do dígito
 //   (patch no script gerado, só no sandbox), o que segura o card "Enviado".
 //
@@ -35,6 +36,7 @@ import { writeRoomClaudeStub } from '../driver/room-stub'
 import {
   SESSION_CHAT_MARKER,
   SESSION_CHAT_PROMPT,
+  narrowPermissionScreen,
   narrowQuestionScreen,
   sessionChatJsonl,
 } from '../driver/session-chat-transcript'
@@ -65,8 +67,13 @@ const PERM_FIXTURE = join(FIXTURES, 'claude-2.1.286-permission-bash.ansi')
 // A captura .ansi da pergunta tem 120 colunas e saltos até a coluna 108: no pane do chat
 // ela quebrava e o parser não a reconhecia. O stub desenha a versão estreita da mesma tela.
 const QUESTION_FIXTURE = join(FIXTURES, 'claude-2.1.317-question-multi-other.txt')
-// Largura em que o stub desenha: ele não redesenha no SIGWINCH, e a 900 px com 3 panes o
-// pane do chat tem ~16 colunas, onde nenhuma tela de menu é reconhecida.
+// A 900 px com 3 panes o pane do chat tem ~13-14 colunas. A permissão vai desenhada
+// já nessa largura, numa versão de 12 colunas da captura do 2.1.316; o .ansi largo
+// quebraria no reflow e a releitura da tela não o reconheceria mais.
+const PERM_NARROW_SOURCE = join(FIXTURES, 'claude-2.1.316-permission-bash-curl.txt')
+// Largura em que o stub desenha o resto: ele não redesenha no SIGWINCH. A pergunta não
+// cabe em 13 colunas (só "4. Type something" tem 17), então é desenhada larga e
+// estreitada; a 900 ela só fica enquanto ninguém reler a tela (ver prepareDecision).
 const DRAW = WIDTHS[WIDTHS.length - 1]
 const PERM_LINE = 'Agora pode rodar o curl de verificação do endpoint de faturas. PEDE-PERMISSAO'
 const QUESTION_LINE =
@@ -101,6 +108,7 @@ const fake = createFakeHome({ parentDir: SANDBOX })
 const LIVE_SCREEN = join(SANDBOX, 'tela-viva.ansi')
 copyFileSync(PERM_FIXTURE, LIVE_SCREEN)
 const QUESTION_SCREEN = narrowQuestionScreen(readFileSync(QUESTION_FIXTURE, 'utf8'))
+const PERM_NARROW_SCREEN = narrowPermissionScreen(readFileSync(PERM_NARROW_SOURCE, 'utf8'))
 const roomStub = writeRoomClaudeStub(fake, LIVE_SCREEN)
 const ANSWER_BRANCH = '[1-9]) menu=0;'
 const stubSrc = readFileSync(roomStub, 'utf8')
@@ -419,32 +427,43 @@ async function resetStub() {
   await waitFor('stub fora do menu', async () => (await chatStatus()) === 'idle', 15_000)
 }
 // Pede uma tela de decisão ao stub e espera o card pendente.
-async function requestDecision(kind: 'permissao' | 'pergunta'): Promise<boolean> {
+async function requestDecision(
+  kind: 'permissao' | 'pergunta',
+  narrow: boolean,
+): Promise<boolean> {
   await resetStub()
   if (kind === 'pergunta') writeFileSync(LIVE_SCREEN, QUESTION_SCREEN)
+  else if (narrow) writeFileSync(LIVE_SCREEN, PERM_NARROW_SCREEN)
   else copyFileSync(PERM_FIXTURE, LIVE_SCREEN)
   await writePty(chatSession!.id, `${kind === 'permissao' ? PERM_LINE : QUESTION_LINE}\r`)
   return waitFor(`${kind} pendente`, () => pendingCard(kind), 25_000)
 }
-// Cada combinação parte do zero: o stub desenha com o pane largo (DRAW) e só depois a
-// janela vai para a largura medida. Um card que não sobrevive ao estreitar ganha uma
-// segunda tentativa; sem ele, quem chamou pula os passos que dependem do card.
+// Cada combinação parte do zero: o stub sai do menu e desenha a tela de novo. A
+// permissão estreita é desenhada já na largura medida; o resto, com o pane largo
+// (DRAW), e só depois a janela vai para a largura medida. Estreitada, a tela larga
+// quebra no reflow: o tick de atividade do main relê o espelho headless já
+// redimensionado (session-activity.ts, tui-menu-watch.ts) e, quando o status muda, o
+// Terminal relê o próprio buffer e o card some. É uma corrida com o tick, por isso o
+// card que não sobrevive ganha uma segunda tentativa; sem ele, quem chamou pula os
+// passos que dependem do card.
 const decisionLog: Array<Record<string, unknown>> = []
 async function prepareDecision(
   kind: 'permissao' | 'pergunta',
   W: { w: number; h: number },
   at: string,
 ): Promise<boolean> {
+  const narrow = kind === 'permissao' && W.w !== DRAW.w
+  const drawAt = narrow ? W : DRAW
   for (let attempt = 1; attempt <= 2; attempt++) {
-    await setWin(DRAW.w, DRAW.h)
-    const drawn = await requestDecision(kind)
+    await setWin(drawAt.w, drawAt.h)
+    const drawn = await requestDecision(kind, narrow)
     let kept = drawn
-    if (drawn && W.w !== DRAW.w) {
+    if (drawn && W.w !== drawAt.w) {
       await setWin(W.w, W.h)
       await sleep(1500)
       kept = await pendingCard(kind).catch(() => false)
     }
-    decisionLog.push({ at, kind, attempt, drawn, kept })
+    decisionLog.push({ at, kind, attempt, tela: narrow ? 'estreita' : 'larga', drawn, kept })
     if (kept) return true
   }
   if (W.w !== DRAW.w) await setWin(W.w, W.h)
@@ -467,7 +486,7 @@ async function measureChat() {
       border = getComputedStyle(card).borderTopColor
       const probe = document.createElement('div')
       probe.style.borderTopStyle = 'solid'
-      probe.style.borderTopColor = 'var(--color-flag-attention)'
+      probe.style.borderTopColor = 'var(--color-flag-attention-fill)'
       card.appendChild(probe)
       flag = getComputedStyle(probe).borderTopColor
       probe.remove()
@@ -753,7 +772,7 @@ try {
                 (el) => {
                   const probe = document.createElement('div')
                   probe.style.borderTopStyle = 'solid'
-                  probe.style.borderTopColor = 'var(--color-flag-attention)'
+                  probe.style.borderTopColor = 'var(--color-flag-attention-fill)'
                   el.appendChild(probe)
                   const flag = getComputedStyle(probe).borderTopColor
                   probe.remove()

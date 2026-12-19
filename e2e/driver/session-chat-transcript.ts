@@ -204,3 +204,60 @@ export function narrowQuestionScreen(captured: string, cols = 36): string {
   while (narrow.length && narrow[narrow.length - 1] === '') narrow.pop()
   return narrow.join('\r\n') + '\r\n'
 }
+
+const DASHED_LINE = /^╌{3,}$/
+const OPTION_LINE = /^(❯\s*)?\d\.\s+(.+)$/
+const SKIPPED_NARROW = /^Tip:|^This command requires approval$/
+
+// Quebra por palavra em `cols`; palavra maior que a linha é cortada em pedaços.
+function wrapWords(text: string, cols: number): string[] {
+  const out: string[] = []
+  let cur = ''
+  for (const word of text.split(/\s+/)) {
+    for (let rest = word; rest !== ''; rest = rest.slice(cols)) {
+      const piece = rest.slice(0, cols)
+      if (cur === '') cur = piece
+      else if (cur.length + 1 + piece.length <= cols) cur += ` ${piece}`
+      else {
+        out.push(cur)
+        cur = piece
+      }
+    }
+  }
+  if (cur !== '') out.push(cur)
+  return out
+}
+
+// Tela de permissão para o stub desenhar direto no pane de 900 px (3 panes: ~13-14
+// colunas). Desenhada larga e estreitada depois, ela quebra no reflow do xterm e a
+// releitura do Terminal (uma linha física por vez) deixa de reconhecê-la. Daqui sai a
+// captura do 2.1.316 do primeiro separador para baixo, em `cols`: réguas encurtadas,
+// texto quebrado por palavra (a pergunta continua contígua, e o parser junta as
+// linhas), só as opções que cabem (renumeradas a partir de 1) e sem o rodapé, que
+// quebrado viraria linha estranha depois da última opção. Saem também a dica "Tip:"
+// e o "This command requires approval": quebrado, o "This command" sozinho casa o
+// cabeçalho de ferramenta do parser (TOOL_HEADER_RE) e o card mostraria "This".
+export function narrowPermissionScreen(captured: string, cols = 12): string {
+  const lines = captured.split('\n').map((l) => l.trim())
+  const start = lines.findIndex((l) => RULE_LINE.test(l))
+  const out: string[] = []
+  let next = 1
+  let inOptions = false
+  for (const l of lines.slice(Math.max(0, start))) {
+    const opt = OPTION_LINE.exec(l)
+    if (opt) {
+      inOptions = true
+      const row = `${opt[1] ? '❯ ' : '  '}${next}. ${opt[2]}`
+      if (row.length <= cols) {
+        out.push(row)
+        next++
+      }
+    } else if (inOptions) continue
+    else if (l === '') out.push('')
+    else if (RULE_LINE.test(l)) out.push('─'.repeat(cols))
+    else if (DASHED_LINE.test(l)) out.push('╌'.repeat(cols))
+    else if (!SKIPPED_NARROW.test(l)) out.push(...wrapWords(l, cols))
+  }
+  while (out.length && out[out.length - 1] === '') out.pop()
+  return out.join('\r\n') + '\r\n'
+}
