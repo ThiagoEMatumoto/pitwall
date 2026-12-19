@@ -450,7 +450,7 @@ export function PermissionCard({
             >
               <p
                 data-testid="permission-auto-mode-warning"
-                className="min-w-0 flex-1 basis-g48 text-caption leading-relaxed text-[var(--color-text)]"
+                className="min-w-0 flex-1 basis-g48 break-words text-caption leading-relaxed text-[var(--color-text)]"
               >
                 Aprova este pedido e liga o modo automático: daqui em diante o Claude decide os
                 próximos pedidos desta sessão sem perguntar.

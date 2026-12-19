@@ -83,7 +83,7 @@ function OtherField({
     )
   }
   return (
-    <div className="flex items-center gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1">
+    <div className="flex flex-wrap items-center gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1">
       <input
         type="text"
         value={text}
@@ -150,7 +150,7 @@ export function QuestionCard({
         </span>
       </div>
       {tabs && tabs.length > 0 && (
-        <div className="flex items-center gap-g1 border-b border-[var(--color-hairline)] px-g4 py-g1 text-caption">
+        <div className="flex flex-wrap items-center gap-g1 border-b border-[var(--color-hairline)] px-g4 py-g1 text-caption">
           {positionLabel && (
             <span className="shrink-0 text-[var(--color-text-dim)]">{positionLabel}</span>
           )}
@@ -193,13 +193,13 @@ export function QuestionCard({
           const answer = answers?.[qq.question]
           return (
             <div key={qi} className="flex flex-col gap-g1">
-              <div className="flex items-baseline gap-g2">
+              <div className="flex flex-wrap items-baseline gap-x-g2 gap-y-g0h">
                 {qq.header && (
                   <span className="shrink-0 rounded-control bg-[var(--color-surface-2)] px-g1 py-g0h text-caption text-[var(--color-text-dim)]">
                     {qq.header}
                   </span>
                 )}
-                <span className="text-[var(--color-text)]">{qq.question}</span>
+                <span className="min-w-0 break-words text-[var(--color-text)]">{qq.question}</span>
                 {qq.multiSelect && (
                   <span className="shrink-0 text-caption text-[var(--color-text-dim)]">
                     (múltipla)
@@ -235,7 +235,7 @@ export function QuestionCard({
                             opt.checked ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-dim)]'
                           }`}
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 break-words">
                           <div className="font-medium text-[var(--color-text)]/90">{opt.label}</div>
                           {opt.description && (
                             <div className="text-caption text-[var(--color-text-dim)]">
@@ -280,7 +280,7 @@ export function QuestionCard({
                               : 'text-transparent'
                         }`}
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-0 break-words">
                         <div
                           className={`font-medium ${selected ? 'text-[var(--color-text)]' : 'text-[var(--color-text)]/90'}`}
                         >

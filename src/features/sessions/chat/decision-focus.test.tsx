@@ -44,6 +44,32 @@ function actionsThatCanOverflow(root: HTMLElement): string[] {
     .map((btn) => btn.textContent ?? '')
 }
 
+// O mesmo pane estreito pegou o QuestionCard fora dos .pw-btn: setas das abas,
+// "(múltipla)" e "Marcar" são shrink-0 em fileiras sem quebra, e o texto das opções
+// encolhia (min-w-0) sem poder quebrar a palavra. Quem não encolhe precisa de uma
+// fileira que quebra; quem encolhe precisa poder quebrar.
+function rowsThatCanOverflow(root: HTMLElement): string[] {
+  const stuck = [...root.querySelectorAll<HTMLElement>('.shrink-0')]
+    .filter((el) => el.tagName !== 'svg' && el.textContent?.trim() !== '' || el.tagName === 'BUTTON')
+    .filter((el) => {
+      const row = el.parentElement
+      return (
+        row != null &&
+        row.classList.contains('flex') &&
+        !row.classList.contains('flex-col') &&
+        !row.classList.contains('flex-wrap')
+      )
+    })
+    .map((el) => `shrink-0 sem quebra: ${el.getAttribute('aria-label') ?? el.textContent?.trim()}`)
+  const unbreakable = [...root.querySelectorAll<HTMLElement>('.min-w-0')]
+    .filter((el) => el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')
+    // truncate corta com reticências e flex-wrap quebra os filhos: nenhum vaza.
+    .filter((el) => !['truncate', 'flex-wrap', 'break-all'].some((c) => el.classList.contains(c)))
+    .filter((el) => !el.closest('.break-words'))
+    .map((el) => `encolhe sem quebrar: ${el.textContent?.trim().slice(0, 24)}`)
+  return [...stuck, ...unbreakable]
+}
+
 function menuOf(name: string) {
   const text = readFileSync(
     join(__dirname, '../../../../shared/tui/__fixtures__', `claude-2.1.316-${name}.txt`),
@@ -116,6 +142,7 @@ describe('ações dos cards de decisão cabem no card estreito', () => {
     fireEvent.click(screen.getByTestId('permission-auto-mode'))
     expect(card.querySelectorAll('.pw-btn').length).toBeGreaterThan(4)
     expect(actionsThatCanOverflow(card)).toEqual([])
+    expect(rowsThatCanOverflow(card)).toEqual([])
   })
 
   it('PlanCard e QuestionCard', () => {
@@ -128,6 +155,7 @@ describe('ações dos cards de decisão cabem no card estreito', () => {
     const plan = render(<PlanCard plan="# plano" onDecide={() => {}} choices={planChoices(menu)} />)
     expect(plan.container.querySelectorAll('.pw-btn').length).toBeGreaterThan(1)
     expect(actionsThatCanOverflow(plan.container)).toEqual([])
+    expect(rowsThatCanOverflow(plan.container)).toEqual([])
     plan.unmount()
 
     const question = render(
@@ -149,5 +177,34 @@ describe('ações dos cards de decisão cabem no card estreito', () => {
     )
     expect(question.container.querySelectorAll('.pw-btn').length).toBeGreaterThan(0)
     expect(actionsThatCanOverflow(question.container)).toEqual([])
+  })
+
+  it('QuestionCard: abas, "(múltipla)", opções e "Marcar" quebram em vez de vazar', () => {
+    const { container } = render(
+      <QuestionCard
+        questions={[
+          {
+            question: 'Quais são as suas cores favoritas?',
+            header: 'Cores',
+            multiSelect: true,
+            options: [
+              { label: 'Vermelho', description: 'Tons de vermelho' },
+              { label: 'Outra', description: '', sentinel: 'other' },
+            ],
+          },
+        ]}
+        onRespond={() => {}}
+        onOtherSubmit={() => {}}
+        onChat={() => {}}
+        tabs={[
+          { label: 'Cores', done: false },
+          { label: 'Submit', done: false },
+        ]}
+        onTabNav={() => {}}
+      />,
+    )
+    expect(container.querySelector('[aria-label="Próxima aba"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="question-other-input"]')).not.toBeNull()
+    expect(rowsThatCanOverflow(container)).toEqual([])
   })
 })

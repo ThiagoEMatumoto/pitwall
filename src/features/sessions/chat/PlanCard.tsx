@@ -131,7 +131,7 @@ export function PlanCard({
     // Card de decisão: a borda de "sua vez" enquanto pende é o único sinal de
     // espera (sem pulso nem régua animada); decidido, volta ao card comum.
     <DecisionCard pending={pending} className="w-full text-ui">
-      <div className="flex items-center justify-between gap-g3 border-b border-[var(--color-hairline)] px-g4 py-g2">
+      <div className="flex flex-wrap items-center justify-between gap-x-g3 gap-y-g1 border-b border-[var(--color-hairline)] px-g4 py-g2">
         <span className="font-semibold text-[var(--color-text)]">Plano pronto — sua decisão</span>
         <span className={`flex shrink-0 items-center gap-g1 text-caption ${status.cls}`}>
           <Icon as={status.icon} size={12} />
