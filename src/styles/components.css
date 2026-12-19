@@ -37,9 +37,13 @@
     outline-offset: 2px;
   }
 
+  /* Desabilitado: neutro (tokens --button-disabled-* em tokens.css), nunca a cor
+     da variante desbotada. O primário perde o accent e ganha fundo neutro; os
+     com borda trocam a borda colorida pela neutra. Contraste em
+     tokens.contrast.test.ts. */
   .pw-btn:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    color: var(--button-disabled-text);
   }
 
   /* Linha justa (14px, não os 16px do token label): controle de uma linha só, e
@@ -67,6 +71,15 @@
     background: var(--button-primary-fill);
   }
 
+  .pw-btn-primary:disabled {
+    background: var(--button-disabled-fill);
+  }
+
+  /* Sobre o accent-solid o anel accent sumia: aqui ele vai na cor do texto. */
+  .pw-btn-primary:focus-visible {
+    outline-color: var(--button-primary-focus-ring);
+  }
+
   .pw-btn-primary:enabled:hover {
     transform: translateY(-1px);
   }
@@ -89,6 +102,11 @@
     color: var(--color-text-dim);
   }
 
+  /* Ghost já é text-dim e não tem fundo: desabilitado só esmaece, e segue neutro. */
+  .pw-btn-ghost:disabled {
+    opacity: 0.5;
+  }
+
   .pw-btn-ghost:enabled:hover {
     background-color: var(--color-fill-hover);
     color: var(--color-text);
@@ -101,6 +119,10 @@
   .pw-btn-destructive {
     border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
     color: var(--color-danger);
+  }
+
+  .pw-btn-destructive:disabled {
+    border-color: var(--color-border);
   }
 
   .pw-btn-destructive:enabled:hover {

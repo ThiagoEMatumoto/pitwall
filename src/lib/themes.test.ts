@@ -54,6 +54,27 @@ describe('presets', () => {
       expect(t['on-accent-solid'], id).toBe(t.bg)
     }
   })
+
+  // Escuros: a bandeira amarela já é marca e texto, com bg por cima (como os
+  // badges faziam antes do par existir), então nada muda neles.
+  it('dark themes: the attention fill is the attention flag, with bg ink', () => {
+    for (const p of PRESETS.filter((x) => x.scheme === 'dark')) {
+      expect(p.tokens['flag-attention-fill'], p.label).toBe(p.tokens['flag-attention'])
+      expect(p.tokens['on-flag-attention'], p.label).toBe(p.tokens.bg)
+    }
+  })
+
+  // Claro: o texto de atenção (AA) é escuro demais para marca; a marca/preenchimento
+  // é um âmbar mais claro, e o que vai por cima dele é a tinta escura.
+  it('Claro: the attention fill is a lighter amber than the attention text, with dark ink', () => {
+    const t = getPreset('paper').tokens
+    expect(t['flag-attention']).toBe('#725D00')
+    expect(t['flag-attention-fill']).toBe('#B67C00')
+    expect(contrastRatio(t['flag-attention-fill'], '#FFFFFF')).toBeLessThan(
+      contrastRatio(t['flag-attention'], '#FFFFFF'),
+    )
+    expect(t['on-flag-attention']).toBe(t.text)
+  })
 })
 
 describe('resolveTokens', () => {
@@ -101,6 +122,15 @@ describe('resolveTokens', () => {
     const t = resolveTokens({ presetId: DEFAULT_PRESET_ID, accent })
     expect(t['on-accent-solid']).toBe(getPreset(DEFAULT_PRESET_ID).tokens.text)
     expect(contrastRatio(t['on-accent-solid'], t['accent-solid'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('a custom accent leaves the attention text, fill and ink of the preset alone', () => {
+    for (const p of PRESETS) {
+      const t = resolveTokens({ presetId: p.id, accent: CUSTOM_ACCENT })
+      for (const key of ['flag-attention', 'flag-attention-fill', 'on-flag-attention'] as const) {
+        expect(t[key], `${p.label} ${key}`).toBe(p.tokens[key])
+      }
+    }
   })
 
   it('the text accent passes AA on every preset surface, whatever the custom color', () => {

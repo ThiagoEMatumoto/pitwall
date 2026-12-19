@@ -468,7 +468,7 @@ html, body, #root {
     background-color: transparent;
   }
   30% {
-    background-color: color-mix(in srgb, var(--color-flag-attention) 18%, transparent);
+    background-color: color-mix(in srgb, var(--color-flag-attention-fill) 18%, transparent);
   }
 }
 .pista-turn {

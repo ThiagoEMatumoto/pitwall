@@ -54,10 +54,19 @@ export function BackgroundChildrenChip({
           } — clique para abrir a aba de uma delas`}
           className={cx(
             'focus-ring relative flex h-g6 items-center whitespace-nowrap rounded-control px-g2 text-caption numeric-tabular transition-colors duration-(--duration-fast) hover:bg-fill-hover hover:text-text active:bg-fill-active',
-            waiting ? 'text-flag-attention' : 'text-text-dim',
+            waiting ? 'text-flag-attention in-data-[scheme=light]:text-text' : 'text-text-dim',
           )}
         >
           ↳ {sessions.length} em 2º plano
+          {/* No Claro a atenção sai do texto e vai para o ponto âmbar (sobreposto,
+              como o de novidade, para não mudar a largura do chip). */}
+          {waiting && (
+            <span
+              data-testid="strip-background-attention"
+              aria-hidden
+              className="absolute left-0 top-g0h hidden size-g1 rounded-full bg-flag-attention-fill in-data-[scheme=light]:block"
+            />
+          )}
           {/* Sobreposto ao respiro do chip: com largura própria, a medição do
               "+N" mudaria a cada mensagem. */}
           {unreadCount > 0 && (

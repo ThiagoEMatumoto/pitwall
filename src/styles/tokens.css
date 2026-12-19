@@ -19,9 +19,9 @@
      (src/styles/tokens.contrast.test.ts falha abaixo de AA 4.5:1). Mínimos sobre
      bg/surface/surface-2: text 14.5, text-dim 6.6, accent/accent2/semânticas 5.3
      (warning no Claro), on-accent-solid sobre accent-solid 6.2. Sobre o material
-     floating no pior caso (atrás do vidro só texto na cor do tema): 4.55
-     (warning no Claro) e 4.7 (accent #ff5a1f no Vácuo) — por isso o floating é
-     92% opaco, não menos. */
+     floating no pior caso (atrás do vidro só texto na cor do tema): 4.7
+     (accent #ff5a1f no Vácuo; no Claro, com o vidro sobre branco, o menor é o
+     warning, 5.26) — por isso o floating é 92% opaco, não menos. */
   --color-bg: #07070a;
   --color-surface: #0f0f14;
   --color-surface-2: #16161d;
@@ -48,8 +48,14 @@
      próprias). Regra do flag-error: como TEXTO, só
      em superfícies opacas (AA ≥4.5); no material floating, só como elemento
      não textual (ponto, ícone, borda; ≥3:1 non-text, WCAG 1.4.11), sempre com
-     rótulo em cor de texto ao lado. */
+     rótulo em cor de texto ao lado.
+     Atenção tem dois papéis: flag-attention = TEXTO (AA ≥4.5); flag-attention-fill
+     = marca e preenchimento (ponto, barra, borda, badge; ≥3:1 non-text), sempre
+     com on-flag-attention por cima (≥4.5). Nos escuros fill = flag-attention; no
+     Claro o texto é ouro escuro e o fill é âmbar (motivo em src/lib/themes.ts). */
   --color-flag-attention: #ffd23f;
+  --color-flag-attention-fill: #ffd23f;
+  --color-on-flag-attention: #07070a;
   --color-flag-running: #2fe38b;
   --color-flag-error: #ff3d5a;
 
@@ -229,12 +235,18 @@
 
 /* Esquema claro (tema Claro; data-scheme vem de useTheme.applyTheme). Fora de
    @layer pelo mesmo motivo do bloco acima. No claro a sombra é o que separa as
-   camadas, então o realce interno some e key/ambient ficam bem mais leves. */
+   camadas, então o realce interno some e key/ambient ficam bem mais leves.
+   Materiais: o que sobe tem de ser igual ou mais claro que a página (bg), com a
+   profundidade vindo da sombra; surface-2 (#EEEEEB) é mais escuro que a página e
+   fazia o card elevado e o popover afundarem. Travado em tokens.contrast.test.ts. */
 :root[data-scheme='light'] {
   --elevation-key: rgb(0 0 0 / 0.12);
   --elevation-ambient: rgb(0 0 0 / 0.08);
   --elevation-highlight: rgb(255 255 255 / 0);
   --color-scrim: rgb(0 0 0 / 0.25);
+  --material-elevated: var(--color-surface);
+  --material-floating: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  --material-floating-solid: var(--color-surface);
 }
 
 :root {
@@ -247,6 +259,14 @@
   --button-radius: var(--radius-control);
   --button-primary-fill: var(--color-accent-solid);
   --button-primary-text: var(--color-on-accent-solid);
+  /* Anel de foco do primário: o focus-ring é o accent, e a 2px de um botão
+     accent-solid ele se fundia ao botão. Na cor do texto ele contrasta com o fundo
+     e se distingue do preenchimento em todos os temas. */
+  --button-primary-focus-ring: var(--color-text);
+  /* Desabilitado: fundo neutro e texto text-dim, em vez da cor da variante
+     desbotada (o primário a 50% virava salmão ou marrom). */
+  --button-disabled-fill: var(--color-fill-active);
+  --button-disabled-text: var(--color-text-dim);
 }
 
 @media (prefers-reduced-motion: reduce) {

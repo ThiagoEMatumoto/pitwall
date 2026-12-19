@@ -61,7 +61,7 @@ export function PistaMenu({ context, expanded, hiddenChildren, onOpenSwitcher }:
           <span
             data-testid="pista-menu-attention"
             aria-hidden
-            className="absolute right-g1 top-g1 size-g2 rounded-full bg-flag-attention"
+            className="absolute right-g1 top-g1 size-g2 rounded-full bg-flag-attention-fill"
           />
         )}
       </button>
@@ -104,7 +104,7 @@ export function PistaMenu({ context, expanded, hiddenChildren, onOpenSwitcher }:
           {waitingCount > 0 && (
             <span
               data-testid="pista-waiting-badge"
-              className="flex h-g4 min-w-g4 items-center justify-center rounded-full bg-flag-attention px-g1 text-caption font-semibold numeric-tabular text-bg"
+              className="flex h-g4 min-w-g4 items-center justify-center rounded-full bg-flag-attention-fill px-g1 text-caption font-semibold numeric-tabular text-on-flag-attention"
             >
               {waitingCount}
             </span>
