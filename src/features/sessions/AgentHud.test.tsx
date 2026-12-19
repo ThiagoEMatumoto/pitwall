@@ -35,3 +35,22 @@ describe('AgentHud — tempo relativo', () => {
     expect(screen.getByRole('status')).toHaveAccessibleName('Trabalhando')
   })
 })
+
+describe('AgentHud — cores do rodapé', () => {
+  it('trabalhando: rótulo em text-dim e spinner em flag-running, nunca no accent', () => {
+    render(<AgentHud activity={activity} />)
+    const label = screen.getByTestId('agent-hud-status')
+    expect(label).toHaveClass('text-text-dim')
+    expect(label.className).not.toMatch(/\btext-accent\b/)
+    const spinner = label.querySelector('svg')
+    expect(spinner).not.toBeNull()
+    expect(spinner).toHaveClass('animate-spin', 'text-flag-running')
+  })
+
+  it('aguardando você: rótulo em flag-attention, não em warning', () => {
+    render(<AgentHud activity={{ ...activity, status: 'waiting' }} />)
+    const label = screen.getByTestId('agent-hud-status')
+    expect(label).toHaveClass('text-flag-attention')
+    expect(label.className).not.toMatch(/\btext-warning\b/)
+  })
+})

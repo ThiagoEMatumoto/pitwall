@@ -6,6 +6,7 @@ import {
   RELATIVE_TIME_TICK_MS,
   shortenAgentName,
   statusDotView,
+  type StatusDotView,
 } from './status-view'
 import type { SessionActivity, SubagentActivity } from '../../../shared/types/ipc'
 
@@ -47,7 +48,9 @@ export function AgentHud({ activity, status }: Props) {
   const now = useNow(activity?.lastActivityAt ? RELATIVE_TIME_TICK_MS : null)
   // Primeiro broadcast ainda em voo (activity null) → mostra como iniciando.
   const fromActivity = statusDotView(activity?.status ?? 'starting')
-  const dot = status ? { label: status.label, className: '', pulse: false } : fromActivity
+  const dot: Omit<StatusDotView, 'dotClassName'> = status
+    ? { label: status.label, className: '', pulse: false }
+    : fromActivity
   const relTime = activity?.lastActivityAt ? formatRelative(now - activity.lastActivityAt) : null
   const subagents = activity?.subagents ?? []
   const shown = subagents.slice(0, MAX_CHIPS)
@@ -64,7 +67,13 @@ export function AgentHud({ activity, status }: Props) {
         className={`flex shrink-0 items-center gap-g1 ${dot.className}`}
         style={status ? { color: status.color } : undefined}
       >
-        {dot.pulse && <Icon as={Loader2} size={11} className="animate-spin" />}
+        {dot.pulse && (
+          <Icon
+            as={Loader2}
+            size={11}
+            className={`animate-spin ${dot.iconClassName ?? ''}`}
+          />
+        )}
         {dot.label}
       </span>
       {relTime && <span className="shrink-0">{relTime}</span>}

@@ -10,6 +10,8 @@ export interface StatusDotView {
   // Cor do ponto. É marca, não texto: a atenção usa o fill, que no Claro é o
   // amarelo, enquanto o texto de atenção é o âmbar escuro (tokens.css).
   dotClassName: string
+  // Cor do ícone de progresso (spinner do rodapé), quando difere do rótulo.
+  iconClassName?: string
   pulse?: boolean
 }
 
@@ -19,9 +21,12 @@ export function statusDotView(status: SessionActivity['status'] | undefined): St
   switch (status) {
     case 'working':
       return {
+        // O accent é só da ação primária: o rótulo fica discreto e a marca
+        // (ponto, spinner) leva a cor de "rodando".
         label: 'Trabalhando',
-        className: 'text-accent',
-        dotClassName: 'bg-accent',
+        className: 'text-text-dim',
+        dotClassName: 'bg-flag-running',
+        iconClassName: 'text-flag-running',
         pulse: true,
       }
     case 'waiting':

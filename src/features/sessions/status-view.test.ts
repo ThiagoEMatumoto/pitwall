@@ -3,11 +3,12 @@ import { formatRelative, sameActivity, shortenAgentName, statusDotView } from '.
 import type { SessionActivity } from '../../../shared/types/ipc'
 
 describe('statusDotView', () => {
-  it('working → accent label with pulse', () => {
+  it('working → dim label, running mark (the accent is only for the primary action)', () => {
     expect(statusDotView('working')).toEqual({
       label: 'Trabalhando',
-      className: 'text-accent',
-      dotClassName: 'bg-accent',
+      className: 'text-text-dim',
+      dotClassName: 'bg-flag-running',
+      iconClassName: 'text-flag-running',
       pulse: true,
     })
   })
