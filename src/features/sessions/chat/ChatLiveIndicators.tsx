@@ -27,12 +27,12 @@ export function WorkingIndicator({ since, thinking }: { since: number; thinking:
         {EQ_DELAYS.map((d) => (
           <span
             key={d}
-            className="pw-eq-bar block h-g3 w-[3px] rounded-full bg-[var(--color-accent)]"
+            className="pw-eq-bar block h-g3 w-[3px] rounded-full bg-[var(--color-flag-running)]"
             style={{ '--pw-eq-delay': `${d}ms` } as React.CSSProperties}
           />
         ))}
       </span>
-      <span role="status" className="text-[var(--color-text)]/80">
+      <span role="status">
         {thinking ? 'Pensando…' : 'Trabalhando…'}
       </span>
       <span aria-hidden className="numeric-tabular">
@@ -49,7 +49,7 @@ export function JumpToLatest({ unseen, onClick }: { unseen: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className="chat-row-in flex items-center gap-g1 self-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g1 text-caption font-medium text-[var(--color-text)] shadow-elevation-2 transition-colors hover:border-[var(--color-accent)] focus-ring"
+      className="chat-row-in flex items-center gap-g1 self-center whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface-2)] px-g3 py-g1 text-caption font-medium text-[var(--color-text)] shadow-elevation-2 transition-colors hover:border-[var(--color-accent)] focus-ring"
     >
       {unseen && <span className="h-[6px] w-[6px] rounded-full bg-[var(--color-accent)]" />}
       {unseen ? 'Novas mensagens' : 'Ir para o fim'}

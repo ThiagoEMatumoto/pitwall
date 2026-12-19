@@ -169,6 +169,11 @@ function Preview({ view }: { view: PermissionView }) {
 // Card de decisão dos prompts TTY-only (permissão de tool / trust de pasta). Ele
 // só declara a intenção; quem hospeda envia pelo caminho guardado do main, que
 // relê a tela e recusa se o menu mudou.
+// O escopo do "Sempre" fica sob o botão, sem repetir o rótulo dele.
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function PermissionCard({
   menu,
   onDecide,
@@ -261,11 +266,13 @@ export function PermissionCard({
         radius="card"
         role="status"
         data-testid="permission-sent"
-        className="pw-pop flex items-center gap-g2 px-g4 py-g2 text-ui text-[var(--color-text-dim)]"
+        className="pw-pop flex items-center gap-g2 px-g3 @xs/decision:px-g4 py-g2 text-ui text-[var(--color-text-dim)]"
       >
         <ApexDot size={6} active={false} />
-        <span className="min-w-0 flex-1 truncate">
-          {view.title} · <span className="text-[var(--color-text)]">{sentLabel}</span>
+        {/* O título quebra por palavra; quem trunca é a escolha enviada. */}
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-g1">
+          <span>{view.title} ·</span>
+          <span className="min-w-0 max-w-full truncate text-[var(--color-text)]">{sentLabel}</span>
         </span>
         <span className="shrink-0 text-caption">Enviado</span>
       </DecisionCard>
@@ -289,7 +296,7 @@ export function PermissionCard({
       data-testid="permission-card"
       data-kind={view.kind}
       onKeyDown={onKeyDown}
-      className="pw-pop flex flex-col gap-g3 px-g4 py-g3 text-ui focus-ring"
+      className="pw-pop flex flex-col gap-g3 px-g3 @xs/decision:px-g4 py-g3 text-ui focus-ring"
     >
       <header className="flex items-center gap-g2">
         <Icon
@@ -310,6 +317,8 @@ export function PermissionCard({
 
       {live ? (
         <div className="flex flex-col gap-g2">
+          {/* Uma fileira, uma altura: só o primário mostra a tecla; Ctrl+Enter e Esc
+              seguem valendo e ficam no title e em aria-keyshortcuts. */}
           <DecisionActions>
             {view.approve && (
               <Button
@@ -330,7 +339,8 @@ export function PermissionCard({
                 variant="secondary"
                 data-testid="permission-always"
                 data-permission-option={always.optionIndex + 1}
-                title={always.optionLabel}
+                title={`${always.optionLabel} (Ctrl+Enter)`}
+                aria-keyshortcuts="Control+Enter"
                 onClick={() =>
                   decide({
                     type: 'select',
@@ -339,11 +349,7 @@ export function PermissionCard({
                   })
                 }
               >
-                Sempre permitir{' '}
-                <Kbd>
-                  Ctrl
-                  <EnterKey />
-                </Kbd>
+                Sempre permitir
               </Button>
             )}
             {view.deny && (
@@ -351,10 +357,11 @@ export function PermissionCard({
                 variant="secondary"
                 data-testid="permission-deny"
                 data-permission-option={view.deny.optionIndex + 1}
-                title={view.deny.optionLabel}
+                title={`${view.deny.optionLabel} (Esc)`}
+                aria-keyshortcuts="Escape"
                 onClick={deny}
               >
-                {isTrust ? 'Sair' : 'Negar'} <Kbd>esc</Kbd>
+                {isTrust ? 'Sair' : 'Negar'}
               </Button>
             )}
           </DecisionActions>
@@ -363,7 +370,7 @@ export function PermissionCard({
               data-testid="permission-always-scope"
               className="break-words text-caption text-[var(--color-text-dim)]"
             >
-              Sempre permitir: {always.scope}.
+              {sentenceCase(always.scope)}.
             </p>
           )}
           {(view.always.length > 1 ||

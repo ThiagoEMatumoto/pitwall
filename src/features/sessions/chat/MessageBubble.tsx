@@ -36,7 +36,7 @@ export const MessageBubble = memo(function MessageBubble({
     return (
       <div className="group flex flex-col items-end">
         <div
-          className={`max-w-[min(80%,62ch)] rounded-panel rounded-br-control border border-[color-mix(in_srgb,var(--color-accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_13%,var(--color-surface))] px-g3 py-g2 text-body text-[var(--color-text)] transition-opacity duration-(--duration-base) ${
+          className={`max-w-[min(80%,62ch)] [overflow-wrap:anywhere] rounded-panel rounded-br-control border border-[color-mix(in_srgb,var(--color-accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_13%,var(--color-surface))] px-g3 py-g2 text-body text-[var(--color-text)] transition-opacity duration-(--duration-base) ${
             pending ? 'opacity-60' : ''
           }`}
         >

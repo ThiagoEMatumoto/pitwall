@@ -4,6 +4,12 @@ import type { ChatFallbackKind } from '../../../../shared/chat/fallback'
 import type { PendingInteractive } from './chat-logic'
 import { useChatFallback } from './useChatFallback'
 
+// "Espera você" tem um matiz só, o mesmo da borda do card de decisão: borda e
+// relógio em flag-attention-fill (marca), texto em flag-attention (AA). Sem ponto
+// pulsando: o relógio já diz que é espera.
+const ATTENTION_BANNER =
+  'flex items-center gap-g2 rounded-control border border-[var(--color-flag-attention-fill)] bg-[var(--color-surface)] px-g4 py-g3 text-ui text-[var(--color-flag-attention)]'
+
 export function ChatWaitBanners({
   pendingPrompt,
   waitInTerminal,
@@ -36,9 +42,8 @@ export function ChatWaitBanners({
   return (
     <>
       {pendingPrompt && showPending && (
-        <div className="flex items-center gap-g2 rounded-control border border-[var(--color-accent)]/50 bg-[var(--color-surface)] px-g3 py-g2 text-ui text-[var(--color-text)]">
-          <span className="h-g2 w-g2 animate-pulse rounded-full bg-[var(--color-accent)]" />
-          <Icon as={Clock} size={14} className="shrink-0 text-[var(--color-accent)]" />
+        <div className={ATTENTION_BANNER}>
+          <Icon as={Clock} size={14} className="shrink-0 text-[var(--color-flag-attention-fill)]" />
           <span className="flex-1">
             {pendingPrompt.kind === 'plan'
               ? 'Claude está aguardando sua aprovação do plano, mas o diálogo não foi lido da tela.'
@@ -50,10 +55,9 @@ export function ChatWaitBanners({
       {showUnrecognized && (
         <div
           data-testid="chat-wait-unrecognized"
-          className="flex items-center gap-g2 rounded-control border border-[var(--color-warning)]/60 bg-[var(--color-surface)] px-g3 py-g2 text-ui text-[var(--color-text)]"
+          className={ATTENTION_BANNER}
         >
-          <span className="h-g2 w-g2 animate-pulse rounded-full bg-[var(--color-warning)]" />
-          <Icon as={Clock} size={14} className="shrink-0 text-[var(--color-warning)]" />
+          <Icon as={Clock} size={14} className="shrink-0 text-[var(--color-flag-attention-fill)]" />
           <span className="flex-1">Claude está esperando você numa tela que o chat não reconheceu.</span>
           {terminalLink}
         </div>

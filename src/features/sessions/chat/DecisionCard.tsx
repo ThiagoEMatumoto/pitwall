@@ -32,6 +32,12 @@ interface DecisionCardProps extends Omit<SurfaceProps, 'material' | 'elevation'>
   pending: boolean
 }
 
+// Num pane estreito o card não cresce além da coluna (min-w-0/max-w-full) e o
+// texto, código inline incluído, quebra onde for preciso: um token longo como
+// calcularJuros(fatura) empurrava o card para fora do pane. É container para o
+// padding encolher de g4 para g3 abaixo de 20rem.
+const DECISION_FRAME = '@container/decision min-w-0 max-w-full [overflow-wrap:anywhere]'
+
 // Moldura comum dos cards em que o humano decide algo no chat (plano, permissão,
 // pergunta). Um só sinal de "sua vez" — a borda —, sem pulso nem gradiente.
 export const DecisionCard = forwardRef<HTMLDivElement, DecisionCardProps>(function DecisionCard(
@@ -45,7 +51,8 @@ export const DecisionCard = forwardRef<HTMLDivElement, DecisionCardProps>(functi
       elevation={pending ? 2 : 1}
       radius={radius}
       data-pending={pending || undefined}
-      className={className ? `${DECISION_ACTIONS_FIT} ${className}` : DECISION_ACTIONS_FIT}
+      data-decision-card=""
+      className={[DECISION_FRAME, DECISION_ACTIONS_FIT, className].filter(Boolean).join(' ')}
       style={pending ? { ...style, ...ATTENTION_BORDER } : style}
       {...rest}
     />

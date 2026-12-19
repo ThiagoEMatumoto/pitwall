@@ -65,7 +65,7 @@ function rowsThatCanOverflow(root: HTMLElement): string[] {
     .filter((el) => el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')
     // truncate corta com reticências e flex-wrap quebra os filhos: nenhum vaza.
     .filter((el) => !['truncate', 'flex-wrap', 'break-all'].some((c) => el.classList.contains(c)))
-    .filter((el) => !el.closest('.break-words'))
+    .filter((el) => !el.closest('.break-words, [class*="[overflow-wrap:anywhere]"]'))
     .map((el) => `encolhe sem quebrar: ${el.textContent?.trim().slice(0, 24)}`)
   return [...stuck, ...unbreakable]
 }
@@ -206,5 +206,59 @@ describe('ações dos cards de decisão cabem no card estreito', () => {
     expect(container.querySelector('[aria-label="Próxima aba"]')).not.toBeNull()
     expect(container.querySelector('[data-testid="question-other-input"]')).not.toBeNull()
     expect(rowsThatCanOverflow(container)).toEqual([])
+  })
+})
+
+// A 900px o plano aberto (código inline longo) e a pergunta respondida passavam da
+// borda do pane: o card crescia até o min-content do token mais longo. A moldura
+// comum segura a largura e deixa o texto quebrar.
+describe('cards de decisão não crescem além do pane', () => {
+  const FRAME = ['min-w-0', 'max-w-full', '[overflow-wrap:anywhere]', '@container/decision']
+  const frameOf = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-decision-card]')
+  const LONG = 'Injetar `calcularJurosComMultaProporcional(fatura, hoje)` em `faturas/atraso.ts`'
+  const QUESTION = {
+    question: 'Quais?',
+    header: 'Quais',
+    multiSelect: false,
+    options: [{ label: 'calcularJurosComMultaProporcional', description: '' }],
+  }
+
+  it('plano aberto, pergunta respondida e pergunta pendente', () => {
+    const menu =
+      parseTuiMenu(` Claude has written up a plan and is ready to execute. Would you like to proceed?
+ ❯ 1. Yes, manually approve edits
+   2. Tell Claude what to change
+`)!
+    const plan = render(<PlanCard plan={`1. ${LONG}`} onDecide={() => {}} choices={planChoices(menu)} />)
+    expect(plan.container.textContent).toContain('calcularJurosComMultaProporcional')
+    expect([...frameOf(plan.container)!.classList]).toEqual(expect.arrayContaining(FRAME))
+    plan.unmount()
+
+    const answered = render(
+      <QuestionCard questions={[QUESTION]} answers={{ 'Quais?': 'calcularJurosComMultaProporcional' }} />,
+    )
+    expect(answered.container.textContent).toContain('Pergunta respondida')
+    expect([...frameOf(answered.container)!.classList]).toEqual(expect.arrayContaining(FRAME))
+    answered.unmount()
+
+    const pending = render(<QuestionCard questions={[QUESTION]} onRespond={() => {}} />)
+    expect(frameOf(pending.container)!.dataset.pending).toBe('true')
+    expect([...frameOf(pending.container)!.classList]).toEqual(expect.arrayContaining(FRAME))
+  })
+
+  it('a aba "Submit" da CLI aparece como "Enviar"', () => {
+    render(
+      <QuestionCard
+        questions={[{ ...QUESTION, multiSelect: true }]}
+        onRespond={() => {}}
+        tabs={[
+          { label: 'Quais', done: true },
+          { label: 'Submit', done: false },
+        ]}
+        onTabNav={() => {}}
+      />,
+    )
+    expect(screen.getByText('Enviar')).toBeInTheDocument()
+    expect(screen.queryByText('Submit')).toBeNull()
   })
 })

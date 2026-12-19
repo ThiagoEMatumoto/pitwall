@@ -109,7 +109,7 @@ export function PlanCard({
           data-testid="plan-decided"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="flex w-full min-w-0 items-center gap-g2 rounded-card px-g4 py-g2 text-left transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring"
+          className="flex w-full min-w-0 items-center gap-g2 rounded-card px-g3 @xs/decision:px-g4 py-g2 text-left transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] focus-ring"
         >
           <Chevron open={open} />
           <span className="font-semibold text-[var(--color-text)]">Plano</span>
@@ -119,7 +119,7 @@ export function PlanCard({
           </span>
         </button>
         {open && (
-          <div className="border-t border-[var(--color-hairline)] px-g4 py-g3">
+          <div className="border-t border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g3">
             <MarkdownViewer content={plan} />
           </div>
         )}
@@ -131,7 +131,7 @@ export function PlanCard({
     // Card de decisão: a borda de "sua vez" enquanto pende é o único sinal de
     // espera (sem pulso nem régua animada); decidido, volta ao card comum.
     <DecisionCard pending={pending} className="w-full text-ui">
-      <div className="flex flex-wrap items-center justify-between gap-x-g3 gap-y-g1 border-b border-[var(--color-hairline)] px-g4 py-g2">
+      <div className="flex flex-wrap items-center justify-between gap-x-g3 gap-y-g1 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g2">
         <span className="font-semibold text-[var(--color-text)]">Plano pronto — sua decisão</span>
         <span className={`flex shrink-0 items-center gap-g1 text-caption ${status.cls}`}>
           <Icon as={status.icon} size={12} />
@@ -139,20 +139,20 @@ export function PlanCard({
         </span>
       </div>
       {open ? (
-        <div className="px-g4 py-g3">
+        <div className="px-g3 @xs/decision:px-g4 py-g3">
           <MarkdownViewer content={plan} />
         </div>
       ) : (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="w-full px-g4 py-g2 text-left text-caption text-[var(--color-text-dim)] focus-ring"
+          className="w-full px-g3 @xs/decision:px-g4 py-g2 text-left text-caption text-[var(--color-text-dim)] focus-ring"
         >
           Plano longo — clique para expandir.
         </button>
       )}
       {pending && live && (
-        <div className="flex flex-col gap-g2 border-t border-[var(--color-hairline)] px-g4 py-g3">
+        <div className="flex flex-col gap-g2 border-t border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g3">
           <DecisionActions>
             {choices.map((c) => (
               <Button

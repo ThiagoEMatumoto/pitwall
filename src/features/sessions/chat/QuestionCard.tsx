@@ -100,7 +100,7 @@ function OtherField({
         type="button"
         onClick={submit}
         disabled={!canSubmit}
-        className="shrink-0 rounded-control border border-[var(--color-border)] px-g2 py-g0h text-caption font-medium transition hover:border-[var(--color-accent)]/60 disabled:opacity-40 focus-ring"
+        className="shrink-0 rounded-control border border-[var(--color-border)] px-g2 py-g0h text-caption font-medium transition hover:bg-[var(--color-fill-hover)] disabled:opacity-40 focus-ring"
       >
         {multi ? 'Marcar' : 'Enviar'}
       </button>
@@ -118,6 +118,11 @@ function OtherField({
 // - "Other" (texto livre): campo de texto inline via onOtherSubmit. No multi-select
 //   ele só marca a opção com o texto (sondas 2.1.317/318); o envio é o botão.
 // - "Chat about this": botão próprio (onChat), fora da lista de opções.
+// A última aba do multi-select é a "Submit" da CLI: no card ela é "Enviar".
+function tabLabel(label: string): string {
+  return label === 'Submit' ? 'Enviar' : label
+}
+
 export function QuestionCard({
   questions,
   answers,
@@ -143,14 +148,18 @@ export function QuestionCard({
 
   return (
     <DecisionCard pending={!answered && !sent} className="text-ui">
-      <div className="flex items-center gap-g2 border-b border-[var(--color-hairline)] px-g4 py-g2">
-        <Icon as={MessageCircleQuestion} size={14} className="shrink-0 text-[var(--color-accent)]" />
+      <div className="flex items-center gap-g2 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g2">
+        <Icon
+          as={MessageCircleQuestion}
+          size={14}
+          className={`shrink-0 ${answered ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-flag-attention)]'}`}
+        />
         <span className="font-medium text-[var(--color-text)]">
           {answered ? 'Pergunta respondida' : 'Claude perguntou'}
         </span>
       </div>
       {tabs && tabs.length > 0 && (
-        <div className="flex flex-wrap items-center gap-g1 border-b border-[var(--color-hairline)] px-g4 py-g1 text-caption">
+        <div className="flex flex-wrap items-center gap-g1 border-b border-[var(--color-hairline)] px-g3 @xs/decision:px-g4 py-g1 text-caption">
           {positionLabel && (
             <span className="shrink-0 text-[var(--color-text-dim)]">{positionLabel}</span>
           )}
@@ -169,11 +178,11 @@ export function QuestionCard({
                 key={ti}
                 className={`rounded-control px-g1 py-g0h ${
                   t.done
-                    ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]'
+                    ? 'bg-[var(--color-fill-active)] text-[var(--color-text)]'
                     : 'text-[var(--color-text-dim)]'
                 }`}
               >
-                {t.label}
+                {tabLabel(t.label)}
               </span>
             ))}
           </div>
@@ -188,7 +197,7 @@ export function QuestionCard({
           </button>
         </div>
       )}
-      <div className="flex flex-col gap-g3 px-g4 py-g3">
+      <div className="flex flex-col gap-g3 px-g3 @xs/decision:px-g4 py-g3">
         {questions.map((qq, qi) => {
           const answer = answers?.[qq.question]
           return (
@@ -232,7 +241,7 @@ export function QuestionCard({
                           as={opt.checked ? SquareCheck : Square}
                           size={13}
                           className={`mt-g0h shrink-0 ${
-                            opt.checked ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-dim)]'
+                            opt.checked ? 'text-[var(--color-text)]' : 'text-[var(--color-text-dim)]'
                           }`}
                         />
                         <div className="min-w-0 break-words">
@@ -251,7 +260,7 @@ export function QuestionCard({
                           key={oi}
                           type="button"
                           onClick={() => onToggle?.(oi, opt.label)}
-                          className="flex w-full items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]/10 focus-ring"
+                          className="flex w-full items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring"
                         >
                           {content}
                         </button>
@@ -274,7 +283,7 @@ export function QuestionCard({
                         size={13}
                         className={`mt-g0h shrink-0 ${
                           selected
-                            ? 'text-[var(--color-accent)]'
+                            ? 'text-[var(--color-text)]'
                             : sentSelected
                               ? 'text-[var(--color-text-dim)]'
                               : 'text-transparent'
@@ -300,7 +309,7 @@ export function QuestionCard({
                         key={oi}
                         type="button"
                         onClick={() => onRespond?.(oi, opt.label)}
-                        className="flex w-full items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]/10 focus-ring"
+                        className="flex w-full items-start gap-g2 rounded-control border border-[var(--color-border)] px-g2 py-g1 text-left transition hover:bg-[var(--color-fill-hover)] focus-ring"
                       >
                         {content}
                       </button>
@@ -311,7 +320,7 @@ export function QuestionCard({
                       key={oi}
                       className={`flex items-start gap-g2 rounded-control border px-g2 py-g1 ${
                         selected
-                          ? 'border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10'
+                          ? 'border-[var(--color-text-dim)] bg-[var(--color-fill-active)]'
                           : sentSelected
                             ? 'border-[var(--color-border)] bg-[var(--color-surface-2)]'
                             : 'border-[var(--color-border)]'

@@ -34,6 +34,13 @@
 .chat-prose h3 {
   text-wrap: balance;
 }
+/* O ::marker do Chromium usa algarismos tabulares: na fonte da UI o "1" tabular
+   fica largo e a lista saía "1 .". */
+.chat-prose li::marker,
+[data-decision-card] li::marker {
+  font-variant-numeric: normal;
+}
+
 /* O primeiro bloco da resposta não abre com a margem de título: do balão ao 1º
    heading eram 62px, o ritmo entre linhas já separa os dois. */
 .chat-prose .markdown-body > :first-child {
