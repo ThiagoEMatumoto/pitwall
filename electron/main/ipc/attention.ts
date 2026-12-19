@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { buildSessionsFileIndexAsync } from '../services/session-file-index'
 import { broadcast, onBroadcast } from '../services/notify'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
 import { perfTime } from '../services/perf-probe'
@@ -39,13 +40,13 @@ export function watchAttention(push: () => void, delayMs = ATTENTION_PUSH_DELAY_
 
 // Só emite quando a lista mudou: a projeção é determinística, então o JSON
 // serializado é a identidade da lista.
-export function createAttentionPusher(
-  compute: () => AttentionItem[],
+export function createAttentionPusher<T = void>(
+  compute: (input: T) => AttentionItem[],
   send: (items: AttentionItem[]) => void,
-): () => void {
+): (input: T) => void {
   let last = ''
-  return () => {
-    const items = compute()
+  return (input) => {
+    const items = compute(input)
     const serialized = JSON.stringify(items)
     if (serialized === last) return
     last = serialized
@@ -54,11 +55,18 @@ export function createAttentionPusher(
 }
 
 export function registerAttentionIpc(): void {
-  ipcMain.handle('attention:list', (): AttentionItem[] => computeAttention())
+  ipcMain.handle('attention:list', async () => computeAttention(await buildSessionsFileIndexAsync()))
   ipcMain.handle('attention:debug', (): AttentionCounters => attentionCounters())
   const push = createAttentionPusher(
-    () => computeAttention(),
+    computeAttention,
     (items) => broadcast('attention:changed', items),
   )
-  watchAttention(() => perfTime('attention.push', push))
+  let generation = 0
+  watchAttention(() => {
+    const id = ++generation
+    void perfTime('attention.push', async () => {
+      const index = await buildSessionsFileIndexAsync()
+      if (id === generation) push(index)
+    })
+  })
 }

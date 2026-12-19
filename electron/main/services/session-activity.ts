@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import {
   existsSync,
-  readdirSync,
   readFileSync,
   openSync,
   fstatSync,
@@ -14,9 +13,14 @@ import {
   close as closeCb,
 } from 'node:fs'
 import { stat as statAsync } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import chokidar, { FSWatcher } from 'chokidar'
+import {
+  buildSessionsFileIndex,
+  buildSessionsFileIndexAsync,
+  SESSIONS_ROOT,
+  type IndexEntry,
+} from './session-file-index'
 import { stampGraphActivity } from './session-graph-activity'
 import type { SessionActivity, GlobalActivityBatch } from '../../../shared/types/ipc'
 import { notifyUsageConsumption } from './usage-monitor'
@@ -46,7 +50,7 @@ import { latestSpawnArgs } from './spawn-args'
 // A implementação saiu pra transcript-path.ts (ver o porquê lá); o endereço fica.
 export { PROJECTS_ROOT, findTranscriptPath }
 
-const SESSIONS_ROOT = join(homedir(), '.claude', 'sessions')
+export { buildSessionsFileIndex, buildSessionsFileIndexAsync, type IndexEntry }
 
 // Borda working → waiting/idle de uma sessão viva (fim de turno). Hook injetável
 // (padrão setSyncMutationHook do notify.ts) pra não importar voice-summary daqui —
@@ -93,66 +97,6 @@ const DEBOUNCE_MS = 250
 // estabilidade é de 2s, então meio segundo basta pra borda não atrasar.
 const PTY_STATUS_TICK_MS = 500
 export const MAX_TEXT = 200
-
-// Fonte primária de status/name/updatedAt: ~/.claude/sessions/<pid>.json (um por
-// processo, atualizado ao vivo pelo Claude Code). É leve (~300B) e preciso.
-interface CcSessionFile {
-  pid?: number
-  sessionId?: string
-  cwd?: string
-  status?: 'busy' | 'idle' | 'waiting' | 'shell' | null
-  name?: string | null
-  updatedAt?: number
-  // Epoch ms de quando o processo abriu a sessão (2.1.29x grava junto do pid).
-  startedAt?: number
-  // Campo 22 de /proc/<pid>/stat (starttime, em ticks) do processo que escreveu.
-  procStart?: string
-  // Quando o status atual começou (epoch ms) — o updatedAt muda por outros campos.
-  statusUpdatedAt?: number
-}
-
-export interface IndexEntry {
-  pid: number
-  procStart: string | null
-  status: CcSessionFile['status']
-  name: string | null
-  cwd: string | null
-  updatedAt: number | null
-  statusUpdatedAt: number | null
-  startedAt: number | null
-}
-
-// Lê todos os ~/.claude/sessions/<pid>.json e indexa por sessionId. Compartilhado
-// entre o watcher ao vivo e o list-by-repo (ambos precisam do estado dos PIDs).
-export function buildSessionsFileIndex(): Map<string, IndexEntry> {
-  const next = new Map<string, IndexEntry>()
-  let files: string[]
-  try {
-    files = readdirSync(SESSIONS_ROOT).filter((f) => f.endsWith('.json'))
-  } catch {
-    return next
-  }
-  for (const file of files) {
-    let data: CcSessionFile
-    try {
-      data = JSON.parse(readFileSync(join(SESSIONS_ROOT, file), 'utf8')) as CcSessionFile
-    } catch {
-      continue // arquivo inválido ou em escrita parcial.
-    }
-    if (!data.sessionId || typeof data.pid !== 'number') continue
-    next.set(data.sessionId, {
-      pid: data.pid,
-      procStart: typeof data.procStart === 'string' ? data.procStart : null,
-      status: data.status ?? null,
-      name: data.name ?? null,
-      cwd: data.cwd ?? null,
-      updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : null,
-      statusUpdatedAt: typeof data.statusUpdatedAt === 'number' ? data.statusUpdatedAt : null,
-      startedAt: typeof data.startedAt === 'number' ? data.startedAt : null,
-    })
-  }
-  return next
-}
 
 // kill(pid, 0) não envia sinal — só testa se o processo existe e é acessível.
 // ESRCH = morto; EPERM = vivo mas sem permissão (raro aqui, mesmo usuário).
@@ -270,7 +214,7 @@ function procStartOf(stat: string): string | null {
   return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? null
 }
 
-export function mapStatus(cc: CcSessionFile['status']): SessionActivity['status'] {
+export function mapStatus(cc: IndexEntry['status']): SessionActivity['status'] {
   switch (cc) {
     case 'busy':
     case 'shell':
@@ -625,6 +569,7 @@ class SessionActivityService extends EventEmitter {
   private lastEffectiveStatus = new Map<string, SessionActivity['status']>()
   // Modo global: a lista "Agents" assina o stream de TODAS as sessões indexadas.
   private globalWatch = false
+  private globalSubscription = 0
   private dirWatcher: FSWatcher | null = null
   private timer: NodeJS.Timeout | null = null
   private globalTimer: NodeJS.Timeout | null = null
@@ -674,9 +619,9 @@ class SessionActivityService extends EventEmitter {
     this.watched.set(ccSessionId, entry)
     this.ensureDirWatcher()
     this.ensureFileWatcher(ccSessionId, entry)
-    // Estado inicial imediato (índice já pode estar populado).
-    this.rebuildIndex()
-    void this.emitFor(ccSessionId)
+    void this.rebuildIndex().then(() => {
+      if (this.watched.get(ccSessionId) === entry) return this.emitFor(ccSessionId)
+    })
   }
 
   // Sessão com pane aberto no app (o renderer faz watch ao abrir e unwatch ao
@@ -742,13 +687,17 @@ class SessionActivityService extends EventEmitter {
       )
       this.sendMessagePoll.unref?.()
     }
-    // Snapshot inicial imediato (índice já pode estar populado).
-    this.rebuildIndex()
-    this.broadcastGlobal()
+    const subscription = ++this.globalSubscription
+    void this.rebuildIndex().then(() => {
+      if (this.globalWatch && subscription === this.globalSubscription) return this.broadcastGlobal()
+    })
   }
 
   unwatchGlobal(): void {
     this.globalWatch = false
+    this.globalGen++
+    if (this.globalTimer) clearTimeout(this.globalTimer)
+    this.globalTimer = null
     if (this.sendMessagePoll) clearInterval(this.sendMessagePoll)
     this.sendMessagePoll = null
     this.polledTranscripts.clear()
@@ -789,6 +738,7 @@ class SessionActivityService extends EventEmitter {
     if (this.dirWatcher) {
       void this.dirWatcher.close()
       this.dirWatcher = null
+      this.pendingIndex = null
     }
     if (this.timer) {
       clearTimeout(this.timer)
@@ -862,13 +812,28 @@ class SessionActivityService extends EventEmitter {
     this.dirWatcher.on('unlink', schedule)
   }
 
-  // Relê todos os sessions/<pid>.json e reconstrói o índice sessionId -> entry.
-  private rebuildIndex(): void {
-    this.index = buildSessionsFileIndex()
+  // Assinaturas abertas juntas compartilham a leitura. Uma mudança no disco
+  // exige outra varredura, ordenada depois de qualquer leitura em andamento.
+  private pendingIndex: Promise<void> | null = null
+
+  private rebuildIndex(changed = false): Promise<void> {
+    if (!changed && this.pendingIndex) return this.pendingIndex
+    const watcher = this.dirWatcher
+    const refresh = async () => {
+      const index = await buildSessionsFileIndexAsync()
+      if (watcher === this.dirWatcher) this.index = index
+    }
+    const pending = (this.pendingIndex?.then(refresh) ?? refresh()).finally(() => {
+      if (this.pendingIndex === pending) this.pendingIndex = null
+    })
+    this.pendingIndex = pending
+    return pending
   }
 
-  private onIndexChanged(): void {
-    this.rebuildIndex()
+  private async onIndexChanged(): Promise<void> {
+    const watcher = this.dirWatcher
+    await this.rebuildIndex(true)
+    if (!watcher || watcher !== this.dirWatcher) return
     this.detectConsumption()
     for (const id of this.watched.keys()) void this.emitFor(id)
     if (this.globalWatch) this.broadcastGlobal()
