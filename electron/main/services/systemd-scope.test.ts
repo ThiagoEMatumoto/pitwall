@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
+// Fixa a RAM para que a trava de 90% não altere os casos de pref e argv no CI.
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:os')>()),
+  totalmem: () => 32 * 1024 ** 3,
+}))
+
 const getPref = vi.fn()
 vi.mock('./prefs-store', () => ({
   getPref: (key: string, fallback: unknown) => getPref(key, fallback),
@@ -393,15 +399,15 @@ describe('política da varredura de órfãos', () => {
 })
 
 describe('teto de memória por sessão', () => {
-  it('Max em GB, High = Max − 4 e swap fixo de 2G', () => {
+  it('Max em GB, sem High nem swap', () => {
     expect(memoryLimitsFromGB(18)).toEqual({ max: '18G', swapMax: '0' })
   })
 
-  it('Max pequeno demais para High: só Max e swap', () => {
+  it('Max pequeno também fica sem High e sem swap', () => {
     expect(memoryLimitsFromGB(4)).toEqual({ max: '4G', swapMax: '0' })
   })
 
-  it('só 0 explícito desliga; inválido cai no default de 14', () => {
+  it('só 0 explícito desliga; inválido cai no default de 18', () => {
     expect(memoryLimitsFromGB(0)).toBeNull()
     for (const bad of [true, 'abc', null, undefined, Number.NaN, -3, Infinity]) {
       expect(memoryLimitsFromGB(bad)?.max).toBe('18G')
@@ -415,6 +421,8 @@ describe('teto de memória por sessão', () => {
 
   it('nunca passa de 90% da RAM total', () => {
     const ram32 = 32 * 1024 ** 3
+    expect(memoryLimitsFromGB(18, 16 * 1024 ** 3)?.max).toBe('14G')
+    expect(memoryLimitsFromGB(undefined, 8 * 1024 ** 3)?.max).toBe('7G')
     expect(memoryLimitsFromGB(1e21, ram32)).toEqual({ max: '28G', swapMax: '0' })
     expect(memoryLimitsFromGB(14, ram32)?.max).toBe('14G')
   })

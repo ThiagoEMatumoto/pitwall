@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, totalmem } from 'node:os'
 
 // A pref real da máquina (sessions.memoryMaxGB) não pode decidir o teto esperado.
 vi.mock('./prefs-store', async (importOriginal) => {
@@ -303,7 +303,7 @@ describe.skipIf(!hasUserBus)('teto de memória do scope × systemd real', () => 
     await killAndWait()
   })
 
-  it('o scope da sessão nasce com MemoryMax da pref (14G no mock), sem MemoryHigh e sem swap', async () => {
+  it('o scope da sessão respeita a pref de 14G e o teto da máquina, sem MemoryHigh e sem swap', async () => {
     expect(await ensureScopeProbe()).toBe(true)
     spawnLogin('sleep 300')
     const pid = ptyPid()
@@ -312,7 +312,9 @@ describe.skipIf(!hasUserBus)('teto de memória do scope × systemd real', () => 
     // Sob carga o systemctl show pode ler a unit antes de ela estar ativa.
     await until(() => unitActive(unit), 5_000)
     const gib = 1024 ** 3
-    expect(unitProp(unit, 'MemoryMax')).toBe(String(14 * gib))
+    // O host real pode ter menos de 16 GiB. O teto nunca passa da pref.
+    const maxGiB = Math.min(14, Math.max(2, Math.floor((totalmem() * 0.9) / gib)))
+    expect(unitProp(unit, 'MemoryMax')).toBe(String(maxGiB * gib))
     expect(unitProp(unit, 'MemoryHigh')).toBe('infinity')
     expect(unitProp(unit, 'MemorySwapMax')).toBe('0')
   }, 15_000)
