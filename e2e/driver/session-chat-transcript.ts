@@ -207,7 +207,7 @@ export function narrowQuestionScreen(captured: string, cols = 36): string {
 
 const DASHED_LINE = /^╌{3,}$/
 const OPTION_LINE = /^(❯\s*)?\d\.\s+(.+)$/
-const SKIPPED_NARROW = /^Tip:|^This command requires approval$/
+const APPROVAL_SUBTITLE = /^This command requires approval$/
 
 // Quebra por palavra em `cols`; palavra maior que a linha é cortada em pedaços.
 function wrapWords(text: string, cols: number): string[] {
@@ -228,14 +228,16 @@ function wrapWords(text: string, cols: number): string[] {
   return out
 }
 
-// Tela de permissão para o stub desenhar direto no pane de 900 px (3 panes: ~13-14
-// colunas). Desenhada larga e estreitada depois, ela quebra no reflow do xterm e a
-// releitura do Terminal (uma linha física por vez) deixa de reconhecê-la. Daqui sai a
-// captura do 2.1.316 do primeiro separador para baixo, em `cols`: réguas encurtadas,
-// texto quebrado por palavra (a pergunta continua contígua, e o parser junta as
-// linhas), só as opções que cabem (renumeradas a partir de 1) e sem o rodapé, que
-// quebrado viraria linha estranha depois da última opção. Saem também a dica "Tip:"
-// e o "This command requires approval": quebrado, o "This command" sozinho casa o
+// Tela de permissão para o stub desenhar já na largura do pane (o stub não redesenha
+// no SIGWINCH, a CLI real sim). Uma captura mais larga que o pane quebra no xterm, e a
+// leitura do Terminal (uma linha física por vez) perde o comando: a 55 colunas a .ansi
+// do 2.1.286 (80 colunas) vira um "/" solto, o comando nas notas e o escopo do
+// "Sempre" cortado. Daqui sai a captura do 2.1.316 do primeiro separador para baixo,
+// em `cols`: réguas encurtadas, texto quebrado por palavra (a pergunta continua
+// contígua, e o parser junta as linhas), só as opções que cabem (renumeradas a partir
+// de 1) e sem o rodapé, que quebrado viraria linha estranha depois da última opção.
+// Sai a dica "Tip:", que oferece o auto mode que a 50 colunas já não cabe; e o "This
+// command requires approval" quando quebraria, porque o "This command" sozinho casa o
 // cabeçalho de ferramenta do parser (TOOL_HEADER_RE) e o card mostraria "This".
 export function narrowPermissionScreen(captured: string, cols = 12): string {
   const lines = captured.split('\n').map((l) => l.trim())
@@ -256,7 +258,8 @@ export function narrowPermissionScreen(captured: string, cols = 12): string {
     else if (l === '') out.push('')
     else if (RULE_LINE.test(l)) out.push('─'.repeat(cols))
     else if (DASHED_LINE.test(l)) out.push('╌'.repeat(cols))
-    else if (!SKIPPED_NARROW.test(l)) out.push(...wrapWords(l, cols))
+    else if (/^Tip:/.test(l) || (APPROVAL_SUBTITLE.test(l) && l.length > cols)) continue
+    else out.push(...wrapWords(l, cols))
   }
   while (out.length && out[out.length - 1] === '') out.pop()
   return out.join('\r\n') + '\r\n'

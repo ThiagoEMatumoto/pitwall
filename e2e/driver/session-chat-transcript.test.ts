@@ -35,6 +35,7 @@ import { gateMenuByStatus, parseTuiMenu, parseTuiMenuFull } from '../../shared/t
 import { ChatView } from '../../src/features/sessions/chat/ChatView'
 import { buildChatRows } from '../../src/features/sessions/chat/chat-rows'
 import { summarizeTools } from '../../src/features/sessions/chat/tool-view'
+import { permissionView } from '../../src/features/sessions/chat/permission-view'
 import {
   SESSION_CHAT_MARKER,
   SESSION_CHAT_PROMPT,
@@ -182,36 +183,25 @@ describe('transcript sintético da visão Chat (parser real)', () => {
     expect(screen.getByText('Claude perguntou').closest('[data-pending]')).not.toBeNull()
   })
 
-  it('a permissão estreita (a que o stub desenha a 900 px) é lida como pendente pela cadeia do Terminal', async () => {
-    const narrow = narrowPermissionScreen(
-      readFileSync(join(FIXTURES, 'claude-2.1.316-permission-bash-curl.txt'), 'utf8'),
+  // Mesmo caminho do scanTui (Terminal.tsx): o buffer do xterm lido linha a linha por
+  // readBufferTail, parseTuiMenuFull e o gate de status. Os bytes são os do stub: limpa
+  // a tela e o scrollback e despeja o arquivo, sem redesenhar na largura.
+  const scanScreen = async (bytes: string, cols: number) => {
+    const term = new HeadlessTerminal({ cols, rows: 50, scrollback: 1000, allowProposedApi: true })
+    await new Promise<void>((done) =>
+      term.write(`recebido: pedido anterior\r\n\x1b[2J\x1b[3J\x1b[H${bytes}`, done),
     )
-    expect(Math.max(...narrow.split('\r\n').map((l) => [...l].length))).toBeLessThanOrEqual(12)
-
-    // Mesmo caminho do scanTui (Terminal.tsx): o buffer do xterm lido linha a linha por
-    // readBufferTail, parseTuiMenuFull e o gate de status. Os bytes são os do stub:
-    // limpa a tela e o scrollback e despeja o arquivo.
-    const scan = async (cols: number) => {
-      const term = new HeadlessTerminal({ cols, rows: 40, scrollback: 1000, allowProposedApi: true })
-      await new Promise<void>((done) =>
-        term.write(`recebido: pedido anterior\r\n\x1b[2J\x1b[3J\x1b[H${narrow}`, done),
-      )
-      const menu = gateMenuByStatus(
-        parseTuiMenuFull((n) => readBufferTail(term, n), term.buffer.active.length),
-        'waiting',
-      )
-      term.dispose()
-      return menu
-    }
-    for (const cols of [12, 13, 14, 16, 55]) {
-      const menu = await scan(cols)
-      expect(menu?.kind, `cols=${cols}`).toBe('permission')
-      expect(menu?.question, `cols=${cols}`).toMatch(/Do you want to proceed\?/)
-      expect(menu?.options.map((o) => o.label)).toEqual(['Yes', 'No'])
-      expect(menu?.request?.tool).toBe('Bash')
-    }
-
-    const menu = await scan(13)
+    const menu = gateMenuByStatus(
+      parseTuiMenuFull((n) => readBufferTail(term, n), term.buffer.active.length),
+      'waiting',
+    )
+    term.dispose()
+    return menu
+  }
+  const permCapture = () =>
+    readFileSync(join(FIXTURES, 'claude-2.1.316-permission-bash-curl.txt'), 'utf8')
+  const widest = (screen: string) => Math.max(...screen.split('\r\n').map((l) => [...l].length))
+  const renderPermission = (menu: ReturnType<typeof gateMenuByStatus>) => {
     transcript.messages = parseChatMessages(sessionChatJsonl())
     const { container } = render(
       createElement(ChatView, {
@@ -225,6 +215,68 @@ describe('transcript sintético da visão Chat (parser real)', () => {
     )
     const card = within(container).getByTestId('permission-card')
     expect(card.getAttribute('data-pending')).toBe('true')
+    return card
+  }
+
+  it('a .ansi do 2.1.286 (80 colunas) despejada a 55 perde o comando: por isso a tela vai na largura do pane', async () => {
+    const ansi = readFileSync(join(FIXTURES, 'claude-2.1.286-permission-bash.ansi'), 'utf8')
+    const at80 = await scanScreen(ansi, 80)
+    expect(at80?.request?.command).toBe('touch permissao-fixture.txt')
+    expect(permissionView(at80!).command).toBe('touch permissao-fixture.txt')
+
+    const at55 = await scanScreen(ansi, 55)
+    expect(at55?.kind).toBe('permission')
+    expect(at55?.request?.command).toBeUndefined()
+    const view = permissionView(at55!)
+    expect(view.notes).toEqual(['/', 'Create empty fixture file', 'touch permissao-fixture.txt'])
+    expect(view.always.map((a) => a.scope)).toEqual(['permitir acesso a /tmp/claude-1000/'])
+  })
+
+  it('a permissão em 50 colunas (pane de 1600 px) chega ao card com comando, descrição e as 3 opções', async () => {
+    // Referência: a captura inteira lida a 120 colunas, como o app a lê da CLI real.
+    const ref = permissionView(parseTuiMenu(permCapture())!)
+    expect(ref.command).toBe('curl -sI https://example.com')
+    const wide = narrowPermissionScreen(permCapture(), 50)
+    expect(widest(wide)).toBeLessThanOrEqual(50)
+    for (const cols of [50, 55, 60, 120]) {
+      const menu = await scanScreen(wide, cols)
+      expect(menu?.kind, `cols=${cols}`).toBe('permission')
+      expect(menu?.options.map((o) => o.label)).toEqual([
+        'Yes',
+        'Yes, and don’t ask again for: curl *',
+        'No',
+      ])
+      const view = permissionView(menu!)
+      expect(view.command, `cols=${cols}`).toBe(ref.command)
+      expect(view.description).toBe(ref.description)
+      expect(view.description).toBe('Fetch HTTP headers from example.com')
+      expect(view.notes).toEqual(ref.notes)
+      expect(view.always.map((a) => a.scope)).toEqual(ref.always.map((a) => a.scope))
+      expect(view.always.map((a) => a.scope)).toEqual(['não perguntar de novo para curl *'])
+      expect(view.approve?.optionLabel).toBe('Yes')
+      expect(view.deny?.optionLabel).toBe('No')
+    }
+
+    const card = renderPermission(await scanScreen(wide, 55))
+    expect(within(card).getByTestId('permission-command').textContent).toContain(
+      'curl -sI https://example.com',
+    )
+    expect(within(card).getByTestId('permission-approve')).toBeTruthy()
+    expect(within(card).getByTestId('permission-always')).toBeTruthy()
+    expect(within(card).getByTestId('permission-deny')).toBeTruthy()
+  })
+
+  it('a permissão em 12 colunas (pane de 900 px) é lida como pendente pela cadeia do Terminal', async () => {
+    const narrow = narrowPermissionScreen(permCapture(), 12)
+    expect(widest(narrow)).toBeLessThanOrEqual(12)
+    for (const cols of [12, 13, 14, 16, 55]) {
+      const menu = await scanScreen(narrow, cols)
+      expect(menu?.kind, `cols=${cols}`).toBe('permission')
+      expect(menu?.question, `cols=${cols}`).toMatch(/Do you want to proceed\?/)
+      expect(menu?.options.map((o) => o.label)).toEqual(['Yes', 'No'])
+      expect(menu?.request?.tool).toBe('Bash')
+    }
+    const card = renderPermission(await scanScreen(narrow, 13))
     expect(within(card).getByTestId('permission-approve')).toBeTruthy()
     expect(within(card).getByTestId('permission-deny')).toBeTruthy()
   })

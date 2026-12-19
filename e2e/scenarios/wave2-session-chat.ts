@@ -15,17 +15,17 @@
 //   ainda inexistente (chat-transcript-service.ts, startTailPoll);
 // - permissão e pergunta pendentes: tela real da CLI que o stub desenha no PTY ao
 //   receber uma linha com PEDE-PERMISSAO (o arquivo da tela é trocado antes de cada
-//   pedido: permissão 2.1.286, permissão 2.1.316 em 12 colunas para o pane de 900 px,
-//   ou pergunta 2.1.317 estreitada). O stub não redesenha na largura nova: a permissão
-//   estreita é desenhada já a 900; a pergunta, larga e depois estreitada. Quem fica
-//   sem card pula hover e foco com nota;
+//   pedido: permissão 2.1.316 na largura do pane, 50 ou 12 colunas, ou pergunta
+//   2.1.317 estreitada). O stub não redesenha na largura nova: a permissão é desenhada
+//   já na largura medida; a pergunta, larga e depois estreitada. Quem fica sem card
+//   pula hover e foco com nota;
 // - permissão enviada: o stub espera 3 s antes de limpar a tela depois do dígito
 //   (patch no script gerado, só no sandbox), o que segura o card "Enviado".
 //
 // Rodar (com out/ buildado e nativos na ABI do Electron), sem pipe na saída:
 //   npx tsx e2e/scenarios/wave2-session-chat.ts > <log> 2>&1
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator } from 'playwright'
@@ -60,17 +60,19 @@ const WIDTHS = [
   { tag: '900', w: 900, h: 1000 },
   { tag: 'cheia', w: 1600, h: 1000 },
 ] as const
+type Width = (typeof WIDTHS)[number]
 const ACT = 8000
 const CHAT_REPO = 'demo-chat'
 const FIXTURES = join(REPO_ROOT, 'shared/tui/__fixtures__')
-const PERM_FIXTURE = join(FIXTURES, 'claude-2.1.286-permission-bash.ansi')
 // A captura .ansi da pergunta tem 120 colunas e saltos até a coluna 108: no pane do chat
 // ela quebrava e o parser não a reconhecia. O stub desenha a versão estreita da mesma tela.
 const QUESTION_FIXTURE = join(FIXTURES, 'claude-2.1.317-question-multi-other.txt')
-// A 900 px com 3 panes o pane do chat tem ~13-14 colunas. A permissão vai desenhada
-// já nessa largura, numa versão de 12 colunas da captura do 2.1.316; o .ansi largo
-// quebraria no reflow e a releitura da tela não o reconheceria mais.
-const PERM_NARROW_SOURCE = join(FIXTURES, 'claude-2.1.316-permission-bash-curl.txt')
+// A permissão vai desenhada já na largura do pane, como a CLI real redesenharia: com 3
+// panes, ~55 colunas a 1600 px e ~13-14 a 900 px. A captura do 2.1.316 (com "Sempre
+// permitir") sai em 50 e em 12 colunas; uma tela mais larga que o pane quebra no xterm
+// e o card perde o comando e o escopo (narrowPermissionScreen).
+const PERM_SOURCE = join(FIXTURES, 'claude-2.1.316-permission-bash-curl.txt')
+const permCols = (W: Width) => (W.tag === 'cheia' ? 50 : 12)
 // Largura em que o stub desenha o resto: ele não redesenha no SIGWINCH. A pergunta não
 // cabe em 13 colunas (só "4. Type something" tem 17), então é desenhada larga e
 // estreitada; a 900 ela só fica enquanto ninguém reler a tela (ver prepareDecision).
@@ -106,9 +108,10 @@ for (const r of REPOS) {
 const fake = createFakeHome({ parentDir: SANDBOX })
 // A tela que o stub desenha no próximo PEDE-PERMISSAO: o cenário troca o arquivo.
 const LIVE_SCREEN = join(SANDBOX, 'tela-viva.ansi')
-copyFileSync(PERM_FIXTURE, LIVE_SCREEN)
 const QUESTION_SCREEN = narrowQuestionScreen(readFileSync(QUESTION_FIXTURE, 'utf8'))
-const PERM_NARROW_SCREEN = narrowPermissionScreen(readFileSync(PERM_NARROW_SOURCE, 'utf8'))
+const permScreen = (W: Width) =>
+  narrowPermissionScreen(readFileSync(PERM_SOURCE, 'utf8'), permCols(W))
+writeFileSync(LIVE_SCREEN, permScreen(DRAW))
 const roomStub = writeRoomClaudeStub(fake, LIVE_SCREEN)
 const ANSWER_BRANCH = '[1-9]) menu=0;'
 const stubSrc = readFileSync(roomStub, 'utf8')
@@ -426,20 +429,16 @@ async function resetStub() {
   await writePty(chatSession!.id, '1')
   await waitFor('stub fora do menu', async () => (await chatStatus()) === 'idle', 15_000)
 }
-// Pede uma tela de decisão ao stub e espera o card pendente.
-async function requestDecision(
-  kind: 'permissao' | 'pergunta',
-  narrow: boolean,
-): Promise<boolean> {
+// Pede uma tela de decisão ao stub e espera o card pendente. A permissão sai na
+// largura do pane em que vai ser desenhada.
+async function requestDecision(kind: 'permissao' | 'pergunta', drawAt: Width): Promise<boolean> {
   await resetStub()
-  if (kind === 'pergunta') writeFileSync(LIVE_SCREEN, QUESTION_SCREEN)
-  else if (narrow) writeFileSync(LIVE_SCREEN, PERM_NARROW_SCREEN)
-  else copyFileSync(PERM_FIXTURE, LIVE_SCREEN)
+  writeFileSync(LIVE_SCREEN, kind === 'pergunta' ? QUESTION_SCREEN : permScreen(drawAt))
   await writePty(chatSession!.id, `${kind === 'permissao' ? PERM_LINE : QUESTION_LINE}\r`)
   return waitFor(`${kind} pendente`, () => pendingCard(kind), 25_000)
 }
 // Cada combinação parte do zero: o stub sai do menu e desenha a tela de novo. A
-// permissão estreita é desenhada já na largura medida; o resto, com o pane largo
+// permissão é desenhada já na largura medida; a pergunta, com o pane largo
 // (DRAW), e só depois a janela vai para a largura medida. Estreitada, a tela larga
 // quebra no reflow: o tick de atividade do main relê o espelho headless já
 // redimensionado (session-activity.ts, tui-menu-watch.ts) e, quando o status muda, o
@@ -449,21 +448,21 @@ async function requestDecision(
 const decisionLog: Array<Record<string, unknown>> = []
 async function prepareDecision(
   kind: 'permissao' | 'pergunta',
-  W: { w: number; h: number },
+  W: Width,
   at: string,
 ): Promise<boolean> {
-  const narrow = kind === 'permissao' && W.w !== DRAW.w
-  const drawAt = narrow ? W : DRAW
+  const drawAt = kind === 'permissao' ? W : DRAW
   for (let attempt = 1; attempt <= 2; attempt++) {
     await setWin(drawAt.w, drawAt.h)
-    const drawn = await requestDecision(kind, narrow)
+    const drawn = await requestDecision(kind, drawAt)
     let kept = drawn
     if (drawn && W.w !== drawAt.w) {
       await setWin(W.w, W.h)
       await sleep(1500)
       kept = await pendingCard(kind).catch(() => false)
     }
-    decisionLog.push({ at, kind, attempt, tela: narrow ? 'estreita' : 'larga', drawn, kept })
+    const tela = kind === 'permissao' ? `${permCols(drawAt)} colunas` : 'larga'
+    decisionLog.push({ at, kind, attempt, tela, drawn, kept })
     if (kept) return true
   }
   if (W.w !== DRAW.w) await setWin(W.w, W.h)
