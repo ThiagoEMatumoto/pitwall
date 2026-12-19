@@ -1,7 +1,7 @@
 // Capturas para a revisão de design da Wave 2 (visão Chat da Sessão): prosa,
 // ferramentas (isolada e em grupo), cards de decisão pendentes e respondidos,
 // hover, foco de teclado, menção no composer e o Pista recolhido/expandido, nos
-// temas Vácuo (slate) e Claro (paper), a 900 px e na largura cheia (1600).
+// cinco temas, a 900 px e na largura cheia (1600).
 // DR_THEMES=slate limita os temas; DR_OUT muda a pasta de saída.
 //
 // Perfil LIMPO, como wave2-design-review.ts: um boot de bootstrap cria o app.db
@@ -53,6 +53,9 @@ mkdirSync(OUT, { recursive: true })
 mkdirSync(UD, { recursive: true })
 const ALL_THEMES = [
   { id: 'slate', name: 'vacuo' },
+  { id: 'forest', name: 'sinal' },
+  { id: 'ocean', name: 'gelo' },
+  { id: 'ember', name: 'papaia' },
   { id: 'paper', name: 'claro' },
 ] as const
 const THEMES = process.env.DR_THEMES

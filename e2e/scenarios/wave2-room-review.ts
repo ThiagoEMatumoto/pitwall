@@ -1,6 +1,6 @@
 // Capturas para a revisão de design da Room redesenhada (Wave 2, 43ba9e8..d35a050):
-// Room inteira com o cartão "Sua vez" aberto nos temas Vácuo (slate) e Claro
-// (paper), a 900 px e na largura cheia; close do cartão; menu "…" aberto; tile da
+// Room inteira com o cartão "Sua vez" aberto nos cinco temas,
+// a 900 px e na largura cheia; close do cartão; menu "…" aberto; tile da
 // mãe com o disclosure "anteriores" fechado e aberto; anel de foco por TECLADO nos
 // 3 contêineres da Room e no gatilho "…" do cartão aberto (tema escuro); Pista
 // expandido com a Room ao fundo. A 900 px, fila, filhas e mãe não podem se cobrir.
@@ -37,6 +37,9 @@ mkdirSync(UD, { recursive: true })
 // Ids de src/lib/themes.ts (PRESETS) e o nome curto dos arquivos (os do wave2-design-review).
 const THEMES = [
   { id: 'slate', name: 'vacuo' },
+  { id: 'forest', name: 'sinal' },
+  { id: 'ocean', name: 'gelo' },
+  { id: 'ember', name: 'papaia' },
   { id: 'paper', name: 'claro' },
 ] as const
 const DARK = THEMES[0]

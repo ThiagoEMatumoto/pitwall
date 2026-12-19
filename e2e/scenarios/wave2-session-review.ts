@@ -1,7 +1,7 @@
 // Capturas para a revisão de design da Wave 2, trilha Sessão (PR #385): o
 // SessionHeader como faixa de telemetria, o segmented Chat/Terminal, a aba do
 // dock com o badge Codex, o ponto de "Aguardando você" e a seleção do xterm,
-// nos temas Vácuo (escuro) e Claro.
+// nos cinco temas do Pitwall.
 //
 // Por tema, Fase A, uma pane ("demo-espera", aguardando você, Opus 5.5 com contexto):
 //   hero na janela de 1600 px; segmented em repouso, hover, foco de teclado e
@@ -52,6 +52,9 @@ mkdirSync(OUT, { recursive: true })
 mkdirSync(UD, { recursive: true })
 const ALL_THEMES = [
   { id: 'slate', name: 'vacuo' },
+  { id: 'forest', name: 'sinal' },
+  { id: 'ocean', name: 'gelo' },
+  { id: 'ember', name: 'papaia' },
   { id: 'paper', name: 'claro' },
 ] as const
 const THEMES = process.env.DR_THEMES
