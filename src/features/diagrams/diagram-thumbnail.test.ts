@@ -82,7 +82,9 @@ describe("renderThumbnail", () => {
 });
 
 it("encaixa o panorama sem distorcer e preserva a margem de um quadro comum", () => {
-  const { h, w } = thumbnailFrame(480, 27);
+  const { x, h, w } = thumbnailFrame(480, 27);
+  expect(x).toBe(16);
+  expect(thumbnailFrame(100, 200).x).toBe(173);
   expect(h).toBeGreaterThanOrEqual(150);
   expect(w / h).toBeCloseTo(480 / 27);
   expect(thumbnailFrame(480, 240).x).toBe(16);

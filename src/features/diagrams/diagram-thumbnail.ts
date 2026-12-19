@@ -25,14 +25,14 @@ export function diagramExportState(tokens = getCurrentThemeTokens()) {
     : { exportWithDarkMode: true, exportBackground: false };
 }
 
-// Miniaturas panorâmicas mostram um detalhe central, sem deformar os traços.
+// Em panoramas, preserve o início do fluxo. Centralizar pode mostrar só a seta entre nós.
 // A cena salva e a exportação manual continuam inteiras.
 export function thumbnailFrame(width: number, height: number) {
   const maxWidth = THUMBNAIL_MAX_PX - 32;
   const scale = Math.max(150 / height, Math.min(maxWidth / width, 268 / height));
   const w = width * scale;
   const h = height * scale;
-  return { x: (THUMBNAIL_MAX_PX - w) / 2, y: (300 - h) / 2, w, h };
+  return { x: Math.max(16, (THUMBNAIL_MAX_PX - w) / 2), y: (300 - h) / 2, w, h };
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
