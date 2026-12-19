@@ -16,7 +16,7 @@ export function statusDotView(status: SessionActivity['status'] | undefined): St
     case 'working':
       return { label: 'Trabalhando', className: 'text-accent', pulse: true }
     case 'waiting':
-      return { label: 'Aguardando você', className: 'text-warning' }
+      return { label: 'Aguardando você', className: 'text-flag-attention' }
     case 'idle':
       return { label: 'Ocioso', className: 'text-text-dim' }
     case 'starting':

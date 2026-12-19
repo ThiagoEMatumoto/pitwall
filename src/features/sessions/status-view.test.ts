@@ -11,10 +11,10 @@ describe('statusDotView', () => {
     })
   })
 
-  it('waiting → warning label', () => {
+  it('waiting → the attention flag hue (warning is for real errors)', () => {
     expect(statusDotView('waiting')).toEqual({
       label: 'Aguardando você',
-      className: 'text-warning',
+      className: 'text-flag-attention',
     })
   })
 
