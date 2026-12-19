@@ -28,6 +28,7 @@ import {
   lastUserPrompt,
   readLastPrompt,
   readFirstPrompt,
+  retryFirstPrompt,
   resolvePurpose,
   summarizeSessionTitle,
   summarizeWhereLeftOff,
@@ -258,6 +259,18 @@ describe('readLastPrompt — fim do transcript', () => {
 
 describe('readFirstPrompt — transcript JSONL em disco', () => {
   const lookup = (id: string) => paths.get(id) ?? null
+
+  it('uma escrita depois do miss encontra o primeiro pedido mesmo fora da cauda', async () => {
+    const file = join(dir, 'late-full.jsonl')
+    writeFileSync(file, '')
+    paths.set('late-full', file)
+    expect(readFirstPrompt('late-full', true, lookup)).toBeNull()
+    writeFileSync(file, REAL_SHAPES + '\n' + 'x'.repeat(300_000))
+    expect(await retryFirstPrompt('late-full', file)).toBe('found')
+    expect(readFirstPrompt('late-full', true, lookup)).toMatch(/^Migrar o checkout/)
+    writeFileSync(file, 'x'.repeat(300_000))
+    expect(await retryFirstPrompt('late-none-full', file)).toBe('full')
+  })
 
   it('lê o 1º prompt do arquivo e cacheia por sessão (positivo permanente)', () => {
     const file = join(dir, 'cc-a.jsonl')

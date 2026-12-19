@@ -6,7 +6,8 @@
 //
 // "Onde parei" é sob demanda (botão Resumir): claude -p só-texto sobre o último
 // pedido do usuário + o que o agente respondeu depois. Nunca em massa — custo.
-import { openSync, readSync, closeSync, readFileSync, fstatSync } from 'node:fs'
+import { open, readFile } from 'node:fs/promises'
+import { openSync, readSync, closeSync, fstatSync } from 'node:fs'
 import type { ChatMessage } from '../../../shared/types/chat'
 import { isHandoffWakeEnvelope } from '../../../shared/handoff-wake-envelope'
 import { isHandoffAnswerEnvelope } from '../../../shared/handoff-answer-envelope'
@@ -245,6 +246,28 @@ export function readFirstPrompt(
   return prompt
 }
 
+// Uma escrita real pode trazer o primeiro pedido antes de expirar o cache
+// negativo. Leia apenas o início. Uma vez cheio, o prefixo do JSONL não
+// muda em novos appends e o observador pode parar de consultá-lo.
+export async function retryFirstPrompt(
+  ccSessionId: string,
+  path: string,
+): Promise<'found' | 'pending' | 'full'> {
+  if (found.has(ccSessionId)) return 'found'
+  const fd = await open(path, 'r')
+  try {
+    const buf = Buffer.alloc(HEAD_BYTES)
+    const { bytesRead } = await fd.read(buf, 0, buf.length, 0)
+    const prompt = firstUserPrompt(parseChatMessages(buf.subarray(0, bytesRead).toString('utf8')))
+    if (!prompt) return bytesRead === HEAD_BYTES ? 'full' : 'pending'
+    found.set(ccSessionId, prompt)
+    missed.delete(ccSessionId)
+    return 'found'
+  } finally {
+    await fd.close()
+  }
+}
+
 export function forgetFirstPrompt(ccSessionId: string): void {
   found.delete(ccSessionId)
   missed.delete(ccSessionId)
@@ -350,7 +373,7 @@ export async function summarizeWhereLeftOff(
   try {
     let excerpt: string | null
     try {
-      excerpt = whereLeftOffExcerpt(parseChatMessages(readFileSync(path, 'utf8')))
+      excerpt = whereLeftOffExcerpt(parseChatMessages(await readFile(path, 'utf8')))
     } catch {
       return { ok: false, error: 'Falha ao ler o transcript da sessão.' }
     }
