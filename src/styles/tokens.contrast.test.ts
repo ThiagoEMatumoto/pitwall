@@ -240,12 +240,18 @@ describe('primary button: focus ring and disabled state', () => {
     expect(COMPONENTS_CSS).toMatch(
       /\.pw-btn-primary:focus-visible\s*\{\s*outline-color: var\(--button-primary-focus-ring\);/,
     )
-    expect(COMPONENTS_CSS).toMatch(
-      /\.pw-btn-primary:disabled\s*\{\s*background: var\(--button-disabled-fill\);/,
-    )
     const disabledRule = /\.pw-btn:disabled\s*\{([^}]*)\}/.exec(COMPONENTS_CSS)?.[1] ?? ''
     expect(disabledRule).toMatch(/color: var\(--button-disabled-text\);/)
     expect(disabledRule).not.toMatch(/opacity/)
+    // As variantes com fundo ou borda viram o mesmo chip neutro, sem borda.
+    const fillRule = /([^{}]+)\{([^}]*background: var\(--button-disabled-fill\);[^}]*)\}/.exec(
+      COMPONENTS_CSS,
+    )
+    expect(fillRule, 'rule with background: var(--button-disabled-fill)').not.toBeNull()
+    for (const variant of ['primary', 'secondary', 'destructive']) {
+      expect(fillRule![1]).toContain(`.pw-btn-${variant}:disabled`)
+    }
+    expect(fillRule![2]).toMatch(/border-color: transparent;/)
   })
 
   for (const preset of PRESETS) {

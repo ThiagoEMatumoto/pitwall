@@ -34,25 +34,30 @@ describe('hero: "você." sobre o fundo da Home', () => {
     expect(onHomeBackground(id, heroYouColor)).toBeGreaterThanOrEqual(AA)
   })
 
-  // Medido: 5.77:1 sobre bg.
-  it('Claro: sublinhado em flag-attention ≥3:1', () => {
-    expect(onHomeBackground('paper', (p) => p.tokens['flag-attention'])).toBeGreaterThanOrEqual(
-      NON_TEXT,
-    )
+  // Medido: 3.28:1 sobre bg (o sublinhado é marca: flag-attention-fill).
+  it('Claro: sublinhado em flag-attention-fill ≥3:1', () => {
+    expect(
+      onHomeBackground('paper', (p) => p.tokens['flag-attention-fill']),
+    ).toBeGreaterThanOrEqual(NON_TEXT)
   })
 })
 
-// O card usa material-elevated (= surface-2); a atenção fica só no ponto e o
+// O card usa material-elevated (surface-2 nos escuros, surface no Claro): mede
+// contra os dois. A atenção fica só no ponto (marca, flag-attention-fill) e o
 // rótulo "Sua vez" vai na cor de texto.
 describe('card "Sua vez" sobre material-elevated', () => {
-  // Medido: Vácuo 12.47 · Sinal 11.55 · Gelo 11.36 · Papaia 11.93 · Claro 5.42.
-  it.each(THEMES)('%s: ponto em flag-attention ≥3:1', (_label, id) => {
+  // Medido no pior dos dois: escuros ≥11, Claro 3.08 (surface-2).
+  it.each(THEMES)('%s: ponto em flag-attention-fill ≥3:1', (_label, id) => {
     const t = getPreset(id).tokens
-    expect(contrastRatio(t['flag-attention'], t['surface-2'])).toBeGreaterThanOrEqual(NON_TEXT)
+    for (const surface of [t.surface, t['surface-2']]) {
+      expect(contrastRatio(t['flag-attention-fill'], surface)).toBeGreaterThanOrEqual(NON_TEXT)
+    }
   })
 
   it.each(THEMES)('%s: rótulo na cor de texto ≥4.5:1', (_label, id) => {
     const t = getPreset(id).tokens
-    expect(contrastRatio(t.text, t['surface-2'])).toBeGreaterThanOrEqual(AA)
+    for (const surface of [t.surface, t['surface-2']]) {
+      expect(contrastRatio(t.text, surface)).toBeGreaterThanOrEqual(AA)
+    }
   })
 })

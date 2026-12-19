@@ -38,12 +38,20 @@
   }
 
   /* Desabilitado: neutro (tokens --button-disabled-* em tokens.css), nunca a cor
-     da variante desbotada. O primário perde o accent e ganha fundo neutro; os
-     com borda trocam a borda colorida pela neutra. Contraste em
-     tokens.contrast.test.ts. */
+     da variante desbotada. Primário, secundário e destrutivo viram o mesmo chip
+     de fundo neutro, sem borda: só mudar o texto deixava o secundário (e o ghost
+     legado, que é secundário com text-dim) igual ao habilitado. O ghost, sem
+     fundo, só esmaece. Contraste em tokens.contrast.test.ts. */
   .pw-btn:disabled {
     cursor: not-allowed;
     color: var(--button-disabled-text);
+  }
+
+  .pw-btn-primary:disabled,
+  .pw-btn-secondary:disabled,
+  .pw-btn-destructive:disabled {
+    border-color: transparent;
+    background: var(--button-disabled-fill);
   }
 
   /* Linha justa (14px, não os 16px do token label): controle de uma linha só, e
@@ -69,10 +77,6 @@
     border-color: transparent;
     color: var(--button-primary-text);
     background: var(--button-primary-fill);
-  }
-
-  .pw-btn-primary:disabled {
-    background: var(--button-disabled-fill);
   }
 
   /* Sobre o accent-solid o anel accent sumia: aqui ele vai na cor do texto. */
@@ -119,10 +123,6 @@
   .pw-btn-destructive {
     border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
     color: var(--color-danger);
-  }
-
-  .pw-btn-destructive:disabled {
-    border-color: var(--color-border);
   }
 
   .pw-btn-destructive:enabled:hover {

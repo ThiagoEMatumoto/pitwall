@@ -42,7 +42,7 @@ export function YourTurnCard() {
         <span
           aria-hidden
           data-testid="your-turn-dot"
-          className="size-g2 shrink-0 rounded-full bg-flag-attention"
+          className="size-g2 shrink-0 rounded-full bg-flag-attention-fill"
         />
         <span className="truncate">Sua vez{item.projectName ? ` · ${item.projectName}` : ''}</span>
         <span className="flex-1" />

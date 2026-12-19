@@ -112,7 +112,7 @@ describe('Home — "espera você" é a fila única (o número da TitleBar)', () 
       'text-flag-attention',
       'in-data-[scheme=light]:text-[var(--color-text)]',
       'in-data-[scheme=light]:underline',
-      'in-data-[scheme=light]:decoration-flag-attention',
+      'in-data-[scheme=light]:decoration-flag-attention-fill',
     )
   })
 
@@ -275,7 +275,7 @@ describe('Home — torre de tempos e "sua vez" sobre a fila real', () => {
     expect(card).toHaveClass('material-elevated', 'shadow-elevation-2')
     expect(card).not.toHaveAttribute('style')
     expect(card.innerHTML).not.toMatch(/text-flag-attention/)
-    expect(screen.getByTestId('your-turn-dot')).toHaveClass('bg-flag-attention')
+    expect(screen.getByTestId('your-turn-dot')).toHaveClass('bg-flag-attention-fill')
     unmount()
 
     publish([{ id: 'M', status: 'working', scan: null }])
