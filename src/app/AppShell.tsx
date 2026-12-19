@@ -10,6 +10,7 @@ import {
 } from 'dockview'
 import { FolderTree, PanelLeftOpen } from 'lucide-react'
 import { Sidebar } from './Sidebar'
+import { useSessionPanels } from './useSessionPanels'
 import { startAreaHistory } from './area-history'
 import { handleDockKeys } from './dock-keys'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -205,8 +206,8 @@ export function AppShell() {
   useMaybeUndeliveredToasts()
   usePrefetchLazyAreas()
   const area = useAppStore((s) => s.area)
-  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
+  const savedSidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const toggleSavedSidebar = useAppStore((s) => s.toggleSidebar)
   const panes = useAppStore((s) => s.panes)
   const closePane = useAppStore((s) => s.closePane)
   const openSession = useAppStore((s) => s.openSession)
@@ -232,6 +233,11 @@ export function AppShell() {
   const [newSessionOpen, setNewSessionOpen] = useState(false)
   const overrides = useKeybindingsStore((s) => s.overrides)
   const projectsView = useProjectsViewStore((s) => s.view)
+  const sessionPanels = useSessionPanels(
+    area === 'projects' && projectsView === 'terminals' && panes.length > 0,
+  )
+  const sidebarCollapsed = sessionPanels?.projects.collapsed ?? savedSidebarCollapsed
+  const toggleSidebar = sessionPanels?.projects.toggle ?? toggleSavedSidebar
   useLeaveMapOnSessionFocus()
   const loadKeybindings = useKeybindingsStore((s) => s.load)
   // A pilha de toasts encosta na direita — onde o Crew Dock vive. Recua pela
@@ -1007,7 +1013,7 @@ export function AppShell() {
 
   return (
     <div className="flex h-full w-full overflow-hidden">
-      <Sidebar onOpenSettings={() => setSettingsOpen(true)} />
+      <Sidebar temporary={sessionPanels?.navigation} onOpenSettings={() => setSettingsOpen(true)} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar onOpenPalette={() => setPaletteOpen(true)} projectFocus={projectFocus} />
@@ -1044,15 +1050,15 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={toggleSidebar}
-                  title="Expandir barra lateral"
-                  aria-label="Expandir barra lateral"
+                  title="Expandir lista de projetos"
+                  aria-label="Expandir lista de projetos"
                   className="flex size-g7 items-center justify-center rounded-control text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-[var(--color-fill-hover)] hover:text-[var(--color-text)] focus-ring"
                 >
                   <Icon as={PanelLeftOpen} size={16} />
                 </button>
               </div>
             ) : (
-              <ProjectsSidebar />
+              <ProjectsSidebar onCollapse={toggleSidebar} />
             ))}
 
           {/* Só opacidade: o fade reinicia quando o `hidden` sai, sem remontar nada. */}

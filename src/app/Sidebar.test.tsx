@@ -57,6 +57,17 @@ describe('Sidebar', () => {
     },
   )
 
+  it('reabrir a barra compacta não grava nem substitui a preferência da janela larga', () => {
+    useShellSidebarStore.setState({ collapsed: false, loaded: true })
+    const temporary = { collapsed: true, toggle: vi.fn() }
+    const { rerender } = render(<Sidebar onOpenSettings={() => {}} temporary={temporary} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir barra lateral' }))
+    expect(temporary.toggle).toHaveBeenCalledOnce()
+    expect(prefs.has(SIDEBAR_COLLAPSED_KEY)).toBe(false)
+    rerender(<Sidebar onOpenSettings={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Recolher barra lateral' })).toBeInTheDocument()
+  })
+
   it('mostra as 12 áreas atuais, nas 4 seções e na ordem do contrato', () => {
     render(<Sidebar onOpenSettings={() => {}} />)
     const order = (section: string) =>

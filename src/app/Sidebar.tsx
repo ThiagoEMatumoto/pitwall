@@ -25,13 +25,16 @@ export function logoState(waiting: number): PitwallLogoState {
 
 interface Props {
   onOpenSettings: () => void
+  temporary?: { collapsed: boolean; toggle: () => void }
 }
 
-export function Sidebar({ onOpenSettings }: Props) {
+export function Sidebar({ onOpenSettings, temporary }: Props) {
   const area = useAppStore((s) => s.area)
   const setArea = useAppStore((s) => s.setArea)
-  const collapsed = useShellSidebarStore((s) => s.collapsed)
-  const toggle = useShellSidebarStore((s) => s.toggle)
+  const savedCollapsed = useShellSidebarStore((s) => s.collapsed)
+  const toggleSaved = useShellSidebarStore((s) => s.toggle)
+  const collapsed = temporary?.collapsed ?? savedCollapsed
+  const toggle = temporary?.toggle ?? toggleSaved
   const waitingCount = useWaitingCount()
   // O mesmo "N sua vez" da toolbar (a fila do Alt+A inteira): a Room é onde ele se resolve.
   const needsYou = attentionCount(useAttentionQueue())

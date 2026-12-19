@@ -255,7 +255,7 @@ export function PistaCard({
       ) : (
         <div className="relative flex min-w-0 flex-1 items-stretch gap-g2">
           {bar}
-          <div className="flex min-w-0 flex-1 flex-col justify-center gap-g0h">
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-g1">
             <div className="flex min-w-0 items-center gap-g2">
               {identity}
               <SessionFeatureChip sessionId={item.id} density="dot" />

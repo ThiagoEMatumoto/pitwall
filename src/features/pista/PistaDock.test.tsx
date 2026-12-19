@@ -805,6 +805,8 @@ describe('Pista — filhas em segundo plano', () => {
     const chip = screen.getByTestId('strip-background-children')
     expect(chip).toHaveTextContent('↳ 1 em 2º plano')
     expect(chip.dataset.waiting).toBe('true')
+    expect(screen.getByTestId('pista-count')).toHaveTextContent(/^02$/)
+    expect(screen.getByTestId('pista-toggle')).toHaveAccessibleName(/2 sessões e 1 em segundo plano/)
     expect(order()).toEqual(['mae', '2º plano', 'outra'])
 
     fireEvent.click(chip)
@@ -1175,7 +1177,7 @@ describe('Pista — dock', () => {
     setup()
     const dock = screen.getByTestId('pista-dock')
     const reserve = dock.parentElement!
-    expect(reserve).toHaveClass('relative', 'mx-g3', 'mb-g3')
+    expect(reserve).toHaveClass('relative', 'mx-g3', 'mb-g3', 'pt-g2')
     const sizer = reserve.firstElementChild!
     expect(sizer).toHaveAttribute('aria-hidden', 'true')
     expect(sizer).toHaveClass('invisible', 'box-content', 'h-g8', 'border', 'p-g2')
@@ -1217,6 +1219,7 @@ describe('Pista — dock', () => {
     setup()
     const header = screen.getByTestId('pista-toggle')
     expect(header).toHaveTextContent(/^Pista04$/)
+    expect(header).toHaveAccessibleName('Recolher o Pista · 4 sessões')
     expect(within(header).getByText('Pista')).toHaveClass('text-label', 'font-semibold')
     expect(within(header).getByTestId('pista-count')).toHaveClass(
       'text-label',

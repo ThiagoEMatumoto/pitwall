@@ -45,11 +45,10 @@ import type {
 // pega um repo que sumiu do disco (via sync) sem depender de reiniciar o app.
 const MISSING_POLL_MS = 10_000
 
-export function ProjectsSidebar() {
+export function ProjectsSidebar({ onCollapse }: { onCollapse: () => void }) {
   const { projects, create, update, remove, reorder } = useProjects()
   const activeProjectId = useAppStore((s) => s.activeProjectId)
   const setActiveProject = useAppStore((s) => s.setActiveProject)
-  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const openQuickSession = useAppStore((s) => s.openQuickSession)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Project | null>(null)
@@ -181,8 +180,9 @@ export function ProjectsSidebar() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={toggleSidebar}
-            title="Recolher barra lateral"
+            onClick={onCollapse}
+            title="Recolher lista de projetos"
+            aria-label="Recolher lista de projetos"
             className="-ml-1 rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
           >
             <Icon as={PanelLeftClose} size={16} />
