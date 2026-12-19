@@ -31,6 +31,8 @@ export const COLOR_TOKENS = [
   'info',
   'violet',
   'flag-attention',
+  'flag-attention-fill',
+  'on-flag-attention',
   'flag-running',
   'flag-error',
 ] as const

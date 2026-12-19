@@ -17,6 +17,8 @@ export type ThemeTokenKey =
   | 'danger'
   | 'info'
   | 'flag-attention'
+  | 'flag-attention-fill'
+  | 'on-flag-attention'
   | 'flag-running'
   | 'flag-error'
 
@@ -65,18 +67,24 @@ const SEMANTIC_DARK = {
 // src/styles/tokens.contrast.test.ts. Valores do mockup aprovado. flag-error
 // como texto só em superfície opaca; no floating, só ponto/ícone/borda com
 // rótulo em cor de texto ao lado (regra em src/styles/tokens.css).
+// flag-attention é a atenção como TEXTO; flag-attention-fill é a mesma atenção
+// como marca ou preenchimento (ponto, barra, borda, badge), sempre com texto em
+// on-flag-attention por cima. Nos escuros as duas são o mesmo amarelo; no Claro
+// diferem (ver o comentário do claro).
 const FLAGS_DARK = {
   'flag-attention': '#FFD23F',
+  'flag-attention-fill': '#FFD23F',
   'flag-running': '#2FE38B',
   'flag-error': '#FF3D5A',
 } as const
 
-type BaseTokens = Omit<ThemeTokens, 'accent-solid' | 'on-accent-solid'>
+type BaseTokens = Omit<ThemeTokens, 'accent-solid' | 'on-accent-solid' | 'on-flag-attention'>
 
 // Temas em que o próprio accent já passa como preenchimento do primário, com
-// texto em bg (como antes do accent-solid existir).
+// texto em bg (como antes do accent-solid existir). Nos escuros o texto sobre a
+// bandeira amarela também é o bg.
 function withAccentFill(t: BaseTokens): ThemeTokens {
-  return { ...t, 'accent-solid': t.accent, 'on-accent-solid': t.bg }
+  return { ...t, 'accent-solid': t.accent, 'on-accent-solid': t.bg, 'on-flag-attention': t.bg }
 }
 
 const vacuo: ThemeTokens = {
@@ -93,6 +101,7 @@ const vacuo: ThemeTokens = {
   'on-accent-solid': PITWALL_ORANGE_INK,
   ...SEMANTIC_DARK,
   ...FLAGS_DARK,
+  'on-flag-attention': '#07070A',
 }
 
 const sinal = withAccentFill({
@@ -137,8 +146,12 @@ const papaia = withAccentFill({
 // Claro: o pior caso do vidro (texto escuro atrás do floating) escurece o fundo,
 // então toda cor de texto precisa de ~6:1 sobre branco. text-dim é mais escuro
 // que o usual porque o text-hero-dim (mistura fixa com bg em tokens.css) tem de
-// ficar ≥3:1 sobre surface-2. Bandeiras: amarelo vira oliva e verde vira
-// verde-petróleo para passar AA e manter ΔE dos laranjas e do warning.
+// ficar ≥3:1 sobre surface-2. Bandeiras: verde vira verde-petróleo para passar
+// AA e manter ΔE dos laranjas. A atenção se divide em duas: texto ≥4.5 no pior
+// caso do vidro exige L* ≤ 41, faixa em que todo âmbar é marrom e cai a ΔE < 8
+// do warning (trava ≥15); por isso o TEXTO fica em ouro escuro e as MARCAS e
+// preenchimentos usam um âmbar de verdade (≥3:1 non-text, ΔE ≥17 do warning e
+// ≥20 dos laranjas), com tinta escura por cima (≥4.5).
 const claro: ThemeTokens = {
   bg: '#F5F5F3',
   surface: '#FFFFFF',
@@ -155,7 +168,9 @@ const claro: ThemeTokens = {
   warning: '#935000',
   danger: '#9F2D2D',
   info: '#2F5FAC',
-  'flag-attention': '#686200',
+  'flag-attention': '#725D00',
+  'flag-attention-fill': '#B67C00',
+  'on-flag-attention': '#18171C',
   'flag-running': '#006D5B',
   'flag-error': '#B5174F',
 }

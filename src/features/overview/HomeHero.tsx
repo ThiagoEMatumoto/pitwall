@@ -13,12 +13,13 @@ import { heroCopy, heroStamp } from './home-model'
 
 // Escuros: o "você." em flag-attention (≥4.5:1, home-contrast.test.ts). Claro
 // (data-scheme='light' no <html>): o amarelo escuro do tema fica oliva em 52px,
-// então o texto vai na cor de texto e a atenção num sublinhado fino.
+// então o texto vai na cor de texto e a atenção num sublinhado fino, que é marca
+// (flag-attention-fill, o âmbar).
 const YOU_HIGHLIGHT = cx(
   'text-flag-attention',
   'in-data-[scheme=light]:text-[var(--color-text)]',
   'in-data-[scheme=light]:underline',
-  'in-data-[scheme=light]:decoration-flag-attention',
+  'in-data-[scheme=light]:decoration-flag-attention-fill',
   'in-data-[scheme=light]:decoration-from-font',
   'in-data-[scheme=light]:underline-offset-auto',
 )
