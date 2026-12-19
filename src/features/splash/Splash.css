@@ -225,66 +225,66 @@
   animation: spl-clock var(--spl-clock-ms, 2000ms) linear both;
 }
 
-/* ── full: o logo nasce em --t-reveal ─────────────────────────────────────── */
+/* A marca aparece aos 495 ms e fecha aos 1045 ms. A saída espera o app pintar. */
 
 .spl[data-mode='full'] :is(.spl-camera, .spl-aura, .spl-flash, .spl-bloom, .spl-lockup, .spl-lockup-depth, .spl-wall, .spl-dot, .spl-dot-glow, .spl-word, .spl-shine, .spl-shine-text) {
   will-change: transform, opacity;
 }
 
 .spl[data-mode='full'] .spl-aura {
-  animation: spl-aura 1000ms ease-out calc(var(--t-reveal) - 250ms) both;
+  animation: spl-aura 550ms ease-out calc(var(--t-reveal) - 138ms) both;
 }
 
 .spl[data-mode='full'] .spl-camera {
-  animation: spl-camera 1100ms var(--spl-spring-soft) calc(var(--t-reveal) - 150ms) both;
+  animation: spl-camera 605ms var(--spl-spring-soft) calc(var(--t-reveal) - 82ms) both;
 }
 
 .spl[data-mode='full'] .spl-flash {
-  animation: spl-flash 900ms cubic-bezier(0.2, 0.6, 0.2, 1) calc(var(--t-reveal) - 40ms) both;
+  animation: spl-flash 495ms cubic-bezier(0.2, 0.6, 0.2, 1) calc(var(--t-reveal) - 22ms) both;
 }
 
 .spl[data-mode='full'] .spl-bloom {
-  animation: spl-bloom 800ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--t-reveal) both;
+  animation: spl-bloom 440ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--t-reveal) both;
 }
 
 .spl[data-mode='full'] .spl-lockup {
-  animation: spl-fade-in 360ms ease-out var(--t-reveal) both;
+  animation: spl-fade-in 198ms ease-out var(--t-reveal) both;
 }
 
 .spl[data-mode='full'] .spl-lockup-depth {
-  animation: spl-depth 900ms var(--spl-spring-soft) var(--t-reveal) both;
+  animation: spl-depth 495ms var(--spl-spring-soft) var(--t-reveal) both;
 }
 
 .spl[data-mode='full'] .spl-wall-l {
-  animation: spl-open-l 620ms var(--spl-spring-pop) calc(var(--t-reveal) + 120ms) both;
+  animation: spl-open-l 341ms var(--spl-spring-pop) calc(var(--t-reveal) + 66ms) both;
 }
 
 .spl[data-mode='full'] .spl-wall-r {
-  animation: spl-open-r 620ms var(--spl-spring-pop) calc(var(--t-reveal) + 120ms) both;
+  animation: spl-open-r 341ms var(--spl-spring-pop) calc(var(--t-reveal) + 66ms) both;
 }
 
 .spl[data-mode='full'] .spl-dot {
-  animation: spl-pop 600ms var(--spl-spring-pop) calc(var(--t-reveal) + 180ms) both;
+  animation: spl-pop 330ms var(--spl-spring-pop) calc(var(--t-reveal) + 99ms) both;
 }
 
 .spl[data-mode='full'] .spl-dot-glow {
-  animation: spl-glow 900ms ease-out calc(var(--t-reveal) + 160ms) both;
+  animation: spl-glow 495ms ease-out calc(var(--t-reveal) + 88ms) both;
 }
 
 .spl[data-mode='full'] .spl-word {
-  animation: spl-rise 620ms var(--spl-spring-soft) calc(var(--t-reveal) + 260ms) both;
+  animation: spl-rise 341ms var(--spl-spring-soft) calc(var(--t-reveal) + 143ms) both;
 }
 
 .spl[data-mode='full'] .spl-shine {
-  animation: spl-shine-window 520ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--t-reveal) + 480ms) both;
+  animation: spl-shine-window 286ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--t-reveal) + 264ms) both;
 }
 
 .spl[data-mode='full'] .spl-shine-text {
-  animation: spl-shine-counter 520ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--t-reveal) + 480ms) both;
+  animation: spl-shine-counter 286ms cubic-bezier(0.45, 0, 0.25, 1) calc(var(--t-reveal) + 264ms) both;
 }
 
 .spl[data-mode='full'] .spl-clock {
-  --spl-clock-ms: calc(var(--t-reveal) + 1000ms);
+  --spl-clock-ms: calc(var(--t-reveal) + 550ms);
 }
 
 /* ── lite: GPU desligada. Raster em software: só a marca e o wordmark, sem as

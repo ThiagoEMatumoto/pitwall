@@ -44,7 +44,7 @@ const SKIP_SOUND_FADE_MS = 150
 const LEAVE_SOUND_FADE_MS = 200
 
 // A largada do som: o clarão no full; a entrada do logo no lite e no reduced. No
-// full o logo entra 40ms depois do clarão, e o som só toca uma vez.
+// full o logo entra 22ms depois do clarão, e o som só toca uma vez.
 function isSoundCue(e: AnimationEvent<HTMLDivElement>): boolean {
   return (
     e.animationName === 'spl-flash' ||
@@ -197,19 +197,19 @@ function Scene({ full }: { full: boolean }) {
 // Cada faixa sai espelhada dos dois lados; as finas e apagadas são as distantes,
 // por isso mais lentas (paralaxe). core = espessura do núcleo, em px.
 const STREAKS = [
-  { angle: 0, core: 3, durationMs: 700, opacity: 1 },
-  { angle: 4, core: 2, durationMs: 820, opacity: 0.8 },
-  { angle: 8, core: 2.5, durationMs: 760, opacity: 0.65 },
-  { angle: 13, core: 1.5, durationMs: 900, opacity: 0.5 },
+  { angle: 0, core: 3, durationMs: 385, opacity: 1 },
+  { angle: 4, core: 2, durationMs: 451, opacity: 0.8 },
+  { angle: 8, core: 2.5, durationMs: 418, opacity: 0.65 },
+  { angle: 13, core: 1.5, durationMs: 495, opacity: 0.5 },
 ]
 
 // De passagem: cruzam a tela de ponta a ponta em alturas diferentes e saem antes
 // da convergência.
 const FLYBYS = [
-  { y: '-26vh', angle: -3, side: 1, core: 2, delayMs: 110, durationMs: 560, opacity: 0.8 },
-  { y: '19vh', angle: 2, side: -1, core: 3, delayMs: 190, durationMs: 540, opacity: 0.9 },
-  { y: '-12vh', angle: 1.5, side: -1, core: 1.5, delayMs: 280, durationMs: 560, opacity: 0.55 },
-  { y: '31vh', angle: -2, side: 1, core: 2, delayMs: 360, durationMs: 480, opacity: 0.7 },
+  { y: '-26vh', angle: -3, side: 1, core: 2, delayMs: 61, durationMs: 308, opacity: 0.8 },
+  { y: '19vh', angle: 2, side: -1, core: 3, delayMs: 105, durationMs: 297, opacity: 0.9 },
+  { y: '-12vh', angle: 1.5, side: -1, core: 1.5, delayMs: 154, durationMs: 308, opacity: 0.55 },
+  { y: '31vh', angle: -2, side: 1, core: 2, delayMs: 198, durationMs: 264, opacity: 0.7 },
 ]
 
 function LightStreaks() {
