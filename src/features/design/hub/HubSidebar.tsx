@@ -18,13 +18,12 @@ export function HubSidebar() {
 
   const unfiled = docs.filter((d) => d.folderId === null).length
 
-  // Abaixo de 800px de hub vira trilho w-g12: só ícones e pontos (ver NavRow).
   return (
-    <aside className="flex w-[240px] shrink-0 flex-col border-r border-hairline bg-surface @max-[800px]/hub:w-g12">
-      <div className="px-g4 pb-g3 pt-g4 @max-[800px]/hub:hidden">
+    <aside className="flex w-[240px] shrink-0 flex-col border-r border-hairline bg-surface @max-[800px]/hub:w-[184px]">
+      <div className="px-g4 pb-g3 pt-g4">
         <h2 className="text-ui font-semibold text-text">Design</h2>
       </div>
-      <nav aria-label="Seções de designs" className="min-h-0 flex-1 overflow-y-auto px-g2 pb-g3 @max-[800px]/hub:pt-g4">
+      <nav aria-label="Seções de designs" className="min-h-0 flex-1 overflow-y-auto px-g2 pb-g3">
         <NavRow
           active={hubFolder === 'recent'}
           onSelect={() => setHubFolder('recent')}
@@ -33,7 +32,7 @@ export function HubSidebar() {
           count={docs.length}
         />
 
-        <div className="mt-g5 flex items-center justify-between pb-g1 pl-g2 pr-g1 @max-[800px]/hub:hidden">
+        <div className="mt-g5 flex items-center justify-between pb-g1 pl-g2 pr-g1">
           <span className="text-caption text-text-dim">Pastas</span>
           <IconButton
             size="sm"
@@ -53,7 +52,7 @@ export function HubSidebar() {
             onCancel={() => setCreating(false)}
           />
         )}
-        <ul className="flex flex-col gap-px @max-[800px]/hub:mt-g3">
+        <ul className="flex flex-col gap-px">
           {folders.map((f) => (
             <FolderItem key={f.id} folder={f} />
           ))}
@@ -62,7 +61,7 @@ export function HubSidebar() {
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="w-full rounded-control p-g2 text-left text-caption text-text-dim transition-colors duration-(--duration-fast) hover:bg-fill-hover hover:text-text active:bg-fill-active focus-ring @max-[800px]/hub:hidden"
+            className="w-full rounded-control p-g2 text-left text-caption text-text-dim transition-colors duration-(--duration-fast) hover:bg-fill-hover hover:text-text active:bg-fill-active focus-ring"
           >
             Crie uma pasta para agrupar designs por projeto ou cliente.
           </button>

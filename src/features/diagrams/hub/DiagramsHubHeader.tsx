@@ -32,12 +32,10 @@ export function DiagramsHubHeader({
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [librariesOpen, setLibrariesOpen] = useState(false);
 
-  // Hub estreito (<800px): uma linha só; a busca cede primeiro (até min-w-g24) e
-  // o título só trunca acima de 1/4 da linha. No largo a linha ainda quebra,
-  // como no hub do Design.
+  // Em duas linhas, a busca mantém o texto legível e as ações ficam ao lado do título.
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-x-g4 gap-y-g3 border-b border-hairline px-g6 py-g4 @max-[800px]/hub:flex-nowrap @max-[800px]/hub:px-g4">
-      <div className="flex min-w-0 items-baseline gap-g2 @max-[800px]/hub:max-w-1/4 @max-[800px]/hub:shrink-0">
+    <header className="flex shrink-0 flex-wrap items-center gap-x-g4 gap-y-g3 border-b border-hairline px-g6 py-g4 @max-[800px]/hub:px-g4">
+      <div className="flex min-w-g24 flex-1 items-baseline gap-g2">
         <h1 className="min-w-0 truncate text-title text-text">{title}</h1>
         <span
           className="shrink-0 text-label text-text-dim numeric-tabular"
@@ -47,8 +45,8 @@ export function DiagramsHubHeader({
         </span>
       </div>
 
-      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-g2 @max-[800px]/hub:flex-nowrap">
-        <div className="relative w-g48 min-w-g24 shrink">
+      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-g2 @max-[1040px]/hub:order-last @max-[1040px]/hub:w-full">
+        <div className="relative w-g48 min-w-g48 @max-[1040px]/hub:flex-1">
           <Icon
             as={Search}
             size={14}
@@ -98,7 +96,9 @@ export function DiagramsHubHeader({
             </button>
           ))}
         </div>
+      </div>
 
+      <div className="flex flex-wrap items-center gap-g2">
         <IconButton
           label="Bibliotecas"
           title="Bibliotecas de shapes"

@@ -283,6 +283,7 @@ const pistaMeasures: Array<Record<string, unknown>> = []
 const interactionLog: Array<{ at: string; state: string; ok: boolean; evidence: unknown }> = []
 const legacyThumbs: Array<{ title: string; theme: string; ok: boolean }> = []
 const editorThumbs: Array<{ title: string; id: string; written: boolean; probe: unknown }> = []
+const narrowControls: Array<{ hub: string; tema: string; issues: string[] }> = []
 const narrowMeasures: Array<{ hub: string; tema: string; w: number; h: number }> = []
 const seeded = { designs: 0, diagramas: 0 }
 const say = (m: string) => console.log(`[hubs] ${m}`)
@@ -542,6 +543,39 @@ const hubGrid = (H: Hub) => page.locator(`ul[aria-label="${H.grid}"]`)
 const hubHeader = (H: Hub) => hubGrid(H).locator('xpath=ancestor::main[1]/header').first()
 const recentRow = (H: Hub) => hubNav(H).getByRole('button', { name: /^Recentes/ })
 const backToDiagrams = page.getByRole('button', { name: 'Voltar para diagramas', exact: true })
+
+// A imagem sozinha não detecta texto cortado nem o menu de pasta oculto.
+async function checkNarrowControls(H: Hub) {
+  const issues = await hubHeader(H).evaluate((header) => {
+    const problems: string[] = []
+    const search = header.querySelector<HTMLInputElement>('input[role="searchbox"]')
+    const bounds = header.getBoundingClientRect()
+    for (const el of header.querySelectorAll('input,button')) {
+      const r = el.getBoundingClientRect()
+      if (!r.width || r.left < bounds.left - 1 || r.right > Math.min(bounds.right, innerWidth) + 1) {
+        problems.push(el.getAttribute('aria-label') || el.textContent || el.tagName)
+      }
+    }
+    if (!search) problems.push('busca ausente')
+    else {
+      const style = getComputedStyle(search)
+      const available = search.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.font = style.font
+      if (ctx.measureText(search.placeholder).width > available) problems.push('busca truncada')
+    }
+    return problems
+  })
+  const nav = hubNav(H)
+  if (!(await nav.getByRole('button', { name: 'Nova pasta' }).isVisible())) issues.push('Nova pasta')
+  const menu = nav.getByRole('button', { name: /^Opções da pasta/ }).first()
+  if (!(await menu.isVisible())) issues.push('menu de pasta')
+  else {
+    await menu.hover({ timeout: ACT })
+    await menu.click({ trial: true, timeout: ACT })
+  }
+  return issues
+}
 
 // true = a grade tem cards. Sem itens em "Recentes" (seed que falhou) o hub
 // mostra o estado vazio no lugar da <ul>: a rodada registra e segue.
@@ -1109,6 +1143,7 @@ try {
             await page.mouse.move(NARROW.w - 4, Math.round(NARROW.h / 2))
             await sleep(600)
             await shot(`${H.key}-hub_${T.name}_${NARROW.tag}.png`)
+            narrowControls.push({ hub: H.key, tema: T.id, issues: await checkNarrowControls(H) })
           })
         } catch (e) {
           if (e instanceof NoFrames) throw e
@@ -1173,6 +1208,15 @@ check(
     medidas: narrowMeasures,
     png: files.filter((f) => f.name.endsWith(`_${NARROW.tag}.png`)),
   },
+)
+check(
+  'controles-900',
+  perHubRuns === 0
+    ? 'N-A'
+    : narrowControls.length === perHubRuns && narrowControls.every((m) => !m.issues.length)
+      ? 'PASS'
+      : 'FAIL',
+  { esperadas: perHubRuns, medidas: narrowControls },
 )
 check('capturas-completas', missing.length === 0 ? 'PASS' : 'FAIL', {
   esperadas: expected.length,
