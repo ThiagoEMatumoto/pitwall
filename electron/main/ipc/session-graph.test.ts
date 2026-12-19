@@ -76,6 +76,29 @@ describe('watchSessionGraph', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  it('dois streams de PTY e transcript não refazem o grafo, mas cada troca de status chega', () => {
+    const push = vi.fn()
+    stop = watchSessionGraph(push)
+    const batch = ['a', 'b'].map((ccSessionId) => ({ ccSessionId, status: 'idle' }))
+    // Mesma cadência do wave3-stream: uma linha por PTY a cada 200 ms e
+    // atualização de transcript a cada 300 ms, com fases de 60 s cada.
+    for (let ms = 0; ms < 120_000; ms += 100) {
+      for (const session of batch) {
+        if (ms % 200 === 0) broadcast('pty:data', { sessionId: session.ccSessionId, data: 'line' })
+        if (ms % 300 === 0) broadcast('session:activity', { ...session, lastText: String(ms) })
+      }
+      if (ms === 60_000) expect(push).not.toHaveBeenCalled()
+      // As duas sessões alternam a cada 3 s com defasagem de 1,5 s.
+      if (ms >= 63_000 && ms % 1500 === 0) {
+        const session = batch[(ms / 1500) % 2]
+        session.status = session.status === 'idle' ? 'working' : 'idle'
+        broadcast('session:activity:global', batch)
+      }
+      vi.advanceTimersByTime(100)
+    }
+    expect(push).toHaveBeenCalledTimes(38)
+  })
+
   it('atividade contínua não mata o push de fome (coalesce, não reinicia o timer)', () => {
     const push = vi.fn()
     stop = watchSessionGraph(push)
