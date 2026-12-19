@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -9,7 +9,6 @@ import { captureLogs } from '../driver/capture'
 import { createFakeHome, type FakeSessionEntry } from '../driver/fake-home'
 import { connectMcp } from '../driver/mcp'
 import { goToArea, waitReady } from '../driver/nav'
-import { queryDb } from '../driver/inspect'
 import type { SessionGraph } from '../../shared/types/session-graph'
 
 // Grafo de sessões de ponta a ponta, pelos caminhos de produção:
@@ -39,33 +38,28 @@ function fail(msg: string): never {
 }
 
 // ---------- 1ª subida: migrations na cópia ----------
-const first = await launchApp()
+const userData = join(fake.root, 'userdata')
+mkdirSync(userData)
+const first = await launchApp({ userDataDir: userData, env: fake.env })
 await first.app.close()
-const userData = first.userDataCopy
 
-const repos = await queryDb<{ id: string; label: string; path: string }>(
-  userData,
-  'SELECT id, label, path FROM repos ORDER BY label',
-)
-const target = repos.find((r) => r.path && existsSync(r.path)) ?? fail('nenhum repo no disco')
-console.log('[graph] repo-alvo:', target.label, target.path)
-
-// ---------- seed ----------
+// Perfil e repo descartáveis. O teste também roda sem uma instalação anterior.
+const target = { id: 'graph-repo', label: 'DemoGraph', path: join(fake.root, 'repo') }
+mkdirSync(target.path)
 const SQL = await initSqlJs({ locateFile: () => require.resolve('sql.js/dist/sql-wasm.wasm') })
 const db = new SQL.Database(readFileSync(join(userData, 'app.db')))
+const now = Date.now()
+db.run('INSERT INTO projects (id,name,created_at,updated_at,position) VALUES (?,?,?,?,?)',
+  ['graph-project', 'Demo', now, now, 0])
+db.run('INSERT INTO repos (id,project_id,label,path,position,created_at) VALUES (?,?,?,?,?,?)',
+  [target.id, 'graph-project', target.label, target.path, 0, now])
 const setPref = (key: string, value: string) =>
   db.run('INSERT OR REPLACE INTO app_prefs (key, value) VALUES (?, ?)', [key, value])
 setPref('claude_command', fake.fakeCliPath('claude'))
+setPref('vault_root', fake.root)
 setPref('app.showIntroOnBoot', JSON.stringify(false))
 setPref('session.defaultPaneMode', JSON.stringify('terminal'))
 setPref('handoffs.requireApproval', JSON.stringify(false))
-db.run("DELETE FROM app_prefs WHERE key = 'keybindings'")
-// Handoffs ativos herdados do perfil real barrariam o dedup do session_handoff e
-// poluiriam o grafo: o sistema do cenário é só o que ele cria.
-db.run(
-  "UPDATE handoffs SET status = 'done', dismissed_at = COALESCE(dismissed_at, 1) WHERE dismissed_at IS NULL",
-)
-db.run('UPDATE workspace_state SET open_panes = NULL, dock_layout = NULL WHERE id = 1')
 writeFileSync(join(userData, 'app.db'), Buffer.from(db.export()))
 db.close()
 
@@ -202,6 +196,7 @@ async function activeChip(testId: string, label: string): Promise<Locator> {
 
 try {
   await waitReady(page)
+  await goToArea(page, 'projects')
   const skip = page.locator('.spl-skip')
   if (await skip.count()) await skip.click({ timeout: 5000 }).catch(() => {})
 
@@ -289,6 +284,11 @@ try {
   await page.locator('[data-peek-mode]').waitFor({ state: 'visible', timeout: 10_000 })
   await page.screenshot({ path: join(SCRATCH, 'graph-hud-child.png') })
 
+  // O chat abre com o compositor focado, onde Alt+vírgula pertence à edição
+  // de texto. Navegue a partir do xterm da filha e verifique também esse PTY.
+  const peek = page.locator('[data-peek-mode]')
+  await peek.getByRole('button', { name: 'Terminal', exact: true }).click()
+  await peek.locator('.xterm').click({ timeout: 10_000 })
   await pressAndExpectHud('Alt+Comma', childId, 'Alt+, (filha → antecessora do bastão)')
   await waitFor(
     'antecessora ativa',
