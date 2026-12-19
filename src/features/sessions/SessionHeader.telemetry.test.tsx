@@ -138,10 +138,29 @@ describe('SessionHeader como faixa de telemetria', () => {
     expect(screen.getByTestId('session-header').querySelector('.uppercase')).toBeNull()
   })
 
-  it('sessão encerrada não mostra telemetria nem o segmented', () => {
+  it('sessão encerrada não mostra telemetria, mas segue podendo trocar de modo', () => {
     mount(1200, { exited: true, exitCode: 0 })
     expect(screen.queryByTestId('header-telemetry')).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Modo da sessão' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Modo da sessão' })).toBeInTheDocument()
     expect(screen.getByText('encerrada (0)')).toBeInTheDocument()
+  })
+
+  it('Chat indisponível segue explicado mesmo no painel mais estreito', () => {
+    mount(320, { onToggleMode: undefined, toggleDisabledReason: 'só Claude Code' })
+    expect(screen.getByTestId('chat-toggle-disabled')).toHaveAttribute(
+      'aria-label',
+      'Chat indisponível: só Claude Code',
+    )
+  })
+
+  it('sem contexto abaixo de 720px, a faixa não deixa um bloco vazio', () => {
+    mount(480, { activity: { ...activity, tokens: undefined } as SessionActivity })
+    expect(screen.queryByTestId('header-telemetry')).toBeNull()
+  })
+
+  it('a linha do título do hero não muda de altura ao renomear', () => {
+    mount(1200)
+    const row = screen.getByRole('button', { name: 'redesign apple-like' }).parentElement!
+    expect(row.className).toContain('min-h-g6')
   })
 })

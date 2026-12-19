@@ -188,7 +188,9 @@ export function SessionHeader({
   // então é aqui que o bastão sai do discreto e ganha realce ao lado do ctx.
   const ctxCritical = (ctxUsage?.pct ?? 0) >= 85
   const live = !exited && tier !== 'narrow'
-  const showTelemetry = live && (ctxUsage || modelName || relTime)
+  // Modelo e tempo só contam onde aparecem: abaixo de 720px sem contexto, a faixa some.
+  const inlineExtras = hero || layout.telemetryInline
+  const showTelemetry = live && (ctxUsage || (inlineExtras && (modelName || relTime)))
   // Bastão crítico fica na linha: é o "o que fazer" ao lado do ctx quase cheio.
   const batonInline = live && onPassBaton && (!layout.secondaryInMenu || ctxCritical)
   const overflow: MenuItem[] = []
@@ -327,12 +329,12 @@ export function SessionHeader({
           <MeasureBlocks ariaLabel="Contexto" percent={ctxUsage.pct} value={`${ctxUsage.pct}%`} />
         </TelemetryItem>
       )}
-      {modelName && (hero || layout.telemetryInline) && (
+      {modelName && inlineExtras && (
         <TelemetryItem label="Modelo" title={activity?.model ?? undefined} stacked={hero}>
           {modelName}
         </TelemetryItem>
       )}
-      {relTime && (hero || layout.telemetryInline) && (
+      {relTime && inlineExtras && (
         <TelemetryItem label="Atividade" title={dotTooltip} stacked={hero}>
           {relTime}
         </TelemetryItem>
@@ -368,9 +370,14 @@ export function SessionHeader({
     </button>
   )
 
-  const modeControl = live && !layout.toggleInMenu && (
+  // Como antes do segmented: a troca de modo vale também para sessão encerrada (o
+  // chat lê o transcript), e o "Chat indisponível" fica à vista em qualquer
+  // largura fora do narrow, porque não tem item equivalente no "…".
+  const modeControl = tier !== 'narrow' && (
     <>
-      {onToggleMode && <ModeSegmented mode={mode} onToggleMode={onToggleMode} iconOnly={!hero} />}
+      {onToggleMode && !layout.toggleInMenu && (
+        <ModeSegmented mode={mode} onToggleMode={onToggleMode} iconOnly={!hero} />
+      )}
       {!onToggleMode && toggleDisabledReason && (
         <span
           data-testid="chat-toggle-disabled"
@@ -508,14 +515,14 @@ export function SessionHeader({
             {statusDot}
             {projectMark}
             {(projectName || repoPrefix) && (
-              <span className="shrink-0 truncate">
+              <span className="min-w-0 truncate">
                 {[projectName, repoPrefix].filter(Boolean).join(' / ')}
               </span>
             )}
             {featureLink}
             {chips}
           </div>
-          <div className="flex min-w-0 items-center gap-g1">{title}</div>
+          <div className="flex min-h-g6 min-w-0 items-center gap-g1">{title}</div>
         </div>
       ) : (
         <div

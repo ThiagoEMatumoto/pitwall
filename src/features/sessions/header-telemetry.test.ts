@@ -12,8 +12,9 @@ describe('modelDisplayName', () => {
     expect(modelDisplayName('claude-fable-5')).toBe('Fable 5')
   })
 
-  it('id antigo, com a versão antes da família, fica só com a família', () => {
-    expect(modelDisplayName('claude-3-5-sonnet-20241022')).toBe('Sonnet')
+  it('id antigo, com a versão antes da família', () => {
+    expect(modelDisplayName('claude-3-5-sonnet-20241022')).toBe('Sonnet 3.5')
+    expect(modelDisplayName('claude-3-opus-20240229')).toBe('Opus 3')
   })
 
   it('id desconhecido perde o prefixo e a data, sem inventar nome', () => {

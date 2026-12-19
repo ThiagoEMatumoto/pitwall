@@ -23,7 +23,8 @@ export const HEADER_COMPACT_BELOW = 720
 export const HEADER_TIGHT_BELOW = 480
 
 export function headerLayout(width: number | undefined): HeaderLayout {
-  // Antes da 1ª medição (e em jsdom): a linha inteira, como sempre foi.
+  // Antes da 1ª medição (e em jsdom): tudo à vista, no hero. Uma pane em split
+  // nasce hero e encolhe para a linha na 1ª medição (um fit a mais na montagem).
   const w = width ?? Number.POSITIVE_INFINITY
   const compact = w < HEADER_COMPACT_BELOW
   const tight = w < HEADER_TIGHT_BELOW
