@@ -33,6 +33,7 @@ export function setMotherNoteSender(fn: MotherNoteSender | null): void {
 }
 
 export interface AliasChangeNotice {
+  viaMcp?: boolean
   handoffId: string
   // Endereço NOVO (o da sucessora, que já subiu).
   alias: string
@@ -60,6 +61,12 @@ export interface AliasChangeDelivery {
 // "o endereço mudou" sem dizer QUAL não ajuda em nada.
 export function buildAliasChangeNote(args: AliasChangeNotice): string {
   const from = args.previousAlias?.trim()
+  if (args.viaMcp) {
+    return [
+      `[Pitwall] A filha "${args.alias}" assumiu o handoff ${args.handoffId}.`,
+      'Acompanhe pelo MCP do Pitwall com handoff_list e handoff_result. Não use o endereço anterior.',
+    ].join('\n')
+  }
   return [
     '[Pitwall] Passagem de bastão: o endereço de uma filha sua MUDOU.',
     from
@@ -125,7 +132,7 @@ export function buildChildMotherNote(args: ChildMotherNotice): string {
     // dela pode nem existir. É ela quem abre o canal (o kickoff manda escrever a
     // cada filha) — a filha que respondesse já cairia no vazio ou na antecessora.
     args.viaMcp
-      ? '- A nova mãe usa Codex. Envie avanços, perguntas e conclusões pelo MCP do Pitwall.'
+      ? '- Este vínculo inclui Codex. Envie avanços, perguntas e conclusões pelo MCP do Pitwall.'
       : `- Ela ainda está subindo e vai te escrever primeiro: espere essa mensagem e só então use SendMessage({ to: "${args.alias}" }).`,
     from
       ? `- "${from}" continua viva: mandar pra lá não dá erro, só chega em quem não lidera mais.`
@@ -147,6 +154,7 @@ export interface ChildMotherDelivery {
 // o bastão já foi passado e o relink no banco já vale.
 export async function notifyChildrenOfNewMother(args: {
   viaMcp?: boolean
+  codexHandoffs?: ReadonlySet<string>
   handoffs: Pick<Handoff, 'id' | 'childSessionId'>[]
   alias: string
   previousAlias?: string | null
@@ -168,7 +176,7 @@ export async function notifyChildrenOfNewMother(args: {
       await injectIntoChildGuarded(
         child,
         buildChildMotherNote({
-          viaMcp: args.viaMcp,
+          viaMcp: args.viaMcp || args.codexHandoffs?.has(h.id),
           handoffId: h.id,
           alias: args.alias,
           previousAlias: args.previousAlias,

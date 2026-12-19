@@ -82,6 +82,7 @@ export function BatonDialog({
   fromCodex = false,
 }: Props) {
   const [codex, setCodex] = useState(false)
+  const manualStart = codex || fromCodex
   const [phase, setPhase] = useState<Phase>('distilling')
   const [briefing, setBriefing] = useState('')
   const [note, setNote] = useState('')
@@ -199,7 +200,7 @@ export function BatonDialog({
       // nota é o main (passBaton), por qualquer caminho — este aviso é a segunda
       // linha: a nota só chega se a mãe estiver viva, e mesmo viva ela pode estar
       // no meio de um turno. Por isso o diálogo segura até o humano confirmar.
-      if (result.relinkedChildren && !codex) {
+      if (result.relinkedChildren && !manualStart) {
         showToast({
           title: 'Bastão da mãe passado',
           body: `${result.relinkedChildren} ${result.relinkedChildren === 1 ? 'filha agora responde' : 'filhas agora respondem'} a "${result.alias}". A anterior fica como "bastão passado".`,
@@ -210,14 +211,14 @@ export function BatonDialog({
           return
         }
       }
-      if (result.aliasChanged && !codex) {
+      if (result.aliasChanged && !manualStart) {
         setPassed(result)
         setPhase('passed')
         return
       }
       showToast({
         title: 'Bastão passado',
-        body: codex
+        body: manualStart
           ? 'Confira o terminal e digite “continue” para iniciar. Acompanhe os handoffs pelo MCP.'
           : 'A sucessora assumiu com o briefing aprovado. A anterior continua viva — encerre quando quiser.',
       })
@@ -243,7 +244,8 @@ export function BatonDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={phase === 'passing' ? () => {} : onClose}
+      showClose={phase !== 'passing'}
       title={children.length ? 'Passar o bastão da mãe' : 'Passar o bastão'}
       widthClassName="w-[44rem]"
       footer={
@@ -261,7 +263,7 @@ export function BatonDialog({
                 Escreva o briefing para subir a sucessora.
               </span>
             )}
-            <Button variant="ghost" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose} disabled={phase === 'passing'}>
               Cancelar
             </Button>
             <Button
@@ -271,7 +273,11 @@ export function BatonDialog({
               disabled={!canConfirm}
               title={needsBriefing ? 'Escreva o briefing para subir a sucessora' : undefined}
             >
-              {phase === 'passing' ? 'Subindo a sucessora…' : 'Subir a sucessora'}
+              {phase === 'passing'
+                ? manualStart && (children.length > 0 || inherited)
+                  ? 'Conectando ao MCP…'
+                  : 'Subindo a sucessora…'
+                : 'Subir a sucessora'}
             </Button>
           </>
         )
@@ -295,8 +301,8 @@ export function BatonDialog({
             ? 'Escreva o objetivo, decisões e próximo passo. O histórico do Codex não é importado.'
             : 'O primeiro resumo é local. Revise o conteúdo antes de enviar.'}{' '}
           Pause a sessão anterior para evitar edições simultâneas.
-          {codex &&
-            ' O Codex abre com o briefing no terminal. Digite “continue” para iniciar sob sua supervisão.'}
+          {manualStart &&
+            ' Depois da transferência, digite “continue” no novo terminal para iniciar o trabalho.'}
         </p>
         {/* A distinção que o usuário precisa fazer NESTA tela: /compact encolhe
             esta conversa; o bastão começa outra, limpa, herdando só o essencial. */}

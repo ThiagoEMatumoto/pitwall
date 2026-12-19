@@ -27,6 +27,7 @@ export interface ComposeBatonArgs {
 }
 
 export interface BatonChild {
+  provider?: 'claude' | 'codex'
   handoffId: string
   alias: string | null
   task: string

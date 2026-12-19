@@ -2,6 +2,7 @@
 // Gate dos handlers 'baton:pass' / 'baton:distill' (etapa I — subir a sucessora).
 // Não exercita o claude real: captura os callbacks que register*Ipc passam a
 // ipcMain.handle e o innerCmd que o ptyManager receberia.
+import { markBatonReady } from '../services/baton/readiness'
 import { readFileSync } from 'node:fs'
 
 // O denylist e a política da filha vivem no ARQUIVO apontado por --settings.
@@ -32,6 +33,7 @@ let predecessorRow: Record<string, unknown> | undefined
 let handoffRow: Record<string, unknown> | undefined
 let repoRow: { path: string; label: string } | undefined = { path: '/tmp', label: 'Repo 1' }
 let distillLookupRow: Record<string, unknown> | undefined
+const codexSessions = new Set<string>()
 const insertedSessions: unknown[][] = []
 const predecessorUpdates: unknown[][] = []
 const sessionStatusUpdates: string[] = []
@@ -60,6 +62,9 @@ vi.mock('../services/db', () => ({
           return handoffRow
         }
         if (sql.includes('LEFT JOIN repos r')) return distillLookupRow
+        if (sql.includes('SELECT provider FROM sessions')) {
+          return { provider: codexSessions.has(String(args[0])) ? 'codex' : 'claude' }
+        }
         if (sql.includes('FROM sessions')) return predecessorRow
         if (sql.includes('FROM repos')) return repoRow
         return undefined
@@ -90,7 +95,11 @@ vi.mock('../services/pty-manager', () => ({
 vi.mock('../services/custom-env', () => ({ sessionSpawnEnv: () => ({}) }))
 vi.mock('../services/feature-store', () => ({ get: () => null, linkedObjectiveTitles: () => [] }))
 vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: () => {} } }))
-vi.mock('../services/mcp/server', () => ({ getMcpRuntime: () => null }))
+let mcpAvailable = false
+vi.mock('../services/mcp/server', () => ({
+  getMcpRuntime: () =>
+    mcpAvailable ? { url: 'http://127.0.0.1:12345/mcp', token: 'fixture' } : null,
+}))
 vi.mock('../services/mcp/config', () => ({
   mcpClientConfigPath: () => '/tmp/mcp.json',
   writeSessionMcpClientConfig: () => '/tmp/mcp.json',
@@ -109,13 +118,16 @@ vi.mock('../services/session-activity', () => ({
   deriveEnrichment: () => ({}),
   isPidAlive: () => false,
   mapStatus: () => 'idle',
+  ptyStatusFor: () => 'idle',
 }))
 
 let activeNames: string[] = []
 // Session files do CLI por cc_session_id: o nome vivo (o `-n`) de quem não tem título.
-let sessionFiles = new Map<string, { name: string | null }>()
+let sessionFiles = new Map<string, { name: string | null; status?: string }>()
 vi.mock('../services/handoff-store', () => ({
-  get: () => null,
+  get: () =>
+    handoffRow?.mother_session_id ? { motherSessionId: handoffRow.mother_session_id } : null,
+  workDirOf: () => null,
   activeSessionNames: () => activeNames,
   markRunning: vi.fn((id: string, childSessionId: string) => ({
     id,
@@ -207,7 +219,10 @@ function linkedHandoff(over: Record<string, unknown> = {}): void {
 }
 
 function resetSeams(): void {
+  mcpAvailable = false
+  codexRunning = false
   handlers.clear()
+  codexSessions.clear()
   markRunning.mockClear()
   notifyMotherOfAliasChange.mockClear()
   notifyMotherOfAliasChange.mockResolvedValue({ delivered: true })
@@ -322,6 +337,19 @@ describe('baton:pass — herança do papel de filha de handoff', () => {
     resetSeams()
     predecessor()
     linkedHandoff()
+  })
+
+  it('filha Claude de mãe Codex reporta pelo MCP, sem endereço de peer', () => {
+    linkedHandoff({ mother_session_id: 'mae-codex' })
+    mcpAvailable = true
+    codexSessions.add('mae-codex')
+    activeNames = ['mauricio-auth-refactor']
+    pass()
+    expect(spawns[0].innerCmd).toContain('Com a sessão-mãe use o MCP')
+    expect(spawns[0].innerCmd).not.toContain('Seu endereço de peer agora')
+    expect(notifyMotherOfAliasChange).toHaveBeenCalledWith(
+      expect.objectContaining({ viaMcp: true }),
+    )
   })
 
   it('relinka o handoff pra sucessora e grava a linhagem', () => {
@@ -518,10 +546,12 @@ describe('baton:pass — antecessora é mãe', () => {
         childSessionId: h.childSessionId + 'b',
       })),
     )
+    mcpAvailable = true
     codexRunning = true
     const started = pass({ provider: 'codex' })
     expect(transferMother).not.toHaveBeenCalled()
     expect(() => pass()).toThrow('Transferência em andamento')
+    markBatonReady(spawns[0].sessionId)
     const result = await started
     codexRunning = false
     expect(result.relinkedChildren).toBe(4)
@@ -535,14 +565,46 @@ describe('baton:pass — antecessora é mãe', () => {
   })
 
   it('mantém os vínculos se o Codex encerrar logo após o spawn', async () => {
+    mcpAvailable = true
     await expect(pass({ provider: 'codex' })).rejects.toThrow('encerrou')
     expect(transferMother).not.toHaveBeenCalled()
   })
 
-  it('aceita uma origem Codex pelo id interno e recusa origem ambígua', () => {
+  it('recusa a transferência da equipe sem MCP antes do spawn', () => {
+    expect(() => pass({ provider: 'codex' })).toThrow('indisponível')
+    expect(spawns).toHaveLength(0)
+  })
+
+  it('preserva a equipe se as filhas mudarem antes de conectar', async () => {
+    mcpAvailable = codexRunning = true
+    const started = pass({ provider: 'codex' })
+    motherHandoffs.pop()
+    markBatonReady(spawns[0].sessionId)
+    await expect(started).rejects.toThrow('vínculos mudaram')
+    expect(transferMother).not.toHaveBeenCalled()
+  })
+
+  it('recusa a origem ocupada', () => {
+    mcpAvailable = codexRunning = true
+    sessionFiles.set(PRED_CC, { name: 'Mãe', status: 'busy' })
+    try {
+      expect(() => pass({ provider: 'codex' })).toThrow('Pause o turno')
+      expect(spawns).toHaveLength(0)
+    } finally {
+      sessionFiles.clear()
+    }
+  })
+
+  it('aceita uma origem Codex pelo id interno e recusa origem ambígua', async () => {
     expect(() => pass({ codexSessionId: 'sess-antiga' })).toThrow('Origem')
     expect(spawns).toHaveLength(0)
-    const result = pass({ ccSessionId: undefined, codexSessionId: 'sess-antiga' })
+    mcpAvailable = codexRunning = true
+    predecessor({ cc_session_id: null })
+    const started = pass({ ccSessionId: undefined, codexSessionId: 'sess-antiga' })
+    expect(transferMother).not.toHaveBeenCalled()
+    markBatonReady(spawns[0].sessionId)
+    const result = await started
+    expect(spawns[0].innerCmd).not.toContain('Você está assumindo')
     expect(result.relinkedChildren).toBe(2)
     expect(spawns[0].innerCmd).toContain('--session-id')
   })
@@ -591,6 +653,19 @@ describe('baton:pass — antecessora é mãe', () => {
     expect(result.alias).not.toBe('mae-sem-titulo')
     expect(notifyChildrenOfNewMother.mock.calls[0]![0].previousAlias).toBe('mae-sem-titulo')
     sessionFiles = new Map()
+  })
+
+  it('a mãe Claude abre canal de peer apenas para filhas Claude', () => {
+    mcpAvailable = true
+    codexSessions.add('c1')
+    pass()
+    expect(spawns[0].innerCmd).toContain('filhas Codex (hc1) somente pelo MCP')
+    expect(spawns[0].innerCmd).toContain('apenas às filhas Claude (otavio-modal)')
+    expect(notifyChildrenOfNewMother).toHaveBeenCalledWith(
+      expect.objectContaining({
+        codexHandoffs: new Set(['hc1']),
+      }),
+    )
   })
 
   it('kickoff lista as filhas e manda abrir o canal com SendMessage', () => {
