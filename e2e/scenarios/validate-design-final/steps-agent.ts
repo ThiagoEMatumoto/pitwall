@@ -4,6 +4,7 @@
 // 'end' reach the renderer back to back; the overlay holds the active stage
 // for MIN_ACTIVE_MS, and the calls are fired without await while the DOM is
 // polled every few ms to catch that window.
+import { setStudioZoom } from "../../driver/design-toolbar";
 import { screenshot } from "../../driver/capture";
 import { desktopHeader } from "../design-breads-do-breno/content-home";
 import { SHOT, type FinalCtx } from "./ctx";
@@ -153,7 +154,7 @@ export async function stepAgentInPlace(ctx: FinalCtx): Promise<string> {
     .isVisible()
     .catch(() => false);
   ctx.check("2b empty artboard created by Claude is adopted by the open doc", listed);
-  await page.getByTitle("Ajustar à tela (Ctrl+0)").click();
+  await setStudioZoom(page, "fit");
   await page.waitForTimeout(600);
   const write = mcp.call("design_write_html", {
     artboardId: promoId,

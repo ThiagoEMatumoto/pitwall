@@ -1,6 +1,7 @@
 // What the designer sees: Home at 100% around the hero, the preview walk
 // Home → Cardápio → Contato, the inspector with a card selected and Layers
 // expanded, the Ask Claude composer, and the Design area under all 4 themes.
+import { setStudioZoom, studioZoomLabel } from "../../driver/design-toolbar";
 import { screenshot } from "../../driver/capture";
 import {
   clickAt,
@@ -19,11 +20,10 @@ export async function stepHomeAt100(ctx: FinalCtx): Promise<void> {
   // Ctrl+click on the hero's padding selects the section itself.
   await clickNode(ctx, "home", "Hero", { ctrl: true, corner: true });
   const tag = await selectedTag(ctx);
-  const zoomButton = ctx.page.getByTitle("Zoom 100% na seleção (Ctrl+1)");
-  await zoomButton.click();
+  await setStudioZoom(ctx.page, "selection");
   await ctx.page.waitForTimeout(900);
   await screenshot(ctx.page, `${SHOT}-05-home-100`);
-  const label = (await zoomButton.textContent())?.trim();
+  const label = (await studioZoomLabel(ctx.page))?.trim();
   ctx.check(
     "3 Home hero selected and at 100%",
     /Hero$/.test(tag) && label === "100%",

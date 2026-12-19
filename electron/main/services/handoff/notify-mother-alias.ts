@@ -33,6 +33,7 @@ export function setMotherNoteSender(fn: MotherNoteSender | null): void {
 }
 
 export interface AliasChangeNotice {
+  viaMcp?: boolean
   handoffId: string
   // Endereço NOVO (o da sucessora, que já subiu).
   alias: string
@@ -60,6 +61,12 @@ export interface AliasChangeDelivery {
 // "o endereço mudou" sem dizer QUAL não ajuda em nada.
 export function buildAliasChangeNote(args: AliasChangeNotice): string {
   const from = args.previousAlias?.trim()
+  if (args.viaMcp) {
+    return [
+      `[Pitwall] A filha "${args.alias}" assumiu o handoff ${args.handoffId}.`,
+      'Acompanhe pelo MCP do Pitwall com handoff_list e handoff_result. Não use o endereço anterior.',
+    ].join('\n')
+  }
   return [
     '[Pitwall] Passagem de bastão: o endereço de uma filha sua MUDOU.',
     from
@@ -109,6 +116,7 @@ export async function notifyMotherOfAliasChange(
 // primeiro, e continuaria escrevendo para a antecessora viva.
 
 export interface ChildMotherNotice {
+  viaMcp?: boolean
   handoffId: string
   // Endereço da sucessora (a nova mãe).
   alias: string
@@ -123,7 +131,9 @@ export function buildChildMotherNote(args: ChildMotherNotice): string {
     // A nota sai logo após o spawn: a sucessora ainda está subindo e o endereço
     // dela pode nem existir. É ela quem abre o canal (o kickoff manda escrever a
     // cada filha) — a filha que respondesse já cairia no vazio ou na antecessora.
-    `- Ela ainda está subindo e vai te escrever primeiro: espere essa mensagem e só então use SendMessage({ to: "${args.alias}" }).`,
+    args.viaMcp
+      ? '- Este vínculo inclui Codex. Envie avanços, perguntas e conclusões pelo MCP do Pitwall.'
+      : `- Ela ainda está subindo e vai te escrever primeiro: espere essa mensagem e só então use SendMessage({ to: "${args.alias}" }).`,
     from
       ? `- "${from}" continua viva: mandar pra lá não dá erro, só chega em quem não lidera mais.`
       : null,
@@ -143,6 +153,8 @@ export interface ChildMotherDelivery {
 // sobre um menu de permissão aberto o aprovaria. Recusa vira motivo, não exceção —
 // o bastão já foi passado e o relink no banco já vale.
 export async function notifyChildrenOfNewMother(args: {
+  viaMcp?: boolean
+  codexHandoffs?: ReadonlySet<string>
   handoffs: Pick<Handoff, 'id' | 'childSessionId'>[]
   alias: string
   previousAlias?: string | null
@@ -164,6 +176,7 @@ export async function notifyChildrenOfNewMother(args: {
       await injectIntoChildGuarded(
         child,
         buildChildMotherNote({
+          viaMcp: args.viaMcp || args.codexHandoffs?.has(h.id),
           handoffId: h.id,
           alias: args.alias,
           previousAlias: args.previousAlias,

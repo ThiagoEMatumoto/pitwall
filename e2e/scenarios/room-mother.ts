@@ -483,17 +483,22 @@ try {
     .locator('.spl-skip')
     .click({ timeout: 3000 })
     .catch(() => {})
-  await goToArea(page, 'overview')
-  await waitFor(page, 'botão Home 2', async () => (await homeBtn.count()) > 0, 10_000)
-  await homeBtn.first().click()
+  // O "Abrir Room" da Home saiu no #384 (2cc5432); com a mãe viva, a entrada pela
+  // barra lateral é Room → Todas as mães → tile da mãe → abrir.
+  await page.getByTestId('rail-room').click()
+  const tileOpen = page
+    .locator('[data-testid="mother-tile"][aria-label*="B1 Room mãe e2e"]')
+    .getByTestId('mother-tile-open')
+  await waitFor(page, 'tile da mãe 2', async () => (await tileOpen.count()) > 0, 10_000)
+  await tileOpen.first().click()
   check(
     await waitFor(
       page,
-      'mãe via Home',
+      'mãe via tile',
       async () => (await mother().getAttribute('data-session-id')) === ids.M,
       15_000,
     ),
-    'f2: "Abrir Room" da Home → mãe no centro (após reload)',
+    'f2: tile da mãe em Todas as mães → mãe no centro (após reload)',
   )
   check(
     (await mother()

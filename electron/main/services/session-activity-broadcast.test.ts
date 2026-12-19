@@ -47,6 +47,7 @@ vi.mock('./handoff-store', () => ({
 }))
 vi.mock('./task-store', () => ({ affectedObjectiveIds: () => [] }))
 
+import { graphActivitySignature } from './session-graph-activity'
 import { onBroadcast } from './notify'
 import { drainPerfWindow } from './perf-probe'
 import { sessionActivityService } from './session-activity'
@@ -141,6 +142,29 @@ describe('sessionActivityService — batch global', () => {
   it('passa pelos ouvintes do main', async () => {
     await tick(start)
     expect(heard).toEqual([[]])
+  })
+
+  it('marca o batch só no main e mantém a assinatura com novos tokens e texto', async () => {
+    const signatures: Array<string | undefined> = []
+    const unsubscribe = onBroadcast('session:activity:global', (_, batch) => {
+      signatures.push(graphActivitySignature(batch))
+    })
+    try {
+      writeSession(A, 'busy')
+      appendTranscript(A, 'primeira resposta')
+      await tick(start)
+      appendTranscript(A, 'mudou apenas o enriquecimento')
+      await tick(menuChanged)
+      writeSession(A, 'idle')
+      await tick(indexChanged)
+      expect(signatures).toHaveLength(3)
+      expect(signatures[0]).toBeDefined()
+      expect(signatures[1]).toBe(signatures[0])
+      expect(signatures[2]).not.toBe(signatures[0])
+      expect(graphActivitySignature(heard[0])).toBeUndefined()
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('tick sem mudança não transmite nem relê o transcript', async () => {

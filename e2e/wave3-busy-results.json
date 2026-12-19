@@ -1,0 +1,190 @@
+{
+  "command": "PW_STREAM_BUSY=1 xvfb-run -a -s '-screen 0 1920x1080x24' node --import tsx e2e/scenarios/wave3-stream.ts",
+  "method": "Same test script in both archives. Two stub CLIs, 20 s idle, 60 s streaming with token counts and updatedAt changing every 300 ms, 60 s of staggered status changes. CM_PERF groups main events into windows. Real timers can cross a phase boundary. One pair of synthetic runs with other local validation in progress. CPU and long task measurements are descriptive only.",
+  "samples": [
+    {
+      "commit": "652296ce",
+      "driveSafe": true,
+      "sessionsLive": 2,
+      "streamingBusy": true,
+      "mainCpuPct": {
+        "idle": 1.2,
+        "streaming": 5.3,
+        "turns": 5
+      },
+      "statusFlips": 38,
+      "turnsAppended": 399,
+      "phases": [
+        {
+          "phase": "idle-2sessions",
+          "durationMs": 20009.2,
+          "renderer": {},
+          "longTasks": {
+            "n": 0,
+            "totalMs": 0,
+            "maxMs": 0,
+            "tbtMs": 0
+          },
+          "graphRebuildsByWindow": [
+            0,
+            0,
+            0
+          ],
+          "graphRebuilds": 0,
+          "graphRebuildMs": 0,
+          "globalActivityMessages": 0,
+          "sessionActivityMessages": 0,
+          "ptyDataMessages": 0
+        },
+        {
+          "phase": "streaming",
+          "durationMs": 60006.3,
+          "renderer": {
+            "TerminalHost": 718,
+            "Composer": 639
+          },
+          "longTasks": {
+            "n": 4,
+            "totalMs": 218,
+            "maxMs": 63,
+            "tbtMs": 18
+          },
+          "graphRebuildsByWindow": [
+            9,
+            19,
+            20,
+            22,
+            19,
+            20,
+            11
+          ],
+          "graphRebuilds": 120,
+          "graphRebuildMs": 119.15,
+          "globalActivityMessages": 198,
+          "sessionActivityMessages": 790,
+          "ptyDataMessages": 600
+        },
+        {
+          "phase": "turns",
+          "durationMs": 60005.9,
+          "renderer": {
+            "TerminalHost": 572,
+            "Composer": 194
+          },
+          "longTasks": {
+            "n": 5,
+            "totalMs": 271,
+            "maxMs": 62,
+            "tbtMs": 21
+          },
+          "graphRebuildsByWindow": [
+            2,
+            7,
+            6,
+            7,
+            7,
+            6,
+            4
+          ],
+          "graphRebuilds": 39,
+          "graphRebuildMs": 53.13,
+          "globalActivityMessages": 39,
+          "sessionActivityMessages": 478,
+          "ptyDataMessages": 598
+        }
+      ]
+    },
+    {
+      "commit": "509e4178",
+      "driveSafe": true,
+      "sessionsLive": 2,
+      "streamingBusy": true,
+      "mainCpuPct": {
+        "idle": 1.7,
+        "streaming": 5.5,
+        "turns": 4.1
+      },
+      "statusFlips": 39,
+      "turnsAppended": 399,
+      "phases": [
+        {
+          "phase": "idle-2sessions",
+          "durationMs": 20013.3,
+          "renderer": {},
+          "longTasks": {
+            "n": 0,
+            "totalMs": 0,
+            "maxMs": 0,
+            "tbtMs": 0
+          },
+          "graphRebuildsByWindow": [
+            0,
+            0,
+            0
+          ],
+          "graphRebuilds": 0,
+          "graphRebuildMs": 0,
+          "globalActivityMessages": 0,
+          "sessionActivityMessages": 0,
+          "ptyDataMessages": 0
+        },
+        {
+          "phase": "streaming",
+          "durationMs": 60033.9,
+          "renderer": {
+            "TerminalHost": 4,
+            "Composer": 31
+          },
+          "longTasks": {
+            "n": 5,
+            "totalMs": 271,
+            "maxMs": 56,
+            "tbtMs": 21
+          },
+          "graphRebuildsByWindow": [
+            1,
+            3,
+            2,
+            2,
+            2,
+            2,
+            1
+          ],
+          "graphRebuilds": 13,
+          "graphRebuildMs": 32.47,
+          "globalActivityMessages": 198,
+          "sessionActivityMessages": 792,
+          "ptyDataMessages": 599
+        },
+        {
+          "phase": "turns",
+          "durationMs": 60007.1,
+          "renderer": {
+            "TerminalHost": 57,
+            "Composer": 192
+          },
+          "longTasks": {
+            "n": 0,
+            "totalMs": 0,
+            "maxMs": 0,
+            "tbtMs": 0
+          },
+          "graphRebuildsByWindow": [
+            2,
+            6,
+            7,
+            7,
+            6,
+            7,
+            4
+          ],
+          "graphRebuilds": 39,
+          "graphRebuildMs": 51.52,
+          "globalActivityMessages": 38,
+          "sessionActivityMessages": 474,
+          "ptyDataMessages": 600
+        }
+      ]
+    }
+  ]
+}

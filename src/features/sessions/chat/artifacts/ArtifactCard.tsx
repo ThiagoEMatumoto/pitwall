@@ -31,14 +31,14 @@ export function ArtifactThumb({
 }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] ${className}`}
+      className={`relative overflow-hidden rounded-control border border-[var(--color-border)] bg-[var(--color-surface-2)] ${className}`}
     >
       {src ? (
         <img
           src={src}
           alt=""
           draggable={false}
-          className="h-full w-full object-contain object-center motion-safe:transition-opacity motion-safe:duration-200"
+          className="h-full w-full object-contain object-center motion-safe:transition-opacity motion-safe:duration-(--duration-base)"
         />
       ) : (
         <div
@@ -56,7 +56,7 @@ export function ArtifactThumb({
       {editing && (
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-md ring-2 ring-inset ring-[var(--color-accent)]/60 motion-safe:animate-pulse"
+          className="pointer-events-none absolute inset-0 rounded-control ring-2 ring-inset ring-[var(--color-accent)]/60 motion-safe:animate-pulse"
         />
       )}
     </div>
@@ -65,8 +65,8 @@ export function ArtifactThumb({
 
 export function EditingLabel() {
   return (
-    <span className="flex items-center gap-1.5 text-[var(--color-accent)]" role="status">
-      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)] motion-safe:animate-pulse" />
+    <span className="flex items-center gap-g1 text-[var(--color-accent)]" role="status">
+      <span className="h-[6px] w-[6px] rounded-full bg-[var(--color-accent)] motion-safe:animate-pulse" />
       Claude editando…
     </span>
   )
@@ -91,7 +91,7 @@ export function ArtifactCard({
   return (
     <div
       data-testid="artifact-card"
-      className={`group flex min-w-0 items-center gap-3 rounded-lg border bg-[var(--color-surface)] p-2 pr-3 motion-safe:transition-colors motion-safe:duration-200 ${
+      className={`group flex min-w-0 items-center gap-g3 rounded-card border bg-[var(--color-surface)] p-g2 pr-g3 motion-safe:transition-colors motion-safe:duration-(--duration-base) ${
         live.editing
           ? 'border-[var(--color-accent)]/50'
           : 'border-[var(--color-border)] hover:border-[color-mix(in_srgb,var(--color-text-dim)_45%,var(--color-border))]'
@@ -102,27 +102,27 @@ export function ArtifactCard({
         disabled={missing}
         onClick={() => (onShowSide ? onShowSide(ref) : openArtifactInEditor(ref))}
         aria-label={`Ver ${KIND_LABEL[ref.kind].toLowerCase()} ${title}`}
-        className="shrink-0 rounded-md @max-[26rem]/chat:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] disabled:cursor-default"
+        className="shrink-0 rounded-control @max-[26rem]/chat:hidden focus-ring disabled:cursor-default"
       >
         <ArtifactThumb
           kind={ref.kind}
           src={live.thumbnail}
           editing={live.editing}
-          className="h-[60px] w-24"
+          className="h-[60px] w-g20"
         />
       </button>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-[11px] text-[var(--color-text-dim)]">
+        <div className="flex items-center gap-g1 text-caption text-[var(--color-text-dim)]">
           <Icon as={KIND_ICON[ref.kind]} size={12} className="shrink-0" />
           {KIND_LABEL[ref.kind]}
         </div>
         <div
-          className={`truncate text-sm font-medium ${missing ? 'text-[var(--color-text-dim)] line-through' : 'text-[var(--color-text)]'}`}
+          className={`truncate text-ui font-medium ${missing ? 'text-[var(--color-text-dim)] line-through' : 'text-[var(--color-text)]'}`}
           title={title}
         >
           {title}
         </div>
-        <div className="mt-0.5 text-[11px] text-[var(--color-text-dim)]">
+        <div className="mt-g0h text-caption text-[var(--color-text-dim)]">
           {missing ? (
             'Removido'
           ) : live.editing ? (
@@ -133,14 +133,14 @@ export function ArtifactCard({
         </div>
       </div>
       {!missing && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-g1">
           {onShowSide && (
             <button
               type="button"
               onClick={() => onShowSide(ref)}
               aria-pressed={sideActive}
               title="Ver ao lado"
-              className={`flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${
+              className={`flex items-center gap-g1 whitespace-nowrap rounded-control px-g2 py-g1 text-caption font-medium motion-safe:transition-colors focus-ring ${
                 sideActive
                   ? 'bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)] text-[var(--color-accent)]'
                   : 'text-[var(--color-text)] hover:bg-[var(--color-surface-2)]'
@@ -155,7 +155,7 @@ export function ArtifactCard({
             type="button"
             onClick={() => openArtifactInEditor(ref)}
             title="Abrir no editor"
-            className="flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+            className="flex items-center gap-g1 whitespace-nowrap rounded-control px-g2 py-g1 text-caption text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] motion-safe:transition-colors focus-ring"
           >
             <span className="@max-[22rem]/chat:sr-only">Abrir</span>
             <Icon as={ArrowUpRight} size={13} />

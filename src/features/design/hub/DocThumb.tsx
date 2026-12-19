@@ -10,7 +10,7 @@ function ThumbPlaceholder() {
     <div
       aria-hidden
       data-testid="thumb-placeholder"
-      className="flex h-full w-full items-center justify-center text-[var(--color-text-dim)] opacity-60"
+      className="flex size-full items-center justify-center text-text-dim opacity-60"
       style={{
         backgroundImage:
           'radial-gradient(color-mix(in srgb, var(--color-text-dim) 22%, transparent) 1px, transparent 1px)',

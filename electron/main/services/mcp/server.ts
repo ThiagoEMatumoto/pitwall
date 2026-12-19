@@ -24,6 +24,7 @@ import {
   writeMcpClientConfig,
   writeMcpRuntimeInfo,
 } from './config'
+import { markBatonReady } from '../baton/readiness'
 import { readMotherSessionId } from './session-identity'
 import { registerTools, type McpNotify } from './tools'
 import { SERVER_INSTRUCTIONS } from './instructions'
@@ -128,6 +129,17 @@ export async function startMcpServer(opts: StartMcpOptions = {}): Promise<McpSer
       })
       await mcp.connect(transport)
       const body = req.method === 'POST' ? await readJsonBody(req) : undefined
+      if (
+        motherSessionId &&
+        body &&
+        typeof body === 'object' &&
+        'method' in body &&
+        body.method === 'tools/list'
+      ) {
+        res.once('finish', () => {
+          if (res.statusCode === 200) markBatonReady(motherSessionId)
+        })
+      }
       await transport.handleRequest(req, res, body)
     } catch (err) {
       console.error('[mcp] request error:', err)
@@ -150,7 +162,9 @@ export async function startMcpServer(opts: StartMcpOptions = {}): Promise<McpSer
         (err as NodeJS.ErrnoException).code === 'EADDRINUSE' &&
         process.env.CM_MCP_EPHEMERAL_PORT === '1'
       ) {
-        console.warn(`[mcp] port ${port} busy — retrying on an ephemeral port (CM_MCP_EPHEMERAL_PORT)`)
+        console.warn(
+          `[mcp] port ${port} busy — retrying on an ephemeral port (CM_MCP_EPHEMERAL_PORT)`,
+        )
         server.listen(0, '127.0.0.1')
         return
       }

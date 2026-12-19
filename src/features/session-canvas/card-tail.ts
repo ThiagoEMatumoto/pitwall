@@ -64,21 +64,21 @@ export function sameIdList(a: readonly string[], b: readonly string[]): boolean 
 // (themes.ts → xtermTheme) e o cartão segue o mesmo.
 const ANSI_16 = [
   'var(--color-surface)',
-  '#cd3131',
-  '#0dbc79',
-  '#e5e510',
-  '#2472c8',
-  '#bc3fbc',
-  '#11a8cd',
-  '#e5e5e5',
+  '#cd3131', // design-lint-ignore: conteúdo ANSI do terminal
+  '#0dbc79', // design-lint-ignore: conteúdo ANSI do terminal
+  '#e5e510', // design-lint-ignore: conteúdo ANSI do terminal
+  '#2472c8', // design-lint-ignore: conteúdo ANSI do terminal
+  '#bc3fbc', // design-lint-ignore: conteúdo ANSI do terminal
+  '#11a8cd', // design-lint-ignore: conteúdo ANSI do terminal
+  '#e5e5e5', // design-lint-ignore: conteúdo ANSI do terminal
   'var(--color-text-dim)',
-  '#f14c4c',
-  '#23d18b',
-  '#f5f543',
-  '#3b8eea',
-  '#d670d6',
-  '#29b8db',
-  '#ffffff',
+  '#f14c4c', // design-lint-ignore: conteúdo ANSI do terminal
+  '#23d18b', // design-lint-ignore: conteúdo ANSI do terminal
+  '#f5f543', // design-lint-ignore: conteúdo ANSI do terminal
+  '#3b8eea', // design-lint-ignore: conteúdo ANSI do terminal
+  '#d670d6', // design-lint-ignore: conteúdo ANSI do terminal
+  '#29b8db', // design-lint-ignore: conteúdo ANSI do terminal
+  '#ffffff', // design-lint-ignore: conteúdo ANSI do terminal
 ]
 const CUBE = [0, 95, 135, 175, 215, 255]
 

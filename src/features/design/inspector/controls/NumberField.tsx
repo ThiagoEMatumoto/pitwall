@@ -123,7 +123,7 @@ export function NumberField({
 
   return (
     <div
-      className={`flex h-6 min-w-0 flex-1 items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-[11px] focus-within:border-[var(--color-accent)] ${
+      className={`flex h-g6 min-w-0 flex-1 items-center rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] text-caption focus-within:border-[var(--color-accent)] ${
         disabled ? 'opacity-50' : ''
       }`}
     >
@@ -133,7 +133,7 @@ export function NumberField({
           onPointerMove={onLabelPointerMove}
           onPointerUp={onLabelPointerUp}
           title={readOnly ? undefined : 'Arraste para ajustar'}
-          className={`select-none px-1.5 text-[var(--color-text-dim)] ${readOnly ? '' : 'cursor-ew-resize'}`}
+          className={`select-none px-[6px] text-[var(--color-text-dim)] ${readOnly ? '' : 'cursor-ew-resize'}`}
         >
           {label}
         </span>
@@ -149,7 +149,7 @@ export function NumberField({
         onChange={(e) => setDraft(e.target.value)}
         onBlur={readOnly ? undefined : commitDraft}
         onKeyDown={readOnly ? undefined : onKeyDown}
-        className={`h-full w-full min-w-0 bg-transparent px-1 tabular-nums outline-none placeholder:text-[var(--color-text-dim)] ${
+        className={`h-full w-full min-w-0 bg-transparent px-g1 tabular-nums outline-none placeholder:text-[var(--color-text-dim)] ${
           readOnly ? 'text-[var(--color-text-dim)]' : 'text-[var(--color-text)]'
         }`}
       />
@@ -157,7 +157,7 @@ export function NumberField({
         <select
           value={unit}
           onChange={(e) => onUnitChange(e.target.value as NumberUnit)}
-          className="h-full appearance-none bg-transparent pr-1 text-[10px] text-[var(--color-text-dim)] outline-none"
+          className="h-full appearance-none bg-transparent pr-g1 text-caption text-[var(--color-text-dim)] outline-none"
         >
           {units.map((u) => (
             <option key={u} value={u}>
@@ -168,7 +168,7 @@ export function NumberField({
       ) : (
         unit !== 'auto' &&
         unit !== 'none' && (
-          <span className="pr-1.5 text-[10px] text-[var(--color-text-dim)]">{unit}</span>
+          <span className="pr-[6px] text-caption text-[var(--color-text-dim)]">{unit}</span>
         )
       )}
     </div>

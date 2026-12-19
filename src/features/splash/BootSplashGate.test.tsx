@@ -19,10 +19,12 @@ function animStart(el: Element, animationName: string) {
 
 let frames: FrameRequestCallback[] = []
 
+let frameTime = 0
 function nextFrame(): void {
+  frameTime += 16
   const due = frames
   frames = []
-  act(() => due.forEach((cb) => cb(performance.now())))
+  act(() => due.forEach((cb) => cb(frameTime)))
 }
 
 function setup(boot: Partial<BootPrefs> = {}) {
@@ -32,8 +34,8 @@ function setup(boot: Partial<BootPrefs> = {}) {
       <div data-testid="app">app</div>
     </BootSplashGate>,
   )
-  // A cena entra quando a janela apresenta quadros no ritmo (3 intervalos curtos).
-  for (let i = 0; i < 4; i++) nextFrame()
+  // A cena entra quando a janela apresenta quadros no ritmo por 80 ms.
+  for (let i = 0; i < 6; i++) nextFrame()
   const splash = () => view.container.querySelector<HTMLElement>('.spl')
   const app = () => view.queryByTestId('app')
   const endIntro = () => fireEvent.animationEnd(view.container.querySelector('.spl-clock')!)
@@ -49,6 +51,7 @@ beforeEach(() => {
   vi.mocked(createIntroSound).mockReset().mockReturnValue(sound)
   Object.values(sound).forEach((fn) => fn.mockClear())
   frames = []
+  frameTime = 0
   sessionStorage.clear()
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -102,7 +105,7 @@ describe('BootSplashGate', () => {
     expect(markBootSettled).toHaveBeenCalledTimes(1)
   })
 
-  it('a cena só entra com a janela apresentando quadros no ritmo', () => {
+  it('prepara a cena antes de iniciar o relógio com quadros estáveis', () => {
     ;(window as unknown as { api: unknown }).api = { boot: DEFAULT_BOOT_PREFS }
     const { container } = render(
       <BootSplashGate>
@@ -110,9 +113,15 @@ describe('BootSplashGate', () => {
       </BootSplashGate>,
     )
     expect(container.querySelector('.spl')).not.toBeNull()
-    expect(container.querySelector('.spl-stage')).toBeNull()
+    expect(container.querySelector('.spl[data-preparing] .spl-stage')).not.toBeNull()
+    expect(container.querySelector('.spl-clock')).toBeNull()
     for (let i = 0; i < 4; i++) nextFrame()
-    expect(container.querySelector('.spl-stage')).not.toBeNull()
+    expect(container.querySelector('.spl[data-preparing] .spl-stage')).not.toBeNull()
+    expect(container.querySelector('.spl-clock')).toBeNull()
+    nextFrame()
+    nextFrame()
+    expect(container.querySelector('.spl[data-preparing]')).toBeNull()
+    expect(container.querySelector('.spl-clock')).not.toBeNull()
   })
 
   it('janela sem quadros: a saída não fica presa esperando o app pintar', () => {
@@ -126,6 +135,17 @@ describe('BootSplashGate', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('pular durante o preparo cancela a largada e não cria outro relógio', () => {
+    ;(window as unknown as { api: unknown }).api = { boot: DEFAULT_BOOT_PREFS }
+    const view = render(<BootSplashGate><div data-testid="app" /></BootSplashGate>)
+    expect(view.container.querySelector('.spl[data-preparing]')).not.toBeNull()
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    expect(view.queryByTestId('app')).not.toBeNull()
+    for (let i = 0; i < 8; i++) nextFrame()
+    expect(view.container.querySelector('.spl-clock')).toBeNull()
+    expect(view.container.querySelector('.spl[data-leaving]')).not.toBeNull()
   })
 
   it('qualquer tecla pula a intro sem chegar ao app', () => {

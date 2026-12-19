@@ -320,3 +320,27 @@ describe('hero contrast', () => {
     })
   }
 })
+
+// Cor sólida de um token: var(--color-X) ou color-mix(in srgb, var(--color-A)
+// N%, var(--color-B)).
+function solidColor(value: string, t: ThemeTokens): string {
+  const mix = /^color-mix\(in srgb, var\(--color-([\w-]+)\) (\d+)%, var\(--color-([\w-]+)\)\)$/.exec(
+    value,
+  )
+  if (mix) return mixHex(t[mix[1] as ThemeTokenKey], t[mix[3] as ThemeTokenKey], Number(mix[2]) / 100)
+  return t[colorToken(value)]
+}
+
+describe('segmented thumb is lighter than its track', () => {
+  for (const preset of PRESETS) {
+    const t = preset.tokens
+
+    it(`${preset.label}: control-thumb sobre o trilho (fill-hover sobre surface)`, () => {
+      const thumb = solidColor(cssValue('--color-control-thumb', preset.scheme), t)
+      const { key, weight } = translucent(cssValue('--color-fill-hover', preset.scheme))
+      const track = mixHex(t[key], t.surface, weight)
+      expect(lightness(thumb), `thumb ${thumb} vs trilho ${track}`).toBeGreaterThan(lightness(track))
+      expect(contrastRatio(thumb, track)).toBeGreaterThanOrEqual(1.05)
+    })
+  }
+})

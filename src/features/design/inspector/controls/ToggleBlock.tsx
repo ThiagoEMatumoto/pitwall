@@ -22,17 +22,17 @@ export function ToggleBlock({ label, hint, enabled, onToggle, testId, children }
   }, [enabled])
 
   return (
-    <div className="rounded-md border border-[var(--color-border)]">
-      <div className="flex h-7 items-center gap-1 px-1.5">
+    <div className="rounded-control border border-[var(--color-border)]">
+      <div className="flex h-g7 items-center gap-g1 px-[6px]">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] text-[var(--color-text)]"
+          className="flex min-w-0 flex-1 items-center gap-g1 text-left text-caption text-[var(--color-text)]"
         >
           <Icon as={open ? ChevronDown : ChevronRight} size={12} className="shrink-0 opacity-70" />
           <span className="shrink-0">{label}</span>
           {hint && enabled && (
-            <span className="truncate text-[10px] text-[var(--color-text-dim)]">· {hint}</span>
+            <span className="truncate text-caption text-[var(--color-text-dim)]">· {hint}</span>
           )}
         </button>
         <button
@@ -42,18 +42,18 @@ export function ToggleBlock({ label, hint, enabled, onToggle, testId, children }
           aria-label={`${label}: ${enabled ? 'ligado' : 'desligado'}`}
           data-testid={testId}
           onClick={() => onToggle(!enabled)}
-          className={`relative h-3.5 w-6 shrink-0 rounded-full transition ${
+          className={`relative h-[14px] w-g6 shrink-0 rounded-full transition ${
             enabled ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-surface-2)]'
           }`}
         >
           <span
-            className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--color-bg)] transition ${
-              enabled ? 'left-3' : 'left-0.5'
+            className={`absolute top-g0h h-[10px] w-[10px] rounded-full bg-[var(--color-bg)] transition ${
+              enabled ? 'left-g3' : 'left-g0h'
             }`}
           />
         </button>
       </div>
-      {open && enabled && <div className="flex flex-col gap-2 px-1.5 pb-2">{children}</div>}
+      {open && enabled && <div className="flex flex-col gap-g2 px-[6px] pb-g2">{children}</div>}
     </div>
   )
 }

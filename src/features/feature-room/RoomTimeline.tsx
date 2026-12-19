@@ -23,7 +23,7 @@ export function RoomTimeline({
   return (
     <section
       aria-labelledby="room-timeline-h"
-      className="min-h-0 overflow-auto border-t border-[var(--color-border)] p-4"
+      className="min-h-0 overflow-auto border-t border-hairline p-g4"
     >
       <SectionHead id="room-timeline-h" title="Linha do tempo">
         {filterName ? (
@@ -32,7 +32,7 @@ export function RoomTimeline({
             onClick={onClearFilter}
             data-testid="room-timeline-filter"
             aria-label={`Mostrar todas as sessões (filtro: só ${filterName})`}
-            className="rounded-full border px-2 py-px text-[11.5px]"
+            className="focus-ring rounded-full border px-g2 py-px text-caption transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active"
             style={{
               color: 'var(--color-accent)',
               borderColor: 'color-mix(in srgb, var(--color-accent) 50%, transparent)',
@@ -42,7 +42,7 @@ export function RoomTimeline({
           </button>
         ) : (
           hasSessions && (
-            <span className="text-[12px] text-[var(--color-text-dim)]">
+            <span className="text-label text-text-dim">
               todas as sessões · clique numa sessão para filtrar
             </span>
           )
@@ -54,7 +54,7 @@ export function RoomTimeline({
         className="m-0 list-none p-0"
       >
         {events.length === 0 ? (
-          <li className="text-[12.5px] text-[var(--color-text-dim)]">
+          <li className="text-label text-text-dim">
             Nada aconteceu ainda. Delegar, perguntar, falhar e retomar aparecem aqui, inclusive as
             falhas.
           </li>
@@ -63,13 +63,13 @@ export function RoomTimeline({
             <li
               key={e.id}
               data-testid="room-timeline-event"
-              className="flex items-center gap-2.5 border-b border-[var(--color-border)] py-[7px] text-[12.5px] last:border-b-0"
+              className="flex items-center gap-g2 border-b border-hairline py-g2 text-label text-text-dim last:border-b-0"
             >
               <Glyph shape={eventGlyph(e.event)} />
               <span className="min-w-0 flex-1 truncate">
-                <b className="font-mono text-[12px] font-semibold">{nameOf(e)}</b> {timelineVerb(e)}
+                <b className="font-mono font-medium text-text">{nameOf(e)}</b> {timelineVerb(e)}
               </span>
-              <span className="shrink-0 tabular-nums text-[11.5px] text-[var(--color-text-dim)]">
+              <span className="shrink-0 text-caption numeric-tabular">
                 {sinceText(e.at, now)}
               </span>
             </li>

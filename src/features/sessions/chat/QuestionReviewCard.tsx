@@ -19,23 +19,23 @@ export function QuestionReviewCard({ summary, onDecide, sent }: Props) {
   const clickable = onDecide != null && !sent
 
   return (
-    <div className="rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-sm">
-      <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-2">
+    <div className="rounded-control border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-ui">
+      <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
         <Icon as={CheckCheck} size={14} className="shrink-0 text-[var(--color-accent)]" />
         <span className="font-medium text-[var(--color-text)]">Revise suas respostas</span>
       </div>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
+      <div className="flex flex-col gap-g2 px-g3 py-g2">
         {summary && (
-          <pre className="whitespace-pre-wrap rounded border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-2 py-1.5 font-mono text-xs leading-relaxed text-[var(--color-text)]/90">
+          <pre className="whitespace-pre-wrap rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-g2 py-g1 font-mono text-caption leading-relaxed text-[var(--color-text)]/90">
             {summary}
           </pre>
         )}
-        <div className="flex gap-2">
+        <div className="flex gap-g2">
           <button
             type="button"
             disabled={!clickable}
             onClick={() => onDecide?.('submit')}
-            className="rounded border border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10 px-2.5 py-1 text-xs font-medium transition hover:bg-[var(--color-accent)]/25 disabled:opacity-40"
+            className="rounded-control border border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10 px-g2 py-g1 text-caption font-medium transition hover:bg-[var(--color-accent)]/25 disabled:opacity-40 focus-ring"
           >
             Enviar respostas
           </button>
@@ -43,12 +43,12 @@ export function QuestionReviewCard({ summary, onDecide, sent }: Props) {
             type="button"
             disabled={!clickable}
             onClick={() => onDecide?.('cancel')}
-            className="rounded border border-[var(--color-border)] px-2.5 py-1 text-xs font-medium transition hover:border-[var(--color-danger)]/40 disabled:opacity-40"
+            className="rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption font-medium transition hover:border-[var(--color-danger)]/40 disabled:opacity-40 focus-ring"
           >
             Recusar responder
           </button>
         </div>
-        <div className="text-xs text-[var(--color-text-dim)]">
+        <div className="text-caption text-[var(--color-text-dim)]">
           {sent
             ? 'Resposta enviada…'
             : 'Enviar manda as respostas marcadas. Recusar encerra a pergunta sem resposta.'}

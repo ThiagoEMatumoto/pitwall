@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { parseTuiMenu } from '../../../../shared/tui/tui-menu-parser'
 import type { AttentionMenuSnapshot } from '../../../../shared/types/ipc'
-import { pendingElsewhereLabel, permissionView } from './permission-view'
+import { alwaysHintText, contextLines, pendingElsewhereLabel, permissionView } from './permission-view'
 import { respondGuarded, sameDecision } from './permission-respond'
 
 function menuOf(name: string) {
@@ -15,12 +15,18 @@ function menuOf(name: string) {
 }
 
 describe('permissionView (capturas 2.1.316)', () => {
+  it('o subtítulo "This command requires approval" da CLI não vira nota: o título já diz', () => {
+    const v = permissionView(menuOf('permission-bash-curl'))
+    expect(v.command).toContain('curl')
+    expect(v.notes.join('\n')).not.toMatch(/requires approval/i)
+  })
+
   it('Bash: descrição do Claude separada do comando; Sempre com os dois escopos', () => {
     const v = permissionView(menuOf('permission-bash-curl'))
     expect(v.kind).toBe('command')
     expect(v.description).toBe('Fetch HTTP headers from example.com')
     expect(v.command).toBe('curl -sI https://example.com')
-    expect(v.notes.map((n) => n.trim())).toEqual(['This command requires approval'])
+    expect(v.notes).toEqual([])
     expect(v.approve?.optionIndex).toBe(0)
     expect(v.deny?.optionIndex).toBe(3)
     expect(v.always.map((a) => a.optionIndex)).toEqual([1])
@@ -114,4 +120,27 @@ describe('respondGuarded', () => {
 it('chip: singular e plural', () => {
   expect(pendingElsewhereLabel(1)).toBe('1 sessão aguardando você')
   expect(pendingElsewhereLabel(2)).toBe('2 sessões aguardando você')
+})
+
+describe('texto da TUI num pane estreito', () => {
+  it('a dica quebrada em várias linhas some inteira; a descrição fica', () => {
+    const context = [
+      'Bash command',
+      'Tip: auto mode handles these prompts for you',
+      '/',
+      '— choose "switch to auto mode"',
+      'below',
+      'Create empty fixture file',
+    ].join('\n')
+    expect(contextLines(context)).toEqual(['Create empty fixture file'])
+  })
+
+  it('o caminho do "Sempre" cortado pela TUI ainda vira frase em português', () => {
+    expect(alwaysHintText('Yes, and always allow access to /tmp/cl')).toBe(
+      'permitir acesso a /tmp/cl',
+    )
+    expect(alwaysHintText('Yes, and always allow access to /srv/demo/faturas/src')).toBe(
+      'permitir acesso a …/faturas/src',
+    )
+  })
 })

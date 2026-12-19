@@ -43,7 +43,7 @@ const BASE: Record<MapEdgeKind, CSSProperties> = {
 function edgeStyle(data: MapEdgeData): CSSProperties {
   const base = BASE[data.kind]
   if (data.kind !== 'handoff') return base
-  if (data.alert) return { ...base, stroke: 'var(--color-danger)', strokeWidth: 2 }
+  if (data.alert) return { ...base, stroke: 'var(--color-flag-attention)', strokeWidth: 2 }
   // Vivo: tracejado que "corre" (session-edge-live) pra mostrar que está trabalhando.
   // Tracejado curto e meio apagado: o '6 5' pleno se confundia com a borda
   // tracejada dos grupos (e com uma seleção) quando corria pelo pé do card.
@@ -227,12 +227,12 @@ function SessionEdgeImpl(props: EdgeProps<MapEdge>) {
             title={tooltip ?? undefined}
             data-testid={`edge-label-${data.kind}`}
             data-lit={lit ? 'true' : undefined}
-            className="nodrag nopan pointer-events-auto absolute max-w-[180px] truncate rounded-full border px-1.5 py-0.5 text-[10px]"
+            className="nodrag nopan pointer-events-auto absolute max-w-[180px] truncate rounded-full border px-g1 py-g0h text-caption"
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-              borderColor: data.alert ? 'var(--color-danger)' : 'var(--color-border)',
+              borderColor: data.alert ? 'var(--color-flag-attention)' : 'var(--color-border)',
               background: 'var(--color-surface)',
-              color: data.alert ? 'var(--color-danger)' : 'var(--color-text-dim)',
+              color: data.alert ? 'var(--color-flag-attention)' : 'var(--color-text-dim)',
             }}
           >
             {data.label}

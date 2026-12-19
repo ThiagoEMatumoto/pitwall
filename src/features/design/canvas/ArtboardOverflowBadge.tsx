@@ -42,12 +42,12 @@ export function ArtboardOverflowBadge({ artboardId, bridge }: Props) {
     })
   const toFlow = (): void => updateArtboardMeta(artboardId, { sizing: 'flow' })
   const action =
-    'rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
+    'rounded-control border border-[var(--color-border)] px-[5.25px] py-[1.75px] text-text-dim transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
 
   return (
     <div
       data-testid={OVERFLOW_TESTID}
-      className="absolute right-0 flex items-center gap-2 whitespace-nowrap rounded-md border border-[var(--color-warning)] bg-[var(--color-surface)] px-2 py-1 text-[11px] text-[var(--color-text)] shadow-md"
+      className="absolute right-0 flex items-center gap-[7px] whitespace-nowrap rounded-control border border-[var(--color-warning)] bg-[var(--color-surface)] px-[7px] py-[3.5px] text-caption text-[var(--color-text)] shadow-elevation-2"
       style={{
         bottom: 0,
         transform: `translateY(100%) scale(${1 / zoom})`,

@@ -22,6 +22,11 @@ vi.mock('../../../electron/main/services/session-activity', () => ({
 vi.mock('../../../electron/main/services/live-session-states', () => ({
   liveSessionStates: () => new Map(),
 }))
+// Hook real com espião: cada chamada é um render do MotherTile daquela sessão.
+vi.mock('@/features/sessions/chat/useChatTail', async (orig) => {
+  const real = await orig<typeof import('@/features/sessions/chat/useChatTail')>()
+  return { ...real, useChatTail: vi.fn(real.useChatTail) }
+})
 
 const api = vi.hoisted(() => ({
   attentionMenu: vi.fn(),
@@ -122,6 +127,8 @@ const { useSessionGraphStore } = await import('@/features/sessions/session-graph
 const { useAttentionListStore } = await import('@/store/attentionStore')
 const { useHandoffsStore } = await import('@/store/handoffsStore')
 const { useAppStore } = await import('@/store/appStore')
+const { useChatTail } = await import('@/features/sessions/chat/useChatTail')
+const { parseChatMessages } = await import('../../../electron/main/services/chat-transcript')
 
 type WorldLive = import('../../../electron/main/services/attention/room-world').WorldLive
 type RoomWorld = import('../../../electron/main/services/attention/room-world').RoomWorld
@@ -269,6 +276,18 @@ describe('AllMothers', () => {
     expect(within(tileOf('nori')).queryByTestId('mother-tile-menu')).toBeNull()
   })
 
+  it('o composer mantém foco visível e habilita Enviar só com mensagem', () => {
+    seed()
+    mount(lives(BASE))
+    const tile = within(tileOf('sora'))
+    const send = tile.getByRole('button', { name: 'Enviar' })
+    expect(send).toHaveClass('pw-btn', 'pw-btn-secondary', 'focus-ring')
+    expect(send).toBeDisabled()
+    expect(tile.getByTestId('card-prompt-when')).toHaveClass('focus-ring')
+    fireEvent.change(tile.getByTestId('card-prompt'), { target: { value: 'status?' } })
+    expect(send).toBeEnabled()
+  })
+
   it('o composer do tile envia por sendTo.send para a mãe, nunca sessions.write', async () => {
     seed()
     api.send.mockResolvedValue({ ok: true, delivered: 'now' })
@@ -289,6 +308,133 @@ describe('AllMothers', () => {
     for (const id of ids) harness.seedSession(testDb, id, { repoId: 'r1', featureId: 'F3' })
     return ids
   }
+
+  // A cauda chega como o main a emite (chat:transcript-tail): o JSONL do claude
+  // parseado e cortado nas últimas 5 (readTailMessages).
+  it('o tile mostra só a última mensagem; as anteriores ficam no disclosure fechado', () => {
+    seed()
+    mount(lives(BASE))
+    const turn = (type: 'user' | 'assistant', text: string) =>
+      JSON.stringify(
+        type === 'user'
+          ? { type, message: { role: 'user', content: text } }
+          : { type, message: { role: 'assistant', content: [{ type: 'text', text }] } },
+      )
+    const jsonl = [
+      turn('user', 'msg-1 fora da cauda'),
+      turn('assistant', 'msg-2'),
+      turn('user', 'msg-3'),
+      turn('assistant', 'msg-4'),
+      turn('user', 'msg-5'),
+      turn('assistant', 'msg-6 a mais nova'),
+    ].join('\n')
+    const messages = parseChatMessages(jsonl).slice(-5)
+    expect(messages).toHaveLength(5)
+    act(() => {
+      for (const cb of api.tails) cb({ sessionId: 'sora', transcriptExists: true, messages })
+    })
+    const tail = within(tileOf('sora')).getByTestId('mother-tile-tail')
+    const earlier = within(tail).getByTestId('mother-tile-earlier')
+    expect(earlier.tagName).toBe('DETAILS')
+    expect(earlier).not.toHaveAttribute('open')
+    expect(earlier.querySelector('summary')).toHaveTextContent(/^4 anteriores$/)
+    const rows = Array.from(tail.querySelectorAll<HTMLElement>('[data-msg]'))
+    const outside = rows.filter((el) => !earlier.contains(el))
+    expect(outside).toHaveLength(1)
+    expect(outside[0]).toHaveTextContent('msg-6 a mais nova')
+    expect(outside[0].closest('[aria-live="polite"]')).not.toBeNull()
+    expect(earlier.closest('[aria-live]')).toBeNull()
+    const inside = rows.filter((el) => earlier.contains(el)).map((el) => el.textContent)
+    expect(inside).toEqual([
+      expect.stringContaining('msg-2'),
+      'você: msg-3',
+      expect.stringContaining('msg-4'),
+      'você: msg-5',
+    ])
+    expect(tail).not.toHaveTextContent('msg-1')
+  })
+
+  it('o autor não se repete em mensagens seguidas do mesmo autor', () => {
+    seed()
+    mount(lives(BASE))
+    const turn = (type: 'user' | 'assistant', text: string) =>
+      JSON.stringify(
+        type === 'user'
+          ? { type, message: { role: 'user', content: text } }
+          : { type, message: { role: 'assistant', content: [{ type: 'text', text }] } },
+      )
+    const jsonl = [
+      turn('assistant', 'm-1'),
+      turn('assistant', 'm-2'),
+      turn('user', 'u-1'),
+      turn('assistant', 'm-3'),
+      turn('assistant', 'm-4'),
+    ].join('\n')
+    const messages = parseChatMessages(jsonl).slice(-5)
+    expect(messages).toHaveLength(5)
+    act(() => {
+      for (const cb of api.tails) cb({ sessionId: 'sora', transcriptExists: true, messages })
+    })
+    const tile = tileOf('sora')
+    const tail = within(tile).getByTestId('mother-tile-tail')
+    const texts = () => Array.from(tail.querySelectorAll('[data-msg]'), (el) => el.textContent)
+    // A mãe não leva nome (o título do tile já diz quem é); "você:" só na troca.
+    expect(texts()).toEqual(['m-1', 'm-2', 'você: u-1', 'm-3', 'm-4'])
+    const earlier = within(tail).getByTestId('mother-tile-earlier') as HTMLDetailsElement
+    act(() => {
+      earlier.open = true
+      earlier.dispatchEvent(new Event('toggle'))
+    })
+    expect(earlier).toHaveAttribute('open')
+    expect(texts().at(-1)).toBe('m-4')
+  })
+
+  it('o nome da mãe não aparece nas linhas da cauda; você: segue a troca de autor', () => {
+    seed()
+    mount(lives(BASE))
+    const turn = (type: 'user' | 'assistant', text: string) =>
+      JSON.stringify(
+        type === 'user'
+          ? { type, message: { role: 'user', content: text } }
+          : { type, message: { role: 'assistant', content: [{ type: 'text', text }] } },
+      )
+    const jsonl = [
+      turn('assistant', 'm-1'),
+      turn('user', 'u-1'),
+      turn('assistant', 'm-2'),
+      turn('user', 'u-2'),
+      turn('assistant', 'm-3'),
+    ].join('\n')
+    const messages = parseChatMessages(jsonl).slice(-5)
+    expect(messages).toHaveLength(5)
+    act(() => {
+      for (const cb of api.tails) cb({ sessionId: 'sora', transcriptExists: true, messages })
+    })
+    const tile = tileOf('sora')
+    const title = within(tile).getByTestId('mother-tile-title').textContent!
+    const tail = within(tile).getByTestId('mother-tile-tail')
+    const earlier = within(tail).getByTestId('mother-tile-earlier') as HTMLDetailsElement
+    act(() => {
+      earlier.open = true
+      earlier.dispatchEvent(new Event('toggle'))
+    })
+    const texts = Array.from(tail.querySelectorAll('[data-msg]'), (el) => el.textContent!)
+    expect(texts).toEqual(['m-1', 'você: u-1', 'm-2', 'você: u-2', 'm-3'])
+    expect(texts.filter((t) => t.includes(title))).toHaveLength(0)
+    expect(tail.querySelectorAll('b')).toHaveLength(0)
+  })
+
+  it('o status do tile fica numa 2ª linha, fora da linha do título', () => {
+    seed()
+    mount(lives(BASE, { nori: { status: 'waiting', scan: permission } }))
+    const tile = tileOf('nori')
+    const title = within(tile).getByTestId('mother-tile-title')
+    const status = within(tile).getByTestId('mother-tile-status')
+    expect(status).toHaveTextContent('esperando você')
+    expect(title.parentElement).not.toContainElement(status)
+    expect(title.parentElement!.nextElementSibling).toBe(status)
+    expect(status).toHaveClass('text-caption', 'text-text-dim')
+  })
 
   it('tile fora da tela não assina a cauda; ao sair da tela libera', () => {
     const ids = seedMany(8)
@@ -367,6 +513,32 @@ describe('AllMothers', () => {
       'aria-pressed',
       'true',
     )
+  })
+
+  it('o tile não re-renderiza quando o stream só mexe no lastText da mãe', () => {
+    seed()
+    mount(lives(BASE))
+    const renders = () =>
+      vi.mocked(useChatTail).mock.calls.filter(([sessionId]) => sessionId === 'nori').length
+    const before = renders()
+    expect(before).toBeGreaterThan(0)
+    const next = roomWorld(testDb, lives(BASE, { nori: { status: 'idle', lastText: 'novo' } }))
+    expect(next.live.find((l) => l.id === 'nori')?.lastText).toBe('novo')
+    act(() => useAppStore.setState({ liveSessions: next.live }))
+    expect(renders()).toBe(before)
+  })
+
+  it('Iniciar sessão-mãe abre um sheet; Esc fecha só ele e devolve o foco ao botão', () => {
+    seed()
+    mount(lives(BASE))
+    const start = screen.getByTestId('all-mothers-start')
+    start.focus()
+    fireEvent.click(start)
+    const sheet = screen.getByRole('dialog', { name: 'Nova sessão-mãe' })
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('all-mothers')).toBeInTheDocument()
+    expect(document.activeElement).toBe(start)
   })
 
   it('zero mães: onboarding e o CTA, sem grade', () => {

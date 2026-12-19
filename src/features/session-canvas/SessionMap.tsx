@@ -334,7 +334,7 @@ function MapOverflowHints({
           data-count={off.count}
           onClick={onFit}
           title="Enquadrar tudo"
-          className="absolute z-20 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[11px] text-[var(--color-text-dim)] shadow-lg transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+          className="focus-ring absolute z-20 whitespace-nowrap rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-g2 py-g0h text-caption text-[var(--color-text-dim)] shadow-elevation-2 transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
           style={{ left: spot.x, top: spot.y }}
         >
           {pillLabel} fora da vista {SIDE_ARROW[off.side ?? 'right']}
@@ -1401,7 +1401,7 @@ function SessionMapInner() {
                     onClick={actualSize}
                     title="100% a partir do canto superior esquerdo"
                     aria-label="Zoom 100%"
-                    className="!text-[10px] !font-semibold"
+                    className="!text-caption !font-semibold"
                   >
                     1:1
                   </ControlButton>
@@ -1493,7 +1493,7 @@ function SessionMapInner() {
                 />
               )}
               {sessionCount === 0 && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--color-text-dim)]">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-label text-[var(--color-text-dim)]">
                   Nenhuma sessão em uso — “Nova sessão” (ou N) abre uma aqui.
                 </div>
               )}

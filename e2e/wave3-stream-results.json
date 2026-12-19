@@ -1,0 +1,213 @@
+{
+  "command": "xvfb-run -a -s '-screen 0 1920x1080x24' node --import tsx e2e/scenarios/wave3-stream.ts",
+  "method": "Copy the same wave3-stream.ts into both built archives. One run each, 2 stub CLIs, synthetic profiles. 20 s idle, 60 s continuous output, 60 s output with staggered busy/idle changes every 3 s per session. Main spans from CM_PERF. CPU as percent of one core.",
+  "subscriptions": "Independent jsdom renderHook measurement in src/store/stream-subscriptions.test.ts. Initial render excluded. 200 volatile updates of two sessions; the regression expectation intentionally fails on the old build.",
+  "samples": [
+    {
+      "commit": "652296ce",
+      "entryJsBytes": 6476556,
+      "entryJsGzipBytes": 1358011,
+      "entryCssBytes": 277993,
+      "allRendererBytes": 32128635,
+      "rendersFor200Updates": {
+        "useWaitingCount": 200,
+        "useFeatureLiveSessions": 200,
+        "useVisibleLiveSessions": 200
+      },
+      "driveSafe": true,
+      "sessionsLive": 2,
+      "mainCpuPct": {
+        "idle": 1.3,
+        "streaming": 4.2,
+        "turns": 4.9
+      },
+      "statusFlips": 38,
+      "turnsAppended": 399,
+      "phases": [
+        {
+          "phase": "idle-2sessions",
+          "durationMs": 20009.5,
+          "renderer": {},
+          "longTasks": {
+            "n": 0,
+            "totalMs": 0,
+            "maxMs": 0,
+            "tbtMs": 0
+          },
+          "ptyDataMessages": 0,
+          "globalActivityMessages": 0,
+          "sessionActivityMessages": 0,
+          "graphRebuildsByWindow": [
+            0,
+            0,
+            0
+          ],
+          "graphRebuilds": 0,
+          "graphRebuildMs": 0,
+          "graphRebuildPeakMs": 0
+        },
+        {
+          "phase": "streaming",
+          "durationMs": 60004.2,
+          "renderer": {
+            "TerminalHost": 482,
+            "Composer": 11
+          },
+          "longTasks": {
+            "n": 14,
+            "totalMs": 749,
+            "maxMs": 63,
+            "tbtMs": 49
+          },
+          "ptyDataMessages": 599,
+          "globalActivityMessages": 2,
+          "sessionActivityMessages": 336,
+          "graphRebuildsByWindow": [
+            0,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "graphRebuilds": 3,
+          "graphRebuildMs": 27.45,
+          "graphRebuildPeakMs": 22.77
+        },
+        {
+          "phase": "turns",
+          "durationMs": 60006.1,
+          "renderer": {
+            "TerminalHost": 560,
+            "Composer": 190
+          },
+          "longTasks": {
+            "n": 15,
+            "totalMs": 788,
+            "maxMs": 65,
+            "tbtMs": 38
+          },
+          "ptyDataMessages": 599,
+          "globalActivityMessages": 38,
+          "sessionActivityMessages": 476,
+          "graphRebuildsByWindow": [
+            1,
+            7,
+            6,
+            7,
+            7,
+            6,
+            4
+          ],
+          "graphRebuilds": 38,
+          "graphRebuildMs": 61.43,
+          "graphRebuildPeakMs": 2.77
+        }
+      ]
+    },
+    {
+      "commit": "fc1f665b",
+      "entryJsBytes": 4052902,
+      "entryJsGzipBytes": 872966,
+      "entryCssBytes": 302196,
+      "allRendererBytes": 32397183,
+      "rendersFor200Updates": {
+        "useWaitingCount": 0,
+        "useFeatureLiveSessions": 0,
+        "useVisibleLiveSessions": 200
+      },
+      "driveSafe": true,
+      "sessionsLive": 2,
+      "mainCpuPct": {
+        "idle": 1.3,
+        "streaming": 4.1,
+        "turns": 6.1
+      },
+      "statusFlips": 39,
+      "turnsAppended": 399,
+      "phases": [
+        {
+          "phase": "idle-2sessions",
+          "durationMs": 20013.5,
+          "renderer": {},
+          "longTasks": {
+            "n": 0,
+            "totalMs": 0,
+            "maxMs": 0,
+            "tbtMs": 0
+          },
+          "ptyDataMessages": 0,
+          "globalActivityMessages": 0,
+          "sessionActivityMessages": 0,
+          "graphRebuildsByWindow": [
+            0,
+            0,
+            0
+          ],
+          "graphRebuilds": 0,
+          "graphRebuildMs": 0,
+          "graphRebuildPeakMs": 0
+        },
+        {
+          "phase": "streaming",
+          "durationMs": 60008.3,
+          "renderer": {
+            "TerminalHost": 5,
+            "Composer": 7
+          },
+          "longTasks": {
+            "n": 5,
+            "totalMs": 268,
+            "maxMs": 57,
+            "tbtMs": 18
+          },
+          "ptyDataMessages": 600,
+          "globalActivityMessages": 3,
+          "sessionActivityMessages": 346,
+          "graphRebuildsByWindow": [
+            0,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "graphRebuilds": 3,
+          "graphRebuildMs": 18.15,
+          "graphRebuildPeakMs": 12.83
+        },
+        {
+          "phase": "turns",
+          "durationMs": 60008.5,
+          "renderer": {
+            "TerminalHost": 57,
+            "Composer": 190
+          },
+          "longTasks": {
+            "n": 35,
+            "totalMs": 2296,
+            "maxMs": 98,
+            "tbtMs": 546
+          },
+          "ptyDataMessages": 598,
+          "globalActivityMessages": 38,
+          "sessionActivityMessages": 476,
+          "graphRebuildsByWindow": [
+            1,
+            7,
+            6,
+            7,
+            7,
+            6,
+            4
+          ],
+          "graphRebuilds": 38,
+          "graphRebuildMs": 83.14,
+          "graphRebuildPeakMs": 7.44
+        }
+      ]
+    }
+  ]
+}

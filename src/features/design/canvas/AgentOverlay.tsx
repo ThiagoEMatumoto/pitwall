@@ -119,7 +119,7 @@ function Pill({ placed, stage }: { placed: Placed; stage: PresenceStage }) {
   const tone = done ? 'var(--color-success)' : 'var(--color-accent)'
   return (
     <div
-      className="absolute flex items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-medium leading-5"
+      className="absolute flex items-center gap-[3.5px] whitespace-nowrap rounded-full px-[7px] text-caption font-medium leading-[17.5px]"
       style={{
         left: rect.x + (above ? 0 : inset),
         top,

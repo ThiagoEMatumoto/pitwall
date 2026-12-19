@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Button } from '@/components/ui/Button'
+import { Button } from '@/components/ui/primitives'
 import { Kbd } from '@/components/ui/ShortcutHints'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/appStore'
@@ -9,7 +9,6 @@ import type { SessionGraph } from '../../../shared/types/session-graph'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
 import { CollapsedItem, OpenItem, type QueueSubject } from './QueueItem'
 import { groupBySubject, nodeTitle, type RoomQueueRow } from './room-model'
-import { COMPACT } from './room-ui'
 
 interface Props {
   needYou: AttentionItem[] // o MESMO array do AllMothers (humanQueue, uma vez)
@@ -69,26 +68,26 @@ export function GlobalAttentionStrip({ needYou, graph, featureTitleOf, now, onOp
     <section
       data-testid="all-mothers-strip"
       aria-label="Precisa de você em todas as features"
-      className="flex shrink-0 flex-col gap-2 border-b border-[var(--color-border)] px-4 py-2.5"
+      className="flex shrink-0 flex-col gap-g2 border-b border-hairline px-g4 py-g2"
     >
-      <div className="flex items-center gap-2 text-[12.5px] font-semibold">
+      <div className="flex items-center gap-g2 text-caption font-medium text-text-dim">
         Precisa de você
         <span
           data-testid="all-mothers-strip-count"
-          className="rounded-full bg-[var(--color-surface-2)] px-1.5 text-[11px] tabular-nums"
+          className="rounded-full border border-hairline px-g1 numeric-tabular"
         >
           {rows.length}
         </span>
-        <span className="ml-auto flex items-center gap-1 text-[11.5px] font-normal text-[var(--color-text-dim)]">
+        <span className="ml-auto flex items-center gap-g1 font-normal">
           <Kbd>1</Kbd>–<Kbd>9</Kbd> foca tile · <Kbd>/</Kbd> escreve · <Kbd>Enter</Kbd> abre a sala
         </span>
       </div>
       {rows.length === 0 ? (
-        <p className="m-0 text-[12.5px] text-[var(--color-text-dim)]">
+        <p className="m-0 text-label text-text-dim">
           Nada esperando você em nenhuma feature.
         </p>
       ) : (
-        <ul role="list" className="m-0 flex list-none gap-2 overflow-x-auto p-0 pb-0.5">
+        <ul role="list" className="m-0 flex list-none gap-g2 overflow-x-auto p-0 pb-g0h">
           {rows.map((row) => {
             const featureId = featureOf(row)
             const title = featureTitleOf(featureId)
@@ -96,7 +95,7 @@ export function GlobalAttentionStrip({ needYou, graph, featureTitleOf, now, onOp
               <li
                 key={row.subjectKey}
                 data-testid="all-mothers-strip-item"
-                className="flex w-[300px] shrink-0 flex-col gap-1"
+                className="flex w-[300px] shrink-0 flex-col gap-g1"
               >
                 <ul role="list" className="m-0 list-none p-0">
                   <CollapsedItem
@@ -106,14 +105,14 @@ export function GlobalAttentionStrip({ needYou, graph, featureTitleOf, now, onOp
                     onOpen={() => setOpenKey(row.subjectKey === openKey ? null : row.subjectKey)}
                   />
                 </ul>
-                <div className="flex items-center gap-2 px-1 text-[11.5px] text-[var(--color-text-dim)]">
+                <div className="flex items-center gap-g2 px-g1 text-caption text-text-dim">
                   <span className="min-w-0 flex-1 truncate">
                     {title ? stripUnsafeDisplay(title) : 'Sem feature'}
                   </span>
                   {featureId && (
                     <Button
-                      variant="ghost"
-                      className={COMPACT}
+                      variant="secondary"
+                      size="sm"
                       data-testid="all-mothers-strip-open-room"
                       aria-label={`Abrir sala de ${subjectOf(row).who}`}
                       onClick={() => onOpenRoom(featureId)}

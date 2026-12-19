@@ -1,6 +1,6 @@
 // @vitest-environment node
 import Database from 'better-sqlite3'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -68,6 +68,15 @@ afterEach(() => {
 })
 
 describe('copyRealUserData — gatilhos de spawn no boot', () => {
+  it('pode omitir gravações na abertura sem mexer no perfil ou em outras cópias', () => {
+    mkdirSync(join(realDir, 'meetings'))
+    const dir = copyRealUserData(true, { skipMeetings: true })
+    copies.push(dir)
+    expect(existsSync(join(dir, 'meetings'))).toBe(false)
+    expect(existsSync(join(realDir, 'meetings'))).toBe(true)
+    expect(existsSync(join(copy(true), 'meetings'))).toBe(true)
+  })
+
   it('o fixture tem as abas só no -wal (o app real está aberto)', async () => {
     expect(existsSync(join(realDir, 'app.db-wal'))).toBe(true)
     await expect(queryDb(realDir, 'SELECT open_panes FROM workspace_state')).rejects.toThrow(

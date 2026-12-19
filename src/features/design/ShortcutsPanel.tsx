@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { Keyboard } from 'lucide-react'
-import { Dialog } from '@/components/ui/Dialog'
+import { Sheet } from '@/components/ui/primitives/Sheet'
 import type { Combo } from '@/lib/keybindings'
 import { SHORTCUTS, type ShortcutDef, type ShortcutGroup } from './canvas/shortcuts-map'
 import { SHORTCUTS_PANEL_TOGGLE_EVENT } from './canvas/useCanvasShortcuts'
@@ -104,34 +104,34 @@ export function ShortcutsPanel() {
   }, [open])
 
   return (
-    <Dialog
+    <Sheet
       open={open}
       onClose={() => setOpen(false)}
       title="Atalhos do canvas"
-      widthClassName="w-[40rem]"
+      size="lg"
     >
-      <div className="flex items-center gap-2 pb-3 text-xs text-[var(--color-text-muted)]">
+      <div className="flex items-center gap-g2 pb-g3 text-label text-text-dim">
         <Keyboard size={14} aria-hidden />
         Atalhos ativos com o canvas em modo de edição.
       </div>
-      <div className="grid grid-cols-1 gap-x-8 gap-y-4 overflow-y-auto sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-g8 gap-y-g4 overflow-y-auto sm:grid-cols-2">
         {[...GROUPS, 'Mouse' as const].map((group) => (
           <section key={group}>
-            <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+            <h3 className="mb-[6px] text-caption font-semibold uppercase tracking-wide text-text-dim">
               {group}
             </h3>
-            <ul className="space-y-1">
+            <ul className="space-y-g1">
               {rows(group).map((row) => (
                 <li
                   key={`${group}:${row.label}`}
-                  className="flex items-center justify-between gap-3 text-sm"
+                  className="flex items-center justify-between gap-g3 text-ui"
                 >
                   <span className="text-[var(--color-text)]">{row.label}</span>
-                  <span className="flex shrink-0 gap-1">
+                  <span className="flex shrink-0 gap-g1">
                     {row.keys.map((k) => (
                       <kbd
                         key={k}
-                        className="rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)]"
+                        className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface-2)] px-[6px] py-g0h font-mono text-caption text-text-dim"
                       >
                         {k}
                       </kbd>
@@ -143,6 +143,6 @@ export function ShortcutsPanel() {
           </section>
         ))}
       </div>
-    </Dialog>
+    </Sheet>
   )
 }

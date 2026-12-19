@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Dialog } from '@/components/ui/Dialog'
-import { Button } from '@/components/ui/Button'
+import { Button, Sheet } from '@/components/ui/primitives'
 import { handoffsApi, projectsApi } from '@/lib/ipc'
 import { showToast } from '@/features/notifications/toast-store'
 import { dispatchHandoffChild, permissionModeFor } from '@/features/handoffs/spawn-child'
@@ -102,7 +101,8 @@ export function DelegateDialog({
   }
 
   return (
-    <Dialog
+    <Sheet
+      size="md"
       open={!!target}
       onClose={onClose}
       title={target ? `Nova filha em ${repoLabel}` : 'Nova filha'}
@@ -112,6 +112,7 @@ export function DelegateDialog({
             Cancelar
           </Button>
           <Button
+            variant="primary"
             data-testid="delegate-submit"
             onClick={() => void delegate()}
             disabled={!task.trim() || !repoId}
@@ -123,8 +124,8 @@ export function DelegateDialog({
       }
     >
       {target && (
-        <div className="flex flex-col gap-2 text-sm">
-          <div className="text-xs text-[var(--color-text-dim)]">
+        <div className="flex flex-col gap-g2 text-label">
+          <div className="text-caption text-[var(--color-text-dim)]">
             De <span className="text-[var(--color-text)]">{target.motherTitle}</span> para uma nova
             sessão-filha em <span className="text-[var(--color-text)]">{repoLabel}</span>. Ela nasce
             no Crew Dock e aparece ligada à mãe no mapa.
@@ -135,7 +136,7 @@ export function DelegateDialog({
               value={repoId ?? ''}
               onChange={(e) => setRepoId(e.target.value)}
               aria-label="Repo da filha"
-              className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1 text-label text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
             >
               {repos.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -153,11 +154,11 @@ export function DelegateDialog({
             }}
             rows={4}
             placeholder="O que a filha deve fazer?"
-            className="w-full resize-y rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1.5 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+            className="w-full resize-y rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1 text-label text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
           />
-          <div className="text-[11px] text-[var(--color-text-dim)]">Ctrl+Enter delega</div>
+          <div className="text-caption text-[var(--color-text-dim)]">Ctrl+Enter delega</div>
         </div>
       )}
-    </Dialog>
+    </Sheet>
   )
 }

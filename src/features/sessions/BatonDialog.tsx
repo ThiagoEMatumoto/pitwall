@@ -61,6 +61,7 @@ interface Props {
   sessionId: string
   // cc_session_id da ANTECESSORA: chave do transcript, o que os dois handlers pedem.
   // null = sessão que ainda não teve 1ª resposta (não há transcript a destilar).
+  fromCodex?: boolean
   ccSessionId: string | null
   repoLabel?: string
 }
@@ -72,7 +73,16 @@ interface Props {
 // que ele aprovar é literalmente o que a sucessora vai saber, e o main não
 // re-destila (editar aqui é a única chance de corrigir uma alucinação da
 // destilação antes que ela vire a verdade da sucessora).
-export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }: Props) {
+export function BatonDialog({
+  open,
+  onClose,
+  sessionId,
+  ccSessionId,
+  repoLabel,
+  fromCodex = false,
+}: Props) {
+  const [codex, setCodex] = useState(false)
+  const manualStart = codex || fromCodex
   const [phase, setPhase] = useState<Phase>('distilling')
   const [briefing, setBriefing] = useState('')
   const [note, setNote] = useState('')
@@ -113,7 +123,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
     : null
 
   const distill = useCallback(
-    async (extraNote: string) => {
+    async (extraNote: string, localOnly = false) => {
       if (!ccSessionId) {
         setError('Esta sessão ainda não tem transcript — não há o que destilar.')
         setPhase('error')
@@ -126,6 +136,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
       try {
         const text = await batonApi.distill({
           ccSessionId,
+          ...(localOnly ? { localOnly: true } : {}),
           note: extraNote.trim() || undefined,
         })
         if (run !== distillRun.current) return
@@ -147,8 +158,15 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
     setNote('')
     setTask('')
     setPassed(null)
-    void distill('')
-  }, [open, distill])
+    setCodex(false)
+    if (fromCodex) {
+      setError(null)
+      setPhase('manual')
+    } else void distill('', true)
+    return () => {
+      distillRun.current++
+    }
+  }, [open, distill, fromCodex])
 
   useEffect(() => {
     if (phase !== 'distilling') return
@@ -158,14 +176,15 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
 
   async function confirm() {
     const text = briefing.trim()
-    if (!ccSessionId || !text) return
+    if ((!ccSessionId && !fromCodex) || !text) return
     setPhase('passing')
     setError(null)
     try {
       // Vai o texto do TEXTAREA (editado), nunca o destilado original: o main
       // não destila de novo, então o que está na tela é o contrato.
       const result = await batonApi.pass({
-        ccSessionId,
+        ...(fromCodex ? { codexSessionId: sessionId } : { ccSessionId: ccSessionId ?? undefined }),
+        ...(codex ? { provider: 'codex' as const } : {}),
         briefing: text,
         task: task.trim() || undefined,
       })
@@ -181,7 +200,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
       // nota é o main (passBaton), por qualquer caminho — este aviso é a segunda
       // linha: a nota só chega se a mãe estiver viva, e mesmo viva ela pode estar
       // no meio de um turno. Por isso o diálogo segura até o humano confirmar.
-      if (result.relinkedChildren) {
+      if (result.relinkedChildren && !manualStart) {
         showToast({
           title: 'Bastão da mãe passado',
           body: `${result.relinkedChildren} ${result.relinkedChildren === 1 ? 'filha agora responde' : 'filhas agora respondem'} a "${result.alias}". A anterior fica como "bastão passado".`,
@@ -192,14 +211,16 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
           return
         }
       }
-      if (result.aliasChanged) {
+      if (result.aliasChanged && !manualStart) {
         setPassed(result)
         setPhase('passed')
         return
       }
       showToast({
         title: 'Bastão passado',
-        body: 'A sucessora assumiu com o briefing aprovado. A anterior continua viva — encerre quando quiser.',
+        body: manualStart
+          ? 'Confira o terminal e digite “continue” para iniciar. Acompanhe os handoffs pelo MCP.'
+          : 'A sucessora assumiu com o briefing aprovado. A anterior continua viva — encerre quando quiser.',
       })
       onClose()
     } catch (err) {
@@ -223,7 +244,8 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={phase === 'passing' ? () => {} : onClose}
+      showClose={phase !== 'passing'}
       title={children.length ? 'Passar o bastão da mãe' : 'Passar o bastão'}
       widthClassName="w-[44rem]"
       footer={
@@ -236,12 +258,12 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             {needsBriefing && (
               <span
                 data-testid="baton-briefing-required"
-                className="mr-auto self-center text-xs text-[var(--color-warning)]"
+                className="mr-auto self-center text-caption text-warning"
               >
                 Escreva o briefing para subir a sucessora.
               </span>
             )}
-            <Button variant="ghost" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose} disabled={phase === 'passing'}>
               Cancelar
             </Button>
             <Button
@@ -251,56 +273,78 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
               disabled={!canConfirm}
               title={needsBriefing ? 'Escreva o briefing para subir a sucessora' : undefined}
             >
-              {phase === 'passing' ? 'Subindo a sucessora…' : 'Subir a sucessora'}
+              {phase === 'passing'
+                ? manualStart && (children.length > 0 || inherited)
+                  ? 'Conectando ao MCP…'
+                  : 'Subindo a sucessora…'
+                : 'Subir a sucessora'}
             </Button>
           </>
         )
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-g4">
+        <label className="flex items-center justify-between gap-g2 text-body">
+          Abrir com
+          <select
+            className="rounded-control border border-border bg-transparent px-g2 py-g1"
+            value={codex ? 'codex' : 'claude'}
+            disabled={phase === 'passing' || phase === 'passed'}
+            onChange={(e) => setCodex(e.target.value === 'codex')}
+          >
+            <option value="claude">Claude Code</option>
+            <option value="codex">Codex (experimental)</option>
+          </select>
+        </label>
+        <p className="text-caption text-text-dim">
+          {fromCodex
+            ? 'Escreva o objetivo, decisões e próximo passo. O histórico do Codex não é importado.'
+            : 'O primeiro resumo é local. Revise o conteúdo antes de enviar.'}{' '}
+          Pause a sessão anterior para evitar edições simultâneas.
+          {manualStart &&
+            ' Depois da transferência, digite “continue” no novo terminal para iniciar o trabalho.'}
+        </p>
         {/* A distinção que o usuário precisa fazer NESTA tela: /compact encolhe
             esta conversa; o bastão começa outra, limpa, herdando só o essencial. */}
-        <p className="text-xs leading-relaxed text-[var(--color-text-dim)]">
-          Uma sessão <strong className="text-[var(--color-text)]">nova</strong>, de contexto limpo,
-          assume o trabalho levando o briefing abaixo.{' '}
-          <strong className="text-[var(--color-text)]">Não é /compact</strong>: aquele condensa o
-          histórico desta mesma conversa. Esta sessão{' '}
-          <strong className="text-[var(--color-text)]">continua viva</strong> — encerre quando
-          quiser.
+        <p className="text-caption leading-relaxed text-text-dim">
+          Uma sessão <strong className="text-text">nova</strong>, de contexto limpo, assume o
+          trabalho levando o briefing abaixo. <strong className="text-text">Não é /compact</strong>:
+          aquele condensa o histórico desta mesma conversa. Esta sessão{' '}
+          <strong className="text-text">continua viva</strong> — encerre quando quiser.
         </p>
 
-        <div className="flex flex-col gap-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-dim)]">
+        <div className="flex flex-col gap-g1 rounded-control border border-border px-g3 py-g2 text-caption text-text-dim">
           <span>
             A sucessora sobe no mesmo repo
             {repoLabel ? (
               <>
                 {' '}
-                (<span className="text-[var(--color-text)]">{repoLabel}</span>)
+                (<span className="text-text">{repoLabel}</span>)
               </>
             ) : null}{' '}
             e herda a feature vinculada a esta sessão.
           </span>
           {children.length > 0 && (
-            <span data-testid="baton-mother-mode" className="flex items-start gap-1.5">
-              <Icon as={Crown} size={12} className="mt-px shrink-0 text-[var(--color-accent)]" />
+            <span data-testid="baton-mother-mode" className="flex items-start gap-g1">
+              <Icon as={Crown} size={12} className="mt-px shrink-0 text-accent" />
               <span>
-                Esta sessão é a <span className="text-[var(--color-text)]">mãe</span> de{' '}
-                {children.length} {children.length === 1 ? 'filha' : 'filhas'} (
-                <span className="text-[var(--color-text)]">{childNames.join(', ')}</span>). A
-                sucessora assume a liderança com um endereço novo: os handoffs passam para ela, cada
-                filha viva recebe uma nota no terminal (uma filha parada num menu pode não
-                recebê-la) e esta sessão fica como "bastão passado".
+                Esta sessão é a <span className="text-text">mãe</span> de {children.length}{' '}
+                {children.length === 1 ? 'filha' : 'filhas'} (
+                <span className="text-text">{childNames.join(', ')}</span>). A sucessora assume a
+                liderança com um endereço novo: os handoffs passam para ela, cada filha viva recebe
+                uma nota no terminal (uma filha parada num menu pode não recebê-la) e esta sessão
+                fica como "bastão passado".
               </span>
             </span>
           )}
           {inherited && (
             <span data-testid="baton-inherits-child">
               Esta sessão é filha de handoff: a sucessora{' '}
-              <span className="text-[var(--color-text)]">continua como filha</span>
+              <span className="text-text">continua como filha</span>
               {motherName ? (
                 <>
                   {' '}
-                  da mesma mãe (<span className="text-[var(--color-text)]">{motherName}</span>)
+                  da mesma mãe (<span className="text-text">{motherName}</span>)
                 </>
               ) : (
                 ' da mesma mãe'
@@ -313,9 +357,9 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
         {phase === 'distilling' && (
           <div
             data-testid="baton-loading"
-            className="flex flex-col gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-6 text-center text-xs text-[var(--color-text-dim)]"
+            className="flex flex-col gap-g1 rounded-control border border-border bg-surface-2 px-g3 py-g5 text-center text-caption text-text-dim"
           >
-            <span className="text-[var(--color-text)]">Destilando o transcript… ({elapsed}s)</span>
+            <span className="text-text">Destilando o transcript… ({elapsed}s)</span>
             <span>
               O Claude está relendo a conversa inteira: costuma levar dezenas de segundos e desiste
               em 90s.
@@ -333,7 +377,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             data-testid="baton-error"
             // Aviso, não erro: o fallback é esperado e recuperável (escrever à mão).
             // Vermelho fica para a falha que bloqueia; o botão vai na mesma linha.
-            className="flex items-center gap-2 rounded-md border px-3 py-2 text-xs"
+            className="flex items-center gap-g2 rounded-control border px-g3 py-g2 text-caption"
             style={{
               borderColor: 'color-mix(in srgb, var(--color-warning) 45%, transparent)',
               color: 'var(--color-warning)',
@@ -345,7 +389,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             <span className="min-w-0 flex-1">
               Não deu para resumir esta sessão automaticamente — escreva o briefing abaixo.
             </span>
-            <Button variant="ghost" className="shrink-0" onClick={() => void distill(note)}>
+            <Button variant="ghost" className="shrink-0" onClick={() => void distill(note, codex)}>
               Tentar de novo
             </Button>
           </div>
@@ -354,7 +398,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
         {phase === 'passed' && passed && (
           <div
             data-testid="baton-alias-changed"
-            className="flex items-start gap-1.5 rounded-md border px-3 py-3 text-xs"
+            className="flex items-start gap-g1 rounded-control border px-g3 py-g3 text-caption"
             style={{
               borderColor: 'color-mix(in srgb, var(--color-warning) 45%, transparent)',
               color: 'var(--color-warning)',
@@ -375,7 +419,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
             {error && phase !== 'error' && (
               <div
                 data-testid="baton-pass-error"
-                className="rounded-md border px-3 py-2 text-xs"
+                className="rounded-control border px-g3 py-g2 text-caption"
                 style={{
                   borderColor: 'color-mix(in srgb, var(--color-danger) 45%, transparent)',
                   color: 'var(--color-danger)',
@@ -385,7 +429,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
               </div>
             )}
             <div className="w-full">
-              <label className="mb-1 block text-xs text-[var(--color-text-dim)]">
+              <label className="mb-g1 block text-caption text-text-dim">
                 {phase === 'ready' || phase === 'passing'
                   ? 'Briefing da sucessora — leia e corrija; é isto que ela vai saber'
                   : 'Briefing da sucessora — escreva o estado atual, as decisões e o próximo passo'}
@@ -400,10 +444,10 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
                 spellCheck={false}
                 // Cresce com o texto entre 200px e 40vh: fixo em 18 linhas (~460px), empurrava
                 // os campos opcionais para baixo do rodapé, cortados pela metade.
-                className="max-h-[40vh] min-h-[200px] w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-xs leading-relaxed outline-none [field-sizing:content] focus:border-[var(--color-accent)]"
+                className="max-h-[40vh] min-h-[200px] w-full resize-y rounded-control border border-border bg-bg px-g3 py-g2 font-mono text-caption leading-relaxed outline-none [field-sizing:content] focus:border-accent"
               />
             </div>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-wrap items-end gap-g3">
               <div className="min-w-[16rem] flex-1">
                 <Input
                   label="Primeiro passo da sucessora (opcional)"
@@ -415,6 +459,7 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
               </div>
               <div className="min-w-[16rem] flex-1">
                 <Input
+                  disabled={fromCodex}
                   label="Contexto extra pra destilar de novo (opcional)"
                   data-testid="baton-note"
                   value={note}
@@ -424,8 +469,8 @@ export function BatonDialog({ open, onClose, sessionId, ccSessionId, repoLabel }
               </div>
               {/* Com a destilação em erro, a única ação de regerar é o "Tentar de
                   novo" do aviso (que também usa este contexto extra). */}
-              {phase !== 'error' && (
-                <Button variant="ghost" disabled={busy} onClick={() => void distill(note)}>
+              {!fromCodex && phase !== 'error' && (
+                <Button variant="ghost" disabled={busy} onClick={() => void distill(note, codex)}>
                   Destilar de novo
                 </Button>
               )}

@@ -1,7 +1,7 @@
 import { Loader, ScrollText } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
-import { Button } from '@/features/brand'
-import { pillDensity } from '../pill-density'
+import { Button } from '@/components/ui/primitives'
+import { pillDensity, TOOLBAR_PILL } from '../pill-density'
 import type { PanelTier } from '../use-panel-tier'
 import type { SummarizeState } from './useSummarizeNow'
 
@@ -32,7 +32,7 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
         disabled
         title="Resumindo o último turno…"
         aria-label={aria('Resumindo…')}
-        className={`gap-1 ${pad} py-0.5 text-[10px]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon as={Loader} size={11} className="animate-spin" />
         {label('Resumindo…')}
@@ -42,14 +42,14 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
 
   if (state.status === 'error') {
     return (
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center gap-g1">
         <Button
           variant="ghost"
           size="sm"
           onClick={onRun}
           title={`${state.message} Clique pra tentar de novo.`}
           aria-label={aria('Resumir')}
-          className={`gap-1 ${pad} py-0.5 text-[10px] text-[var(--color-danger)]`}
+          className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption text-[var(--color-danger)]`}
         >
           <Icon as={ScrollText} size={11} />
           {label('Resumir')}
@@ -58,7 +58,7 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
         <span
           role="status"
           title={state.message}
-          className="max-w-[180px] truncate text-[10px] text-[var(--color-danger)]"
+          className="max-w-[180px] truncate text-caption text-[var(--color-danger)]"
         >
           {state.message}
         </span>
@@ -73,7 +73,7 @@ export function SummarizeButton({ state, onRun, tier }: Props) {
       onClick={onRun}
       title="Resumir o último turno agora — o resumo aparece no chip acima do composer"
       aria-label={aria('Resumir')}
-      className={`gap-1 ${pad} py-0.5 text-[10px]`}
+      className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
     >
       <Icon as={ScrollText} size={11} />
       {label('Resumir')}

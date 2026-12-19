@@ -29,19 +29,34 @@ function makeTranscript(name: string): string {
   const path = join(dir, `${name}.jsonl`)
   const branch = 'feat/crew-permanence'
   const lines = [
-    line({ gitBranch: branch, message: { role: 'user', content: 'implementa a destilação do bastão' } }),
+    line({
+      gitBranch: branch,
+      message: { role: 'user', content: 'implementa a destilação do bastão' },
+    }),
     line({
       gitBranch: branch,
       message: {
         role: 'assistant',
-        content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'electron/main/services/baton/distill.ts' } }],
+        content: [
+          {
+            type: 'tool_use',
+            name: 'Edit',
+            input: { file_path: 'electron/main/services/baton/distill.ts' },
+          },
+        ],
       },
     }),
     line({
       gitBranch: branch,
       message: {
         role: 'assistant',
-        content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npx vitest run electron/main/services/baton/' } }],
+        content: [
+          {
+            type: 'tool_use',
+            name: 'Bash',
+            input: { command: 'npx vitest run electron/main/services/baton/' },
+          },
+        ],
       },
     }),
     line({
@@ -58,7 +73,10 @@ function makeTranscript(name: string): string {
       },
     }),
     line({ gitBranch: branch, message: { role: 'user', content: 'agora escreve o teste' } }),
-    line({ gitBranch: branch, message: { role: 'assistant', content: [{ type: 'text', text: 'teste escrito' }] } }),
+    line({
+      gitBranch: branch,
+      message: { role: 'assistant', content: [{ type: 'text', text: 'teste escrito' }] },
+    }),
   ]
   writeFileSync(path, lines.join('\n'))
   return path
@@ -72,11 +90,20 @@ beforeEach(() => {
 })
 
 describe('distillBaton', () => {
+  it('monta o briefing local sem executar Claude', async () => {
+    vi.mocked(findTranscriptPath).mockReturnValue(makeTranscript('local'))
+    expect(await distillBaton('cc', { localOnly: true })).toContain('mockar runClaude')
+    expect(runClaude).not.toHaveBeenCalled()
+  })
+
   it('destila o transcript e devolve o briefing do claude', async () => {
     vi.mocked(findTranscriptPath).mockReturnValue(makeTranscript('happy'))
     vi.mocked(runClaude).mockResolvedValue({ code: 0, stdout: `${BRIEFING}\n`, stderr: '' })
 
-    const briefing = await distillBaton('cc-happy', { repoLabel: 'claude-manager', note: 'foca no que falta' })
+    const briefing = await distillBaton('cc-happy', {
+      repoLabel: 'claude-manager',
+      note: 'foca no que falta',
+    })
 
     expect(briefing).toBe(BRIEFING)
     expect(runClaude).toHaveBeenCalledTimes(1)
@@ -119,7 +146,11 @@ describe('distillBaton', () => {
 
   it('remove a cerca de código que o modelo às vezes envolve no output inteiro', async () => {
     vi.mocked(findTranscriptPath).mockReturnValue(makeTranscript('fence'))
-    vi.mocked(runClaude).mockResolvedValue({ code: 0, stdout: '```markdown\n' + BRIEFING + '\n```', stderr: '' })
+    vi.mocked(runClaude).mockResolvedValue({
+      code: 0,
+      stdout: '```markdown\n' + BRIEFING + '\n```',
+      stderr: '',
+    })
 
     expect(await distillBaton('cc-fence')).toBe(BRIEFING)
   })
@@ -127,7 +158,9 @@ describe('distillBaton', () => {
   it('erro legível quando o transcript não existe (e não chama o claude)', async () => {
     vi.mocked(findTranscriptPath).mockReturnValue(null)
 
-    await expect(distillBaton('cc-sumiu')).rejects.toThrow(/Transcript da sessão cc-sumiu não encontrado/)
+    await expect(distillBaton('cc-sumiu')).rejects.toThrow(
+      /Transcript da sessão cc-sumiu não encontrado/,
+    )
     expect(runClaude).not.toHaveBeenCalled()
   })
 
@@ -144,7 +177,9 @@ describe('distillBaton', () => {
     vi.mocked(findTranscriptPath).mockReturnValue(makeTranscript('falha'))
     vi.mocked(runClaude).mockResolvedValue({ code: 143, stdout: '', stderr: 'ETIMEDOUT: killed' })
 
-    await expect(distillBaton('cc-falha')).rejects.toThrow(/Destilação do bastão falhou \(ETIMEDOUT: killed\)/)
+    await expect(distillBaton('cc-falha')).rejects.toThrow(
+      /Destilação do bastão falhou \(ETIMEDOUT: killed\)/,
+    )
   })
 
   it('output vazio vira erro em vez de briefing em branco', async () => {

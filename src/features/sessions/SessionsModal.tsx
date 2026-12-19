@@ -21,10 +21,10 @@ interface Props {
 type StatusFilter = 'all' | 'live' | 'ended'
 
 const STATUS_DOT: Record<SessionSummary['status'], string> = {
-  working: 'bg-[var(--color-success)]',
-  waiting: 'bg-[var(--color-warning)]',
-  idle: 'bg-[var(--color-accent)]',
-  ended: 'bg-[var(--color-text-dim)]',
+  working: 'bg-success',
+  waiting: 'bg-warning',
+  idle: 'bg-accent',
+  ended: 'bg-text-dim',
 }
 
 const STATUS_LABEL: Record<SessionSummary['status'], string> = {
@@ -95,7 +95,7 @@ export function SessionsModal({
       onClose={onClose}
       title={`Sessões · ${repo.label}`}
     >
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-g3 flex items-center gap-g2">
         <Input
           placeholder="Buscar por nome…"
           value={query}
@@ -131,16 +131,16 @@ export function SessionsModal({
         }}
       />
 
-      <div className="mb-3 flex items-center gap-1">
+      <div className="mb-g3 flex items-center gap-g1">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             type="button"
             onClick={() => setFilter(f.id)}
-            className={`rounded-md px-2 py-1 text-xs transition ${
+            className={`rounded-control px-g2 py-g1 text-caption transition ${
               filter === f.id
-                ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
-                : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]'
+                ? 'bg-surface-2 text-text'
+                : 'text-text-dim hover:bg-surface-2/60 hover:text-text'
             }`}
           >
             {f.label}
@@ -150,11 +150,11 @@ export function SessionsModal({
 
       <div className="max-h-[24rem] overflow-y-auto">
         {filtered === null && (
-          <div className="py-8 text-center text-xs text-[var(--color-text-dim)]">carregando…</div>
+          <div className="py-g7 text-center text-caption text-text-dim">carregando…</div>
         )}
 
         {filtered !== null && filtered.length === 0 && (
-          <div className="py-10 text-center text-sm text-[var(--color-text-dim)]">
+          <div className="py-g8 text-center text-label text-text-dim">
             {sessions && sessions.length === 0
               ? 'Nenhuma sessão neste repo ainda.'
               : 'Nenhuma sessão corresponde ao filtro.'}
@@ -165,20 +165,20 @@ export function SessionsModal({
           {filtered?.map((s) => (
             <li
               key={s.id}
-              className="flex items-center justify-between gap-3 rounded-md px-2 py-2.5 transition hover:bg-[var(--color-surface-2)]/60"
+              className="flex items-center justify-between gap-g3 rounded-control px-g2 py-g2 transition hover:bg-surface-2/60"
             >
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <div className="flex min-w-0 flex-1 items-center gap-g2">
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[s.status]} ${
+                  className={`size-g2 shrink-0 rounded-full ${STATUS_DOT[s.status]} ${
                     s.isLive ? '' : 'opacity-40'
                   }`}
                   title={STATUS_LABEL[s.status]}
                 />
                 <div className="min-w-0">
-                  <div className="truncate text-sm text-[var(--color-text)]">
+                  <div className="truncate text-label text-text">
                     {s.name || s.title || '(sem nome)'}
                   </div>
-                  <div className="flex min-w-0 items-center gap-2 text-[10px] text-[var(--color-text-dim)]">
+                  <div className="flex min-w-0 items-center gap-g2 text-caption text-text-dim">
                     <span className="shrink-0">
                       {s.isLive ? STATUS_LABEL[s.status] : 'encerrada'} ·{' '}
                       {s.isLive ? 'ao vivo' : relativeTime(s.lastActivityAt)}

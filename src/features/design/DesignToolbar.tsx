@@ -1,4 +1,5 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { Popover } from '@/components/ui/primitives/Popover'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import type { LucideProps } from 'lucide-react'
 import {
   Circle,
@@ -9,6 +10,7 @@ import {
   Keyboard,
   Maximize2,
   Minus,
+  MoreHorizontal,
   MousePointer2,
   MousePointerClick,
   Play,
@@ -49,7 +51,7 @@ const TOOLS: ToolDef[] = [
 const ZOOM_STEP = 1.25
 
 const iconButton =
-  'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition disabled:opacity-40 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
+  'flex focus-ring h-g8 w-g8 shrink-0 items-center justify-center rounded-control transition disabled:opacity-40 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
 
 function DocTitle() {
   const title = useDesignStore((s) => s.doc?.title ?? '')
@@ -74,7 +76,7 @@ function DocTitle() {
         type="button"
         onClick={() => setEditing(true)}
         title="Renomear documento"
-        className="max-w-full truncate rounded-md px-2 py-1 text-sm font-medium text-[var(--color-text)] transition hover:bg-[var(--color-surface-2)]"
+        className="focus-ring max-w-full truncate rounded-control px-g2 py-g1 text-ui font-medium text-[var(--color-text)] transition hover:bg-[var(--color-surface-2)]"
       >
         {title || 'Sem título'}
       </button>
@@ -93,7 +95,7 @@ function DocTitle() {
           setEditing(false)
         }
       }}
-      className="w-full max-w-sm rounded-md border border-[var(--color-accent)] bg-[var(--color-bg)] px-2 py-1 text-sm text-[var(--color-text)] outline-none"
+      className="w-full max-w-sm rounded-control border border-[var(--color-accent)] bg-[var(--color-bg)] px-g2 py-g1 text-ui text-[var(--color-text)] outline-none"
     />
   )
 }
@@ -120,13 +122,45 @@ export function DesignToolbar() {
       null,
   )
 
+  const zoomAnchor = useRef<HTMLButtonElement>(null)
+  const moreAnchor = useRef<HTMLButtonElement>(null)
+  const [zoomOpen, setZoomOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+
   const inPreview = mode === 'preview'
+
+  useEffect(() => {
+    if (!hasDoc || inPreview) return
+    function exportMenu(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        !(e.ctrlKey || e.metaKey) ||
+        !e.shiftKey ||
+        e.altKey ||
+        e.code !== 'KeyE'
+      )
+        return
+      if (document.querySelector('[aria-modal="true"]')) return
+      e.preventDefault()
+      setMoreOpen(true)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLButtonElement>('[data-testid="design-export-doc"]')?.click(),
+      )
+    }
+    window.addEventListener('keydown', exportMenu)
+    return () => window.removeEventListener('keydown', exportMenu)
+  }, [hasDoc, inPreview])
 
   return (
     // @container: below 64rem the action labels give way to their icons, so
     // Interagir/Preview stay reachable on a laptop with both side panels open.
-    <div className="@container flex h-11 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-text-dim)]">
-      <div className="flex items-center gap-0.5">
+    <div className="@container flex h-g12 shrink-0 overflow-x-auto items-center gap-g2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-g3 text-[var(--color-text-dim)]">
+      <div
+        role="group"
+        aria-label="Ferramentas"
+        className="flex shrink-0 items-center gap-g0h rounded-card bg-surface-2 p-g0h"
+      >
         {TOOLS.map((t) => (
           <button
             key={t.id}
@@ -136,7 +170,7 @@ export function DesignToolbar() {
             title={t.shortcut ? `${t.label} (${t.shortcut})` : t.label}
             aria-pressed={tool === t.id}
             className={`${iconButton} ${
-              tool === t.id ? 'bg-[var(--color-surface-2)] text-[var(--color-accent)]' : ''
+              tool === t.id ? 'bg-surface text-accent shadow-elevation-1' : ''
             }`}
           >
             <Icon as={t.icon} />
@@ -144,9 +178,26 @@ export function DesignToolbar() {
         ))}
       </div>
 
-      <span className="mx-1 h-5 w-px bg-[var(--color-border)]" />
+      <span className="mx-g1 h-g5 w-px bg-[var(--color-border)]" />
 
-      <div className="flex items-center gap-0.5">
+      <button
+        ref={zoomAnchor}
+        type="button"
+        aria-expanded={zoomOpen}
+        aria-label="Zoom"
+        disabled={!hasDoc}
+        onClick={() => setZoomOpen((v) => !v)}
+        className="focus-ring h-g8 shrink-0 rounded-control px-g2 text-label numeric-tabular hover:bg-fill-hover"
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <Popover
+        anchorRef={zoomAnchor}
+        open={zoomOpen}
+        onOpenChange={setZoomOpen}
+        aria-label="Zoom"
+        className="flex items-center gap-g1 p-g2"
+      >
         <button
           type="button"
           disabled={!hasDoc || zoom <= STAGE_MIN_ZOOM}
@@ -161,7 +212,7 @@ export function DesignToolbar() {
           disabled={!hasDoc}
           onClick={() => void fitToSelection(1)}
           title="Zoom 100% na seleção (Ctrl+1)"
-          className="min-w-[3.5rem] rounded-md px-1.5 py-1 text-center text-xs tabular-nums transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] disabled:opacity-40"
+          className="focus-ring min-w-[3.5rem] rounded-control px-[6px] py-g1 text-center text-label tabular-nums transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] disabled:opacity-40"
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -192,13 +243,13 @@ export function DesignToolbar() {
         >
           <Icon as={Focus} />
         </button>
-      </div>
+      </Popover>
 
-      <span className="mx-1 h-5 w-px bg-[var(--color-border)]" />
+      <span className="mx-g1 h-g5 w-px bg-[var(--color-border)]" />
 
       {/* The title owns the slack and is the only thing that truncates; the
           agent badge and the actions on the right never get squeezed. */}
-      <div className="flex min-w-[10rem] flex-1 items-center">{hasDoc && <DocTitle />}</div>
+      <div className="flex min-w-[72px] flex-1 items-center">{hasDoc && <DocTitle />}</div>
 
       <div className="min-w-0 shrink">
         <AgentActivityBadge />
@@ -208,8 +259,8 @@ export function DesignToolbar() {
 
       {hasDoc && (
         <Button
-          variant="ghost"
-          className="shrink-0 px-3 py-1 text-xs"
+          variant="primary"
+          className="focus-ring h-g8 shrink-0 px-g2 py-g1 text-label"
           title="Ask Claude (/)"
           onClick={() => setAskOpen(true)}
         >
@@ -219,19 +270,42 @@ export function DesignToolbar() {
       )}
 
       {hasDoc && (
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent(SHORTCUTS_PANEL_TOGGLE_EVENT))}
-          title="Atalhos do teclado (Ctrl+Shift+?)"
-          className={iconButton}
-        >
-          <Icon as={Keyboard} />
-        </button>
+        <>
+          <button
+            ref={moreAnchor}
+            className={iconButton}
+            title="Mais ações"
+            aria-label="Mais ações"
+            type="button"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <Icon as={MoreHorizontal} />
+          </button>
+          <Popover
+            anchorRef={moreAnchor}
+            open={moreOpen}
+            onOpenChange={setMoreOpen}
+            align="end"
+            aria-label="Mais ações"
+            className="flex items-center gap-g1 p-g2"
+          >
+            <button
+              type="button"
+              className={iconButton}
+              title="Atalhos do teclado (Ctrl+Shift+?)"
+              onClick={() => {
+                setMoreOpen(false)
+                window.dispatchEvent(new CustomEvent(SHORTCUTS_PANEL_TOGGLE_EVENT))
+              }}
+            >
+              <Icon as={Keyboard} />
+            </button>
+            <DocumentExportMenu />
+            <VersionsButton />
+          </Popover>
+        </>
       )}
-
-      {hasDoc && <DocumentExportMenu />}
-
-      {hasDoc && <VersionsButton />}
 
       <button
         type="button"
@@ -244,7 +318,7 @@ export function DesignToolbar() {
             ? 'Sair do modo interagir (Esc)'
             : 'Interagir: clicar, passar o mouse e ver as animações no canvas'
         }
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition disabled:opacity-40 ${
+        className={`inline-flex h-g8 focus-ring shrink-0 items-center gap-g1 rounded-control border px-g2 py-g1 text-label transition disabled:opacity-40 ${
           interaction
             ? 'border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]'
             : 'border-[var(--color-border)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]'
@@ -260,7 +334,7 @@ export function DesignToolbar() {
         disabled={!hasDoc || (!inPreview && !previewTarget)}
         onClick={() => (inPreview ? exitPreview() : previewTarget && startPreview(previewTarget))}
         title={inPreview ? 'Sair do preview (Esc)' : 'Abrir o preview do artboard selecionado'}
-        className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition disabled:opacity-40 ${
+        className={`inline-flex h-g8 focus-ring shrink-0 items-center gap-g1 rounded-control border px-g2 py-g1 text-label transition disabled:opacity-40 ${
           inPreview
             ? 'border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]'
             : 'border-[var(--color-border)] hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)]'

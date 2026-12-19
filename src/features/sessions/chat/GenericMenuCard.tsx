@@ -50,9 +50,9 @@ export function GenericMenuCard({
   const live = !sent
   const title = menu.question ?? 'Menu do Claude Code'
   const body = (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-g2">
       {menu.tabs && menu.tabs.length > 0 && (
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex items-center gap-g1 text-caption">
           {menu.tabSwitch && (
             <button
               type="button"
@@ -60,12 +60,12 @@ export function GenericMenuCard({
               aria-label="Aba anterior"
               disabled={!live || onTab == null}
               onClick={() => onTab?.('prev')}
-              className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30"
+              className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30 focus-ring"
             >
               <Icon as={ArrowLeft} size={13} />
             </button>
           )}
-          <div className="flex flex-1 flex-wrap gap-x-2 gap-y-1 text-[var(--color-text-dim)]">
+          <div className="flex flex-1 flex-wrap gap-x-g2 gap-y-g1 text-[var(--color-text-dim)]">
             {menu.tabs.map((t) => (
               <span key={t.label}>{stripUnsafeDisplay(t.label)}</span>
             ))}
@@ -77,7 +77,7 @@ export function GenericMenuCard({
               aria-label="Próxima aba"
               disabled={!live || onTab == null}
               onClick={() => onTab?.('next')}
-              className="shrink-0 rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30"
+              className="shrink-0 rounded-control p-g0h text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30 focus-ring"
             >
               <Icon as={ArrowRight} size={13} />
             </button>
@@ -86,12 +86,12 @@ export function GenericMenuCard({
       )}
       {/* No popover o painel já mostra o texto do menu (MenuContext). */}
       {!bare && menu.context && (
-        <p className="m-0 whitespace-pre-wrap text-xs text-[var(--color-text-dim)]">
+        <p className="m-0 whitespace-pre-wrap text-caption text-[var(--color-text-dim)]">
           {stripUnsafeDisplay(menu.context)}
         </p>
       )}
       {menu.search && (
-        <p data-testid="generic-search" className="m-0 text-xs text-[var(--color-text-dim)]">
+        <p data-testid="generic-search" className="m-0 text-caption text-[var(--color-text-dim)]">
           Busca: <span className="text-[var(--color-text)]">{stripUnsafeDisplay(menu.search)}</span>
         </p>
       )}
@@ -107,7 +107,7 @@ export function GenericMenuCard({
           <MoreHint text="mais itens acima (role pelo terminal)" />
         ))}
       {menu.options.length > 0 && (
-        <div className={nudge ? 'flex flex-wrap gap-1.5' : 'flex flex-col gap-1'}>
+        <div className={nudge ? 'flex flex-wrap gap-g1' : 'flex flex-col gap-g1'}>
           {menu.options.map((o, k) => {
             const reachable =
               keysForAction(menu, { kind: 'select', optionIndex: o.index }).length > 0
@@ -116,7 +116,7 @@ export function GenericMenuCard({
             return (
               <div key={o.index} className="contents">
                 {groupStart && (
-                  <span className="mt-1 text-[11px] font-medium text-[var(--color-text-dim)]">
+                  <span className="mt-g1 text-caption font-medium text-[var(--color-text-dim)]">
                     {stripUnsafeDisplay(o.group!)}
                   </span>
                 )}
@@ -128,7 +128,7 @@ export function GenericMenuCard({
                   title={
                     reachable ? undefined : 'Sem caminho de teclas seguro a partir do cursor atual'
                   }
-                  className={`flex items-start gap-2 rounded border px-2 py-1 text-left text-xs transition hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]/10 disabled:opacity-40 ${
+                  className={`focus-ring flex items-start gap-g2 rounded-control border px-g2 py-g1 text-left text-caption transition hover:border-[var(--color-accent)]/60 hover:bg-[var(--color-accent)]/10 disabled:opacity-40 ${
                     current ? 'border-[var(--color-accent)]/50' : 'border-[var(--color-border)]'
                   }`}
                 >
@@ -173,22 +173,22 @@ export function GenericMenuCard({
           <MoreHint text="mais itens abaixo (role pelo terminal)" />
         ))}
       {menu.warning && (
-        <p data-testid="generic-warning" className="m-0 text-xs text-[var(--color-warning)]">
+        <p data-testid="generic-warning" className="m-0 text-caption text-[var(--color-warning)]">
           {stripUnsafeDisplay(menu.warning)}
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-g2">
         <button
           type="button"
           data-testid="generic-esc"
           disabled={!live || onEsc == null}
           onClick={onEsc}
-          className="rounded border border-[var(--color-border)] px-2 py-0.5 text-xs transition hover:border-[var(--color-accent)]/60 disabled:opacity-40"
+          className="rounded-control border border-[var(--color-border)] px-g2 py-g0h text-caption transition hover:border-[var(--color-accent)]/60 disabled:opacity-40 focus-ring"
         >
           {escLabel(menu)}
         </button>
         <span
-          className="min-w-0 truncate text-[11px] text-[var(--color-text-dim)]"
+          className="min-w-0 truncate text-caption text-[var(--color-text-dim)]"
           title={menu.footer}
         >
           {sent ? 'Enviado…' : menu.footer ? stripUnsafeDisplay(menu.footer) : null}
@@ -201,19 +201,19 @@ export function GenericMenuCard({
     <div
       data-testid="generic-menu"
       data-kind={menu.kind}
-      className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/60 text-sm"
+      className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/60 text-ui"
     >
-      <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-1.5">
+      <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g1">
         <Icon
           as={nudge ? Sparkles : ListTree}
           size={13}
           className="shrink-0 text-[var(--color-text-dim)]"
         />
-        <span className="text-xs font-medium text-[var(--color-text)]">
+        <span className="text-caption font-medium text-[var(--color-text)]">
           {stripUnsafeDisplay(title)}
         </span>
       </div>
-      <div className="px-3 py-2">{body}</div>
+      <div className="px-g3 py-g2">{body}</div>
     </div>
   )
 }
@@ -233,7 +233,7 @@ function OptionInput({
 }) {
   const ready = !disabled && value.trim() !== ''
   return (
-    <div className="ml-4 flex items-center gap-1.5">
+    <div className="ml-g4 flex items-center gap-g1">
       <input
         data-testid={`generic-input-${index}`}
         value={value}
@@ -246,14 +246,14 @@ function OptionInput({
             onSubmit(value)
           }
         }}
-        className="min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-0.5 text-xs text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/60 disabled:opacity-40"
+        className="min-w-0 flex-1 rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g0h text-caption text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/60 disabled:opacity-40 focus-ring"
       />
       <button
         type="button"
         data-testid={`generic-input-send-${index}`}
         disabled={!ready}
         onClick={() => onSubmit(value)}
-        className="shrink-0 rounded border border-[var(--color-border)] px-2 py-0.5 text-xs transition hover:border-[var(--color-accent)]/60 disabled:opacity-40"
+        className="shrink-0 rounded-control border border-[var(--color-border)] px-g2 py-g0h text-caption transition hover:border-[var(--color-accent)]/60 disabled:opacity-40 focus-ring"
       >
         Com este contexto
       </button>
@@ -282,7 +282,7 @@ function ScrollButton({
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
-      className="self-start text-[11px] text-[var(--color-text-dim)] underline-offset-2 transition hover:text-[var(--color-text)] hover:underline disabled:opacity-40"
+      className="self-start text-caption text-[var(--color-text-dim)] underline-offset-2 transition hover:text-[var(--color-text)] hover:underline disabled:opacity-40 focus-ring"
     >
       {label}
     </button>
@@ -290,5 +290,5 @@ function ScrollButton({
 }
 
 function MoreHint({ text }: { text: string }) {
-  return <span className="text-[11px] text-[var(--color-text-dim)]">{text}</span>
+  return <span className="text-caption text-[var(--color-text-dim)]">{text}</span>
 }

@@ -114,7 +114,7 @@ export function AttentionHud() {
         data-active-cc={activeCc ?? ''}
         // z acima do peek (1000) para aparecer sobre o backdrop dele; os modais que
         // bloqueiam o Alt+A nunca coexistem com o HUD visível.
-        className="pointer-events-none fixed left-1/2 z-[1100] flex max-w-[min(560px,80vw)] -translate-x-1/2 items-center gap-g2 rounded-full border px-g3 py-g1 text-caption shadow-lg transition-opacity duration-150 motion-reduce:transition-none"
+        className="pointer-events-none fixed left-1/2 z-[1100] flex max-w-[min(560px,80vw)] -translate-x-1/2 items-center gap-g2 rounded-full border px-g3 py-g1 text-caption shadow-elevation-3 transition-opacity duration-150 motion-reduce:transition-none"
         style={{
           top,
           opacity: visible ? 1 : 0,

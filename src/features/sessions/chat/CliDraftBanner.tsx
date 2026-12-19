@@ -13,7 +13,7 @@ export function CliDraftBanner({ draft, onSend, onClear }: Props) {
   return (
     <div
       data-testid="cli-draft"
-      className="flex flex-col gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/40 px-3 py-2 text-xs"
+      className="flex flex-col gap-g1 rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/40 px-g3 py-g2 text-caption"
     >
       <span className="text-[var(--color-text-dim)]">
         Na caixa de input do terminal (ainda não enviado):
@@ -21,13 +21,13 @@ export function CliDraftBanner({ draft, onSend, onClear }: Props) {
       <span className="whitespace-pre-wrap font-mono text-[var(--color-text)]">
         {stripUnsafeDisplay(draft)}
       </span>
-      <div className="flex gap-1.5">
+      <div className="flex gap-g1">
         <button
           type="button"
           data-testid="cli-draft-send"
           disabled={onSend == null}
           onClick={onSend}
-          className="rounded border border-[var(--color-accent)]/50 px-2 py-0.5 font-medium transition hover:bg-[var(--color-accent)]/10 disabled:opacity-40"
+          className="rounded-control border border-[var(--color-accent)]/50 px-g2 py-g0h font-medium transition hover:bg-[var(--color-accent)]/10 disabled:opacity-40 focus-ring"
         >
           Enviar ao Claude
         </button>
@@ -36,7 +36,7 @@ export function CliDraftBanner({ draft, onSend, onClear }: Props) {
           data-testid="cli-draft-clear"
           disabled={onClear == null}
           onClick={onClear}
-          className="rounded border border-[var(--color-border)] px-2 py-0.5 transition hover:border-[var(--color-danger)]/40 disabled:opacity-40"
+          className="rounded-control border border-[var(--color-border)] px-g2 py-g0h transition hover:border-[var(--color-danger)]/40 disabled:opacity-40 focus-ring"
         >
           Limpar
         </button>

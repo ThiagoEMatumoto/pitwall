@@ -225,7 +225,7 @@ function PreviewOverlay({ startId }: { startId: string }) {
   if (!meta) return null
 
   const selectClass =
-    'h-7 appearance-none rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] pl-2 pr-6 text-xs text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]'
+    'h-g7 appearance-none rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] pl-g2 pr-g6 text-label text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]'
 
   return createPortal(
     <div
@@ -233,15 +233,15 @@ function PreviewOverlay({ startId }: { startId: string }) {
       tabIndex={-1}
       data-testid={PREVIEW_TESTIDS.root}
       className="fixed inset-0 z-[1000] flex flex-col outline-none"
-      style={{ background: 'color-mix(in srgb, var(--color-bg) 75%, black)' }}
+      style={{ background: 'var(--color-scrim)' }}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-text-dim)]">
+      <div className="flex h-g12 shrink-0 items-center gap-g2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-g3 text-[var(--color-text-dim)]">
         <button
           type="button"
           onClick={goBack}
           disabled={!canGoBack(nav.history)}
           title="Voltar (Backspace)"
-          className="flex h-7 w-7 items-center justify-center rounded-md transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] disabled:opacity-40"
+          className="flex h-g7 w-g7 items-center justify-center rounded-control transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] disabled:opacity-40"
         >
           <Icon as={ChevronLeft} />
         </button>
@@ -260,17 +260,17 @@ function PreviewOverlay({ startId }: { startId: string }) {
               </option>
             ))}
           </select>
-          <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2">
+          <span className="pointer-events-none absolute right-[6px] top-1/2 -translate-y-1/2">
             <Icon as={ChevronDown} size={12} />
           </span>
         </div>
-        <span className="text-xs tabular-nums" title="Tamanho do artboard (px)">
+        <span className="text-label tabular-nums" title="Tamanho do artboard (px)">
           {formatSize(meta)}
         </span>
 
         <div className="flex-1" />
 
-        <div className="flex items-center gap-0.5 text-xs">
+        <div className="flex items-center gap-g0h text-label">
           {(['fit', 'actual'] as const).map((m) => (
             <button
               key={m}
@@ -278,14 +278,14 @@ function PreviewOverlay({ startId }: { startId: string }) {
               aria-pressed={scaleMode === m}
               title={SCALE_MODE_TITLES[m]}
               onClick={() => setScaleMode(m)}
-              className={`rounded-md px-2 py-1 transition hover:text-[var(--color-text)] ${
+              className={`rounded-control px-g2 py-g1 transition hover:text-[var(--color-text)] ${
                 scaleMode === m ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]' : ''
               }`}
             >
               {SCALE_MODE_LABELS[m]}
             </button>
           ))}
-          <span className="ml-1 min-w-[3rem] text-right tabular-nums" title="Zoom atual">
+          <span className="ml-g1 min-w-[3rem] text-right tabular-nums" title="Zoom atual">
             {Math.round(scale * 100)}%
           </span>
         </div>
@@ -294,7 +294,7 @@ function PreviewOverlay({ startId }: { startId: string }) {
           data-testid={PREVIEW_TESTIDS.close}
           onClick={exitPreview}
           title="Sair do preview (Esc)"
-          className="flex h-7 w-7 items-center justify-center rounded-md transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+          className="flex h-g7 w-g7 items-center justify-center rounded-control transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
         >
           <Icon as={X} />
         </button>

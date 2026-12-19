@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/primitives'
 import {
   useEffect,
   useLayoutEffect,
@@ -255,9 +256,9 @@ function ColorDot(color: string | null): ComponentType<LucideProps> {
 }
 
 const pill =
-  'pointer-events-auto flex shrink-0 items-center whitespace-nowrap gap-0.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-1 shadow-lg'
+  'pointer-events-auto flex shrink-0 items-center whitespace-nowrap gap-g0h rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-g1 shadow-elevation-2'
 const pillButton =
-  'flex items-center gap-1 rounded-full px-2 py-1 text-[12px] text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
+  'flex items-center gap-g1 rounded-full px-g2 py-g1 text-label text-[var(--color-text-dim)] transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]'
 
 const PLURAL = new Intl.PluralRules('pt-BR')
 export function plural(n: number, one: string, other: string): string {
@@ -296,7 +297,7 @@ function ViewMenu({
         { label: 'Organizar em lanes', title: 'Reorganizar o mapa em lanes', onClick: onTidy },
       ]}
     >
-      <button
+      <Button variant="ghost" size="sm"
         type="button"
         data-testid="map-view-menu"
         aria-haspopup="menu"
@@ -307,7 +308,7 @@ function ViewMenu({
       >
         <Icon as={LayoutGrid} size={13} /> Visão
         <Icon as={ChevronDown} size={12} />
-      </button>
+      </Button>
     </Menu>
   )
 }
@@ -354,7 +355,7 @@ export function MapTopBar({
       // @container: estreita (painel da feature ou Equipe abertos), os rótulos
       // encurtam e Nota/Grupo viram ícone — sem isso o contador caía numa 2ª linha
       // solta. O wrap fica só como último recurso: cortado, o status sumia.
-      className="@container absolute left-0 right-0 top-0 z-10 flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] px-3 py-2 backdrop-blur-md"
+      className="@container absolute left-0 right-0 top-0 z-10 flex flex-wrap items-center gap-g2 border-b border-[var(--color-border)] px-g3 py-g2 backdrop-blur-md"
       style={{
         background: 'color-mix(in srgb, var(--color-surface) 90%, transparent)',
         right: rightInset,
@@ -362,18 +363,18 @@ export function MapTopBar({
         paddingRight: barPillPadding(narrow, barPill),
       }}
     >
-      <button
+      <Button variant="ghost" size="sm"
         type="button"
         data-testid="map-new-session"
         onClick={onNewSession}
         title="Nova sessão (N com o mapa focado)"
-        className="pointer-events-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--color-accent)] shadow-lg transition hover:bg-[var(--color-surface-2)]"
+        className="pointer-events-auto flex shrink-0 items-center gap-g1 whitespace-nowrap rounded-full border border-[var(--color-accent)] bg-[var(--color-surface)] px-g3 py-g1 text-label font-medium text-[var(--color-accent)] shadow-elevation-2 transition hover:bg-[var(--color-surface-2)]"
       >
         <Icon as={Plus} size={13} /> Nova sessão
-      </button>
+      </Button>
       <div className={pill} role="group" aria-label="Escopo do mapa">
         {(['all', 'project'] as const).map((mode) => (
-          <button
+          <Button variant="ghost" size="sm"
             key={mode}
             type="button"
             aria-pressed={scopeMode === mode}
@@ -392,7 +393,7 @@ export function MapTopBar({
             data-active={scopeMode === mode || undefined}
             className={`${pillButton} border disabled:opacity-40 ${
               scopeMode === mode
-                ? '!border-[var(--color-border)] !bg-[var(--color-surface-2)] !font-semibold !text-[var(--color-text)] shadow-sm'
+                ? '!border-[var(--color-border)] !bg-[var(--color-surface-2)] !font-semibold !text-[var(--color-text)] shadow-elevation-1'
                 : '!border-transparent !bg-transparent !text-[var(--color-text-dim)]'
             }`}
           >
@@ -407,11 +408,11 @@ export function MapTopBar({
                 <span className="hidden @max-3xl:inline">Este projeto</span>
               </>
             )}
-          </button>
+          </Button>
         ))}
       </div>
       <div className={pill}>
-        <button
+        <Button variant="ghost" size="sm"
           type="button"
           onClick={onNote}
           className={pillButton}
@@ -419,8 +420,8 @@ export function MapTopBar({
           aria-label="Nova nota solta"
         >
           <Icon as={StickyNote} size={13} /> <span className="@max-3xl:hidden">Nota</span>
-        </button>
-        <button
+        </Button>
+        <Button variant="ghost" size="sm"
           type="button"
           onClick={onGroup}
           className={pillButton}
@@ -428,7 +429,7 @@ export function MapTopBar({
           aria-label="Novo grupo de sessões"
         >
           <Icon as={Users} size={13} /> <span className="@max-3xl:hidden">Grupo</span>
-        </button>
+        </Button>
         <ViewMenu onTidy={onTidy} onOpenAll={onOpenAll} onCollapseAll={onCollapseAll} />
       </div>
       {children}
@@ -436,7 +437,7 @@ export function MapTopBar({
         <span
           data-testid="map-hidden-hint"
           title="Fios de mesma frente, dependência entre repos e leques de filhas aparecem ao passar o mouse ou selecionar um cartão"
-          className="whitespace-nowrap rounded-full px-2 py-1 text-[11px] text-[var(--color-text-dim)] @max-3xl:hidden"
+          className="whitespace-nowrap rounded-full px-g2 py-g1 text-caption text-[var(--color-text-dim)] @max-3xl:hidden"
         >
           +{hiddenEdges} {plural(hiddenEdges, 'ligação', 'ligações')} no foco
         </span>
@@ -519,11 +520,11 @@ export function SelectionToolbar({
         data-position={finalPosition}
         // Fundo levemente translúcido: virada pra baixo ela pode passar sobre o
         // título do cartão de baixo, que continua legível por trás.
-        className={`${pill} flex-wrap justify-center !rounded-[18px] !bg-[color-mix(in_srgb,var(--color-surface)_86%,transparent)]`}
+        className={`${pill} flex-wrap justify-center !rounded-(--radius-sheet) !bg-[color-mix(in_srgb,var(--color-surface)_86%,transparent)]`}
         style={{ maxWidth: Math.max(screenW, TOOLBAR_MIN_W) }}
       >
         {shown.map((a) => (
-          <button
+          <Button variant="ghost" size="sm"
             key={a.key}
             type="button"
             onClick={a.onClick}
@@ -533,10 +534,10 @@ export function SelectionToolbar({
           >
             <Icon as={a.icon} size={14} />
             {a.primary ?? a.label}
-          </button>
+          </Button>
         ))}
         {hidden && (
-          <button
+          <Button variant="ghost" size="sm"
             type="button"
             data-testid="map-action-more"
             onClick={(e) => {
@@ -547,7 +548,7 @@ export function SelectionToolbar({
             className={pillButton}
           >
             <Icon as={MoreHorizontal} size={14} /> Mais
-          </button>
+          </Button>
         )}
       </div>
     </NodeToolbar>
@@ -595,7 +596,7 @@ export function MapContextMenu({
     <div
       ref={ref}
       role="menu"
-      className="fixed z-[900] min-w-[190px] rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] py-1 text-[12px] shadow-xl"
+      className="fixed z-[900] min-w-[190px] rounded-control border border-[var(--color-border)] bg-[var(--color-surface)] py-g1 text-label shadow-elevation-3"
       style={{ left: pos.x, top: pos.y }}
     >
       {actions.map((a) => (
@@ -607,7 +608,7 @@ export function MapContextMenu({
             onClose()
             a.onClick()
           }}
-          className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition hover:bg-[var(--color-surface-2)] ${
+          className={`focus-ring flex w-full items-center gap-g2 px-g3 py-g1 text-left transition hover:bg-[var(--color-surface-2)] ${
             a.danger ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'
           }`}
         >
@@ -655,7 +656,7 @@ export function MapFeatureMovePicker() {
   return (
     <div
       data-testid="map-feature-move"
-      className="fixed z-[950] w-72"
+      className="fixed z-[950] w-g64"
       style={{ left: at.x, top: at.y }}
     >
       <div className="relative">

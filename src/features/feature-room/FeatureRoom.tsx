@@ -8,7 +8,7 @@ import {
 import { DelegateDialog, type DelegateTarget } from '@/features/session-canvas/DelegateDialog'
 import { featureLaneId } from '@/features/session-canvas/graph-to-flow'
 import { isTypingTarget } from '@/features/session-canvas/typing-target'
-import { Dialog } from '@/components/ui/Dialog'
+import { Button, Sheet } from '@/components/ui/primitives'
 import { ensureSessionGraph, useSessionGraph } from '@/features/sessions/session-graph-store'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/appStore'
@@ -22,13 +22,13 @@ import { AttentionQueue } from './AttentionQueue'
 import { useFeatureRoomStore } from './feature-room-store'
 import type { QueueSubject } from './QueueItem'
 import { buildRoomView, type RoomQueueRow, type RoomSessionRow } from './room-model'
-import { COMPACT, ROOM_FOCUS, useNow } from './room-ui'
-import { Button } from '@/components/ui/Button'
+import { useNow } from './room-ui'
 import { RoomHeader } from './RoomHeader'
 import { RoomHealth } from './RoomHealth'
 import { RoomMotherSplit } from './RoomMotherSplit'
 import { RoomSessions } from './RoomSessions'
 import { RoomTimeline } from './RoomTimeline'
+import { SCROLL_FADE, useScrollFade } from './scroll-fade'
 import { StartMotherCard, focusMotherComposer, usePendingMotherProgress } from './StartMotherCard'
 import { useFeatureRoom } from './useFeatureRoom'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
@@ -67,6 +67,7 @@ function FeatureSala() {
   const rootRef = useRef<HTMLElement>(null)
   const openHeadRef = useRef<HTMLDivElement>(null)
   const focusOpenHead = useRef(false)
+  const queueFade = useScrollFade<HTMLDivElement>()
 
   useEffect(ensureSessionGraph, [])
   useEffect(() => {
@@ -205,12 +206,12 @@ function FeatureSala() {
     return (
       <main
         data-testid="feature-room"
-        className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[var(--color-text-dim)]"
+        className="flex flex-1 flex-col items-center justify-center gap-g3 text-ui text-[var(--color-text-dim)]"
       >
         <p className="m-0">Esta feature não existe mais ou foi arquivada.</p>
         <Button
-          variant="ghost"
-          className={COMPACT}
+          variant="secondary"
+          size="sm"
           onClick={openFeatureSwitcher}
           aria-haspopup="dialog"
           data-testid="room-gone-switch"
@@ -225,10 +226,10 @@ function FeatureSala() {
       <main
         data-testid="feature-room"
         role="alert"
-        className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[var(--color-text-dim)]"
+        className="flex flex-1 flex-col items-center justify-center gap-g3 text-ui text-[var(--color-text-dim)]"
       >
         <p className="m-0">Não foi possível carregar a Room.</p>
-        <Button variant="ghost" className={COMPACT} onClick={retry} data-testid="room-retry">
+        <Button variant="secondary" size="sm" onClick={retry} data-testid="room-retry">
           Tentar de novo
         </Button>
       </main>
@@ -239,7 +240,7 @@ function FeatureSala() {
       <main
         data-testid="feature-room"
         aria-busy
-        className="flex flex-1 items-center justify-center text-[13px] text-[var(--color-text-dim)]"
+        className="flex flex-1 items-center justify-center text-ui text-[var(--color-text-dim)]"
       >
         Carregando a Room…
       </main>
@@ -364,7 +365,7 @@ function FeatureSala() {
       aria-label={`Room da feature ${snapshot.feature.title}`}
       onKeyDown={onKeyDown}
       onKeyDownCapture={onKeyDownCapture}
-      className={`flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-[14px] text-[var(--color-text)] outline-none ${ROOM_FOCUS}`}
+      className="@container flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--color-bg)] text-ui text-[var(--color-text)] outline-none"
     >
       <RoomHeader
         backBadge={elsewhere}
@@ -379,8 +380,11 @@ function FeatureSala() {
         onStartMother={startMother}
       />
       <RoomHealth snapshot={snapshot} />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] max-[900px]:grid-cols-1 max-[900px]:overflow-auto">
-        <div className="relative flex min-h-0 flex-col border-r border-[var(--color-border)] max-[900px]:min-h-[520px] max-[900px]:border-r-0">
+      {/* No estreito vira pilha no fluxo normal: cada seção tem a altura do próprio
+          conteúdo e o contêiner rola inteiro (linhas implícitas de grid repartiam a
+          altura e a lateral vazava por cima da mãe). */}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] @max-[60rem]:flex @max-[60rem]:flex-col @max-[60rem]:gap-g6 @max-[60rem]:overflow-auto">
+        <div className="relative flex min-h-0 flex-col border-r border-[var(--color-border)] @max-[60rem]:min-h-[520px] @max-[60rem]:shrink-0 @max-[60rem]:border-r-0">
           {centerId && (
             <RoomMotherSplit
               mothers={view.mothers}
@@ -391,7 +395,7 @@ function FeatureSala() {
           )}
           {showCard && (
             <div
-              className={`flex justify-center overflow-auto p-6 ${
+              className={`flex justify-center overflow-auto p-g5 ${
                 centerId
                   ? 'absolute inset-0 z-10 items-center bg-[var(--color-bg)]/90'
                   : 'flex-1 items-center'
@@ -401,8 +405,21 @@ function FeatureSala() {
             </div>
           )}
         </div>
-        <aside className="flex min-h-0 flex-col" aria-label="Fila e filhas">
-          <div className="max-h-[55%] shrink-0 overflow-auto border-b border-[var(--color-border)]">
+        {/* No estreito a fila vem primeiro: ela é o que pede você. */}
+        <aside
+          className="flex min-h-0 flex-col @max-[60rem]:order-first @max-[60rem]:shrink-0 @max-[60rem]:border-b @max-[60rem]:border-[var(--color-border)]"
+          aria-label="Fila e filhas"
+        >
+          {/* No estreito o contêiner inteiro rola: o cartão "Sua vez" nunca corta. No
+              largo a fila rola sozinha e, com mais abaixo, o fim dela esmaece. */}
+          <div
+            ref={queueFade.ref}
+            onScroll={queueFade.onScroll}
+            data-testid="room-queue"
+            className={`max-h-[70%] shrink-0 overflow-auto border-b border-hairline @max-[60rem]:max-h-none @max-[60rem]:overflow-visible ${
+              queueFade.more ? SCROLL_FADE : ''
+            }`}
+          >
             <AttentionQueue
               queue={queue}
               state={view.state}
@@ -414,7 +431,11 @@ function FeatureSala() {
               openHeadRef={openHeadRef}
             />
           </div>
-          <div role="tablist" aria-label="Lateral da Room" className="flex gap-1 px-4 pt-2">
+          <div
+            role="tablist"
+            aria-label="Lateral da Room"
+            className="flex gap-g1 bg-[var(--color-bg)] px-g4 pt-g2"
+          >
             {(
               [
                 ['children', 'Filhas'],
@@ -428,17 +449,20 @@ function FeatureSala() {
                 aria-selected={sideTab === id}
                 data-testid={`room-side-${id}`}
                 onClick={() => setSideTab(id)}
-                className={`rounded-md px-2 py-1 text-[12px] ${
+                className={`focus-ring rounded-control px-g2 py-g1 text-label transition-colors duration-(--duration-fast) ${
                   sideTab === id
                     ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
-                    : 'text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
+                    : 'text-[var(--color-text-dim)] hover:bg-fill-hover hover:text-text active:bg-fill-active'
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
-          <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+          <div
+            data-testid="room-children"
+            className="flex min-h-0 flex-1 flex-col overflow-auto @max-[60rem]:flex-none @max-[60rem]:overflow-visible"
+          >
             {sideTab === 'children' ? (
               <RoomSessions
                 hasMother={!!centerId}
@@ -462,11 +486,11 @@ function FeatureSala() {
           </div>
         </aside>
       </div>
-      <Dialog
+      <Sheet
         open={startOpen}
         onClose={() => setStartOpen(false)}
         title="Nova sessão-mãe"
-        widthClassName="w-[36rem]"
+        size="md"
       >
         <StartMotherCard
           featureId={featureId}
@@ -474,7 +498,7 @@ function FeatureSala() {
           heading={false}
           onStarted={() => setStartOpen(false)}
         />
-      </Dialog>
+      </Sheet>
       <DelegateDialog target={delegate} onClose={() => setDelegate(null)} />
     </main>
   )

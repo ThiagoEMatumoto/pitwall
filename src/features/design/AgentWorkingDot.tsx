@@ -11,7 +11,7 @@ export function AgentWorkingDot({ docId }: { docId: string }) {
       role="status"
       aria-label="Claude trabalhando"
       title="Claude trabalhando"
-      className="pw-pulse h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-accent)]"
+      className="pw-pulse h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--color-accent)]"
     />
   )
 }

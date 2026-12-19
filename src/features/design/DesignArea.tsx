@@ -70,9 +70,9 @@ export function DesignArea() {
 
   return (
     <>
-      <aside className="flex w-72 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]">
+      <aside className="flex w-[clamp(176px,20vw,288px)] shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]">
         <DesignBreadcrumb />
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 max-h-[50%] flex-col">
           <DocsPanel />
         </div>
         <div className="flex min-h-0 flex-1 flex-col border-t border-[var(--color-border)]">
@@ -87,7 +87,7 @@ export function DesignArea() {
 
       <aside
         key={docId}
-        className="flex w-80 shrink-0 flex-col overflow-hidden border-l border-[var(--color-border)] bg-[var(--color-surface)]"
+        className="flex w-[clamp(216px,22vw,320px)] shrink-0 flex-col overflow-hidden border-l border-[var(--color-border)] bg-[var(--color-surface)]"
       >
         <Inspector />
       </aside>

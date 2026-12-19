@@ -21,11 +21,8 @@ vi.mock('./guarded-inject', () => ({
   },
 }))
 
-const {
-  buildAliasChangeNote,
-  buildChildMotherNote,
-  notifyChildrenOfNewMother,
-} = await import('./notify-mother-alias')
+const { buildAliasChangeNote, buildChildMotherNote, notifyChildrenOfNewMother } =
+  await import('./notify-mother-alias')
 
 const notice = { handoffId: 'h-1', alias: 'bruno-auth', previousAlias: 'mauricio-auth' }
 
@@ -37,6 +34,12 @@ beforeEach(() => {
 })
 
 describe('buildAliasChangeNote', () => {
+  it('vínculo misto indica MCP sem instruir a mãe a usar SendMessage', () => {
+    const note = buildAliasChangeNote({ ...notice, viaMcp: true })
+    expect(note).toContain('handoff_result')
+    expect(note).not.toContain('SendMessage')
+  })
+
   it('nomeia o endereço velho, o novo e o handoff', () => {
     const note = buildAliasChangeNote(notice)
     expect(note).toContain('mauricio-auth')
@@ -98,6 +101,18 @@ describe('notifyChildrenOfNewMother', () => {
     { id: 'h-3', childSessionId: null },
   ] as Handoff[]
 
+  it('separa MCP e peer por filha na mesma transferência', async () => {
+    running = new Set(['c1', 'c2'])
+    await notifyChildrenOfNewMother({
+      handoffs: kids,
+      alias: 'ana',
+      codexHandoffs: new Set(['h-1']),
+    })
+    expect(guarded[0].text).toContain('MCP')
+    expect(guarded[0].text).not.toContain('SendMessage')
+    expect(guarded[1].text).toContain('SendMessage')
+  })
+
   it('entrega pelo guarded-inject só às filhas vivas', async () => {
     running = new Set(['c1'])
     const res = await notifyChildrenOfNewMother({
@@ -127,7 +142,9 @@ describe('pulso no mapa das notas do bastão', () => {
   it('nota às filhas sai da nova mãe — só as entregues', async () => {
     const { onSessionLinkPulse } = await import('../session-link-pulse')
     const seen: string[] = []
-    const off = onSessionLinkPulse((p) => seen.push(`${p.fromSessionId}>${p.toSessionId}:${p.kind}`))
+    const off = onSessionLinkPulse((p) =>
+      seen.push(`${p.fromSessionId}>${p.toSessionId}:${p.kind}`),
+    )
     running = new Set(['k1', 'k2'])
     guardedError = null
     await notifyChildrenOfNewMother({

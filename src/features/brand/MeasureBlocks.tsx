@@ -7,24 +7,35 @@ interface Props {
   label?: string
   /** Texto à direita (ex.: "42%"). Se ausente, nenhum valor é exibido. */
   value?: string
+  /** Nome acessível quando o rótulo visível fica de fora (o caller já o mostra). */
+  ariaLabel?: string
   className?: string
+  /** brand: cor da marca por limiar. quiet: neutro, só avisa a partir de 85%. */
+  tone?: 'brand' | 'quiet'
 }
 
 const TOTAL = 10
 
+function brandColor(percent: number): string {
+  if (percent >= 90) return 'var(--color-danger)'
+  if (percent >= 70) return 'var(--color-warning)'
+  return 'var(--color-accent)'
+}
+
 // "Blocos de Medida": 10 blocos ▮/▯ (JetBrains Mono) representando percent 0..100.
-// Cor por limiar: accent <70, atenção 70–89, bandeira 90+. Números tabulares.
-export function MeasureBlocks({ percent, label, value, className }: Props) {
+// brand: accent <70, atenção 70–89, bandeira 90+. quiet: preenchidos no text-dim
+// (warning a partir de 85%) e vazios na hairline. Números tabulares.
+export function MeasureBlocks({
+  percent,
+  label,
+  value,
+  className,
+  ariaLabel,
+  tone = 'brand',
+}: Props) {
   const clamped = Math.max(0, Math.min(100, percent))
   const filled = Math.round((clamped / 100) * TOTAL)
-  const color =
-    clamped >= 90
-      ? 'var(--color-danger)'
-      : clamped >= 70
-        ? 'var(--color-warning)'
-        : 'var(--color-accent)'
-
-  const blocks = Array.from({ length: TOTAL }, (_, i) => (i < filled ? '▮' : '▯')).join('')
+  const blocksClass = 'tabular-nums leading-none tracking-[-0.5px]'
 
   return (
     <div
@@ -33,21 +44,24 @@ export function MeasureBlocks({ percent, label, value, className }: Props) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(clamped)}
-      aria-label={label ?? 'medida'}
+      aria-label={ariaLabel ?? label ?? 'medida'}
     >
       {label && (
         <span className="uppercase tracking-wide text-[var(--color-text-dim)]">{label}</span>
       )}
-      <span
-        aria-hidden
-        className="tabular-nums leading-none tracking-[-0.5px]"
-        style={{ color }}
-      >
-        {blocks}
-      </span>
-      {value && (
-        <span className="tabular-nums text-[var(--color-text-dim)]">{value}</span>
+      {tone === 'quiet' ? (
+        <span aria-hidden className={blocksClass}>
+          <span style={{ color: clamped >= 85 ? 'var(--color-warning)' : 'var(--color-text-dim)' }}>
+            {'▮'.repeat(filled)}
+          </span>
+          <span style={{ color: 'var(--color-hairline)' }}>{'▯'.repeat(TOTAL - filled)}</span>
+        </span>
+      ) : (
+        <span aria-hidden className={blocksClass} style={{ color: brandColor(clamped) }}>
+          {'▮'.repeat(filled) + '▯'.repeat(TOTAL - filled)}
+        </span>
       )}
+      {value && <span className="tabular-nums text-[var(--color-text-dim)]">{value}</span>}
     </div>
   )
 }

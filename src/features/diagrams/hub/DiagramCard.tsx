@@ -3,10 +3,11 @@ import { useDraggable } from "@dnd-kit/core";
 import { MoreHorizontal } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
+import { IconButton, Surface } from "@/components/ui/primitives";
 import { cx } from "@/features/brand";
 import { InlineInput } from "@/features/design/InlineInput";
+import { CARD_CLASS, CARD_PRESS_CLASS, FolderChip } from "@/features/design/hub/hub-card";
 import { moveSection } from "@/features/design/hub/doc-menu";
-import { folderDotStyle } from "@/features/design/hub/folder-colors";
 import { useDiagramsStore } from "@/store/diagramsStore";
 import type { DiagramMeta } from "../../../../shared/types/ipc";
 import { KIND_LABEL, relativeTime } from "../diagram-labels";
@@ -54,51 +55,56 @@ export function DiagramCard({
       )}
       style={{ "--i": Math.min(index, MAX_STAGGER) } as CSSProperties}
     >
-      <div className="glass-card flex h-full flex-col overflow-hidden transition duration-200 ease-out group-hover:-translate-y-px group-hover:border-[var(--color-accent-dim)]/40 group-focus-within:border-[var(--color-accent-dim)]/60 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0">
-        <div className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.04] bg-[var(--color-surface-2)]">
+      {/* Mesma casca do DocCard do Design (hover, press, foco). Apertar o menu
+          ou o campo de renomear não afunda o card. */}
+      <div className={cx(CARD_CLASS, !renaming && CARD_PRESS_CLASS)}>
+        <div className="relative aspect-[16/10] overflow-hidden rounded-control border border-hairline bg-surface-2">
           <DiagramThumb kind={diagram.kind} thumbnail={diagram.thumbnail} />
         </div>
 
-        <div className="flex items-start gap-1 px-3 pb-2.5 pt-2">
-          <div className="min-w-0 flex-1">
-            {renaming ? (
-              <InlineInput
-                placeholder="Nome do diagrama"
-                initial={diagram.title}
-                className="relative z-10 h-6 w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-bg)] px-1.5 text-[13px] text-[var(--color-text)] outline-none"
-                onSubmit={(title) => {
-                  setRenaming(false);
-                  if (title !== diagram.title) void rename(diagram.id, title);
-                }}
-                onCancel={() => setRenaming(false)}
-              />
-            ) : (
-              // Esticado sobre o card inteiro: um tab stop, o card é o alvo.
-              <button
-                type="button"
-                onClick={() => void select(diagram.id)}
-                className="block w-full truncate text-left text-[13px] font-medium leading-6 text-[var(--color-text)] outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-[var(--color-accent)]"
-              >
-                {diagram.title}
-              </button>
-            )}
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-[var(--color-text-dim)]">
-              <span className="shrink-0">{KIND_LABEL[diagram.kind]}</span>
-              <span aria-hidden>·</span>
-              <span className="shrink-0 tabular-nums">
+        {/* Rodapé igual ao do DocCard: título h-g6, meta h-g4, gap-g1 entre eles. */}
+        <div className="flex items-start gap-g1">
+          <div className="flex min-w-0 flex-1 flex-col gap-g1">
+            {/* Altura fixa: entrar e sair do modo renomear não mexe no card. */}
+            <div className="flex h-g6 items-center">
+              {renaming ? (
+                <InlineInput
+                  placeholder="Nome do diagrama"
+                  initial={diagram.title}
+                  className="relative z-10 h-g6 w-full rounded-control border border-hairline bg-surface px-g2 text-ui text-text placeholder:text-text-dim focus-ring"
+                  onSubmit={(title) => {
+                    setRenaming(false);
+                    if (title !== diagram.title) void rename(diagram.id, title);
+                  }}
+                  onCancel={() => setRenaming(false)}
+                />
+              ) : (
+                // Esticado sobre o card inteiro: um tab stop, o card é o alvo. O anel
+                // de foco fica no ::after para contornar o card, não só o título.
+                <button
+                  type="button"
+                  onClick={() => void select(diagram.id)}
+                  className="block w-full truncate text-left text-ui font-medium text-text outline-none after:absolute after:inset-0 after:rounded-panel focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-solid focus-visible:after:outline-focus-ring"
+                >
+                  {diagram.title}
+                </button>
+              )}
+            </div>
+            {/* Com pasta, a pasta diz mais que o tipo: o tipo sai. */}
+            <div className="flex h-g4 min-w-0 items-center gap-g1 text-caption text-text-dim">
+              {!folder && (
+                <>
+                  <span className="shrink-0">{KIND_LABEL[diagram.kind]}</span>
+                  <span aria-hidden>·</span>
+                </>
+              )}
+              <span className="shrink-0 numeric-tabular">
                 {relativeTime(diagram.updatedAt)}
               </span>
               {folder && (
                 <>
                   <span aria-hidden>·</span>
-                  <span className="flex min-w-0 items-center gap-1">
-                    <span
-                      aria-hidden
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={folderDotStyle(folder.color)}
-                    />
-                    <span className="truncate">{folder.name}</span>
-                  </span>
+                  <FolderChip folder={folder} />
                 </>
               )}
             </div>
@@ -107,6 +113,7 @@ export function DiagramCard({
           {/* Eventos de ponteiro do menu (portal) borbulham por aqui no React,
               não até o card arrastável. */}
           <div
+            data-card-action
             className="relative z-10"
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -136,16 +143,15 @@ export function DiagramCard({
                 ),
               ]}
             >
-              <button
-                type="button"
-                aria-label={`Opções de ${diagram.title}`}
+              <IconButton
+                size="sm"
+                label={`Opções de ${diagram.title}`}
                 title="Opções"
+                icon={<Icon as={MoreHorizontal} size={12} />}
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-expanded={menuOpen}
-                className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--color-text-dim)] opacity-0 outline-none transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
-              >
-                <Icon as={MoreHorizontal} size={14} />
-              </button>
+                className="opacity-0 transition-[color,background-color,opacity] duration-(--duration-fast) focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
+              />
             </Menu>
           </div>
         </div>
@@ -157,13 +163,16 @@ export function DiagramCard({
 // O que segue o ponteiro durante o arraste: thumbnail + título.
 export function DiagramDragChip({ diagram }: { diagram: DiagramMeta }) {
   return (
-    <div className="glass-card flex w-56 cursor-grabbing items-center gap-2 overflow-hidden p-1.5 pr-3 shadow-2xl">
-      <div className="aspect-[16/10] w-14 shrink-0 overflow-hidden rounded-md bg-[var(--color-surface-2)]">
+    <Surface
+      elevation={2}
+      className="flex w-g48 cursor-grabbing items-center gap-g2 overflow-hidden p-g1 pr-g3"
+    >
+      <div className="aspect-[16/10] w-g12 shrink-0 overflow-hidden rounded-control bg-surface-2">
         <DiagramThumb kind={diagram.kind} thumbnail={diagram.thumbnail} />
       </div>
-      <span className="truncate text-[12px] font-medium text-[var(--color-text)]">
+      <span className="truncate text-label font-medium text-text">
         {diagram.title}
       </span>
-    </div>
+    </Surface>
   );
 }

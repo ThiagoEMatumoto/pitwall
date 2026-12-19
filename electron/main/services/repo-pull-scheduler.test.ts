@@ -24,6 +24,8 @@ function setPrefs(overrides: Record<string, unknown>): void {
 
 describe('repo-pull-scheduler', () => {
   beforeEach(() => {
+    // O pull está mockado. Só o caso do bloqueio deve herdar modo seguro.
+    vi.stubEnv('CM_DRIVE_SAFE', undefined)
     vi.useFakeTimers()
     getPrefMock.mockReset()
     pullAllWithToastsMock.mockClear()
@@ -33,6 +35,8 @@ describe('repo-pull-scheduler', () => {
   afterEach(() => {
     stopAutoPull()
     vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
   })
 
   it('ligado: cria interval com o período configurado', () => {
@@ -112,15 +116,10 @@ describe('repo-pull-scheduler', () => {
   it('CM_DRIVE_SAFE=1: não agenda nem executa, mesmo com a pref ligada', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.stubEnv('CM_DRIVE_SAFE', '1')
-    try {
-      setPrefs({ [AUTO_PULL_ENABLED_KEY]: true, [AUTO_PULL_INTERVAL_MINUTES_KEY]: 1 })
-      rescheduleAutoPull()
-      expect(vi.getTimerCount()).toBe(0)
-      await runAutoPullNow()
-      expect(pullAllWithToastsMock).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllEnvs()
-      vi.restoreAllMocks()
-    }
+    setPrefs({ [AUTO_PULL_ENABLED_KEY]: true, [AUTO_PULL_INTERVAL_MINUTES_KEY]: 1 })
+    rescheduleAutoPull()
+    expect(vi.getTimerCount()).toBe(0)
+    await runAutoPullNow()
+    expect(pullAllWithToastsMock).not.toHaveBeenCalled()
   })
 })

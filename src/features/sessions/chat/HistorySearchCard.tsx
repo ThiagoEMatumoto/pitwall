@@ -21,7 +21,7 @@ interface Props {
 }
 
 const btn =
-  'rounded border border-[var(--color-border)] px-2.5 py-1 text-xs font-medium transition hover:border-[var(--color-accent)]/60 disabled:opacity-40'
+  'rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption font-medium transition hover:border-[var(--color-accent)]/60 disabled:opacity-40 focus-ring'
 
 // Busca de histórico (Ctrl+R). Duas telas da CLI, com teclas diferentes (ver
 // tui-picker-parser): inline, Enter ENVIA o prompt achado; no modal do fullscreen, Enter
@@ -87,9 +87,9 @@ export function HistorySearchCard({
     <div
       data-testid="history-search"
       data-mode={picker.mode}
-      className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-sm"
+      className="rounded-control border border-[var(--color-border)] bg-[var(--color-surface)]/40 text-ui"
     >
-      <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-2">
+      <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
         <Icon as={History} size={14} className="shrink-0 text-[var(--color-text-dim)]" />
         <span className="font-medium text-[var(--color-text)]">Busca no histórico de prompts</span>
         {modal && (
@@ -99,13 +99,13 @@ export function HistorySearchCard({
             disabled={!live || onScope == null}
             onClick={onScope}
             title="Alterna entre todos os projetos, esta sessão e este projeto (ctrl+s)"
-            className="ml-auto rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-40"
+            className="ml-auto rounded-control border border-[var(--color-border)] px-g1 py-g0h text-caption text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-40 focus-ring"
           >
             Escopo: {scopeLabel(picker.scope)}
           </button>
         )}
       </div>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
+      <div className="flex flex-col gap-g2 px-g3 py-g2">
         <input
           data-testid="history-query"
           value={query}
@@ -127,7 +127,7 @@ export function HistorySearchCard({
               onCancel?.()
             }
           }}
-          className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 font-mono text-xs text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/60"
+          className="w-full rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 py-g1 font-mono text-caption text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/60 focus-ring"
         />
         {modal ? (
           <ModalResults
@@ -138,7 +138,7 @@ export function HistorySearchCard({
             onNewer={onNewer}
           />
         ) : (
-          <div data-testid="history-match" className="text-xs text-[var(--color-text)]">
+          <div data-testid="history-match" className="text-caption text-[var(--color-text)]">
             {picker.noMatch ? (
               <>
                 Nenhum prompt encontrado para{' '}
@@ -153,7 +153,7 @@ export function HistorySearchCard({
             )}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-g1">
           <button
             type="button"
             data-testid="history-accept"
@@ -195,7 +195,7 @@ export function HistorySearchCard({
             {!modal && picker.query !== '' ? 'Cancelar (Ctrl+C)' : 'Cancelar (Esc)'}
           </button>
         </div>
-        <div data-testid="history-effect" className="text-xs text-[var(--color-text-dim)]">
+        <div data-testid="history-effect" className="text-caption text-[var(--color-text-dim)]">
           {sent
             ? 'Enviado ao terminal…'
             : effect === 'send'
@@ -229,17 +229,17 @@ function ModalResults({
 }) {
   const results = picker.results ?? []
   if (results.length === 0) {
-    return <div className="text-xs text-[var(--color-text)]">Nenhum prompt encontrado.</div>
+    return <div className="text-caption text-[var(--color-text)]">Nenhum prompt encontrado.</div>
   }
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-g1">
       <button
         type="button"
         aria-label="Mais antigo"
         data-testid="history-up"
         disabled={!live || onOlder == null}
         onClick={onOlder}
-        className="self-start rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30"
+        className="self-start rounded-control p-g0h text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30 focus-ring"
       >
         <Icon as={ChevronUp} size={13} />
       </button>
@@ -252,13 +252,13 @@ function ModalResults({
             data-testid={`history-result-${r.index}`}
             disabled={!live || onSelect == null}
             onClick={() => onSelect?.(r.index)}
-            className={`flex items-baseline gap-2 rounded border px-2 py-0.5 text-left text-xs transition hover:border-[var(--color-accent)]/60 disabled:opacity-40 ${
+            className={`focus-ring flex items-baseline gap-g2 rounded-control border px-g2 py-g0h text-left text-caption transition hover:border-[var(--color-accent)]/60 disabled:opacity-40 ${
               current
                 ? 'border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10'
                 : 'border-[var(--color-border)]'
             }`}
           >
-            <span className="shrink-0 text-[11px] text-[var(--color-text-dim)]">
+            <span className="shrink-0 text-caption text-[var(--color-text-dim)]">
               {stripUnsafeDisplay(r.age)}
             </span>
             <span className="min-w-0 truncate font-mono text-[var(--color-text)]">
@@ -273,7 +273,7 @@ function ModalResults({
         data-testid="history-down"
         disabled={!live || onNewer == null}
         onClick={onNewer}
-        className="self-start rounded p-0.5 text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30"
+        className="self-start rounded-control p-g0h text-[var(--color-text-dim)] transition hover:text-[var(--color-text)] disabled:opacity-30 focus-ring"
       >
         <Icon as={ChevronDown} size={13} />
       </button>

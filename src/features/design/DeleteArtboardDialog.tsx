@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Sheet } from '@/components/ui/primitives/Sheet'
 import { useDesignStore } from '@/store/designStore'
 
 export const DELETE_ARTBOARD_TESTIDS = {
@@ -21,7 +21,7 @@ export function DeleteArtboardDialog() {
   const close = (): void => requestDeleteArtboard(null)
 
   return (
-    <Dialog
+    <Sheet
       open
       onClose={close}
       title="Excluir artboard"
@@ -43,10 +43,10 @@ export function DeleteArtboardDialog() {
         </>
       }
     >
-      <p className="text-sm text-[var(--color-text)]">
+      <p className="text-ui text-[var(--color-text)]">
         Excluir <strong>{name}</strong>? O conteúdo e o histórico de versões dele vão junto, e o
         Cmd+Z não traz de volta.
       </p>
-    </Dialog>
+    </Sheet>
   )
 }

@@ -272,7 +272,11 @@ try {
   await page.getByRole('button', { name: 'Haiku', exact: true }).click()
   await page.getByRole('button', { name: 'Low', exact: true }).click()
   await page.getByRole('button', { name: 'Plano', exact: true }).click()
-  await page.getByRole('button', { name: 'Chat', exact: true }).click()
+  // No diálogo: o segmented de uma pane em Chat atrás dele também tem um botão "Chat".
+  await page
+    .locator('[data-modal-overlay]')
+    .getByRole('button', { name: 'Chat', exact: true })
+    .click()
   await shot('01-spawn-dialog')
   await page.getByRole('button', { name: 'Abrir', exact: true }).click()
 

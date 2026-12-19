@@ -1,7 +1,7 @@
 import { Loader, Mic, MicOff } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
-import { Button } from '@/features/brand'
-import { pillDensity } from '../pill-density'
+import { Button } from '@/components/ui/primitives'
+import { pillDensity, TOOLBAR_PILL } from '../pill-density'
 import type { PanelTier } from '../use-panel-tier'
 import type { RecorderState } from './voice-recorder-state'
 
@@ -32,7 +32,7 @@ export function MicButton({ state, onToggle, tier }: Props) {
         disabled
         title="Aguardando o microfone…"
         aria-label={aria('Voz')}
-        className={`gap-1 ${pad} py-0.5 text-[10px]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon as={Loader} size={11} className="animate-spin" />
         {label('Voz')}
@@ -43,12 +43,12 @@ export function MicButton({ state, onToggle, tier }: Props) {
   if (state.status === 'recording') {
     return (
       <Button
-        variant="danger"
+        variant="destructive"
         size="sm"
         onClick={onToggle}
         title="Parar a gravação e transcrever"
         aria-label={aria('Gravando…')}
-        className={`gap-1 ${pad} py-0.5 text-[10px]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon as={Mic} size={11} className="animate-pulse" />
         {label('Gravando…')}
@@ -64,7 +64,7 @@ export function MicButton({ state, onToggle, tier }: Props) {
         disabled
         title="Transcrevendo o áudio…"
         aria-label={aria('Transcrevendo…')}
-        className={`gap-1 ${pad} py-0.5 text-[10px]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon as={Loader} size={11} className="animate-spin" />
         {label('Transcrevendo…')}
@@ -80,7 +80,7 @@ export function MicButton({ state, onToggle, tier }: Props) {
         disabled
         title="Condensando o ditado num prompt limpo…"
         aria-label={aria('Condensando…')}
-        className={`gap-1 ${pad} py-0.5 text-[10px]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
       >
         <Icon as={Loader} size={11} className="animate-spin" />
         {label('Condensando…')}
@@ -96,7 +96,7 @@ export function MicButton({ state, onToggle, tier }: Props) {
         onClick={onToggle}
         title={`${state.message} Clique pra tentar de novo.`}
         aria-label={aria('Voz falhou')}
-        className={`gap-1 ${pad} py-0.5 text-[10px] text-[var(--color-danger)]`}
+        className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption text-[var(--color-danger)]`}
       >
         <Icon as={MicOff} size={11} />
         {label('Voz falhou')}
@@ -111,7 +111,7 @@ export function MicButton({ state, onToggle, tier }: Props) {
       onClick={onToggle}
       title="Ditar por voz — a transcrição entra no prompt sem enviar"
       aria-label={aria('Voz')}
-      className={`gap-1 ${pad} py-0.5 text-[10px]`}
+      className={`${TOOLBAR_PILL} gap-g1 font-normal ${pad} py-g0h text-caption`}
     >
       <Icon as={Mic} size={11} />
       {label('Voz')}

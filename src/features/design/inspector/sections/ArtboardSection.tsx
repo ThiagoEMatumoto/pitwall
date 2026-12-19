@@ -100,7 +100,7 @@ export function ArtboardSection({ artboardId }: Props) {
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur()
           }}
-          className="h-6 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-[11px] text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
+          className="h-g6 w-full rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 text-caption text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]"
         />
       </Row>
       <Row label="Altura">
@@ -113,7 +113,7 @@ export function ArtboardSection({ artboardId }: Props) {
         </div>
       </Row>
       <Row label="Tamanho">
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-g1">
           <NumberField
             label="W"
             value={meta.width}
@@ -147,7 +147,7 @@ export function ArtboardSection({ artboardId }: Props) {
               title="Presets"
               data-testid={ARTBOARD_TESTIDS.presets}
               onClick={() => setPresetsOpen((o) => !o)}
-              className="flex h-6 w-6 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
+              className="flex h-g6 w-g6 items-center justify-center rounded-control border border-[var(--color-border)] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
             >
               <Icon as={ChevronDown} size={12} />
             </button>
@@ -166,7 +166,7 @@ export function ArtboardSection({ artboardId }: Props) {
         />
       )}
       {flow && (
-        <p className="text-[10px] leading-snug text-[var(--color-text-dim)]">
+        <p className="text-caption leading-snug text-[var(--color-text-dim)]">
           A altura segue o conteúdo; o valor mostrado é a última medida.
         </p>
       )}
@@ -174,7 +174,7 @@ export function ArtboardSection({ artboardId }: Props) {
         <ColorField
           value={background}
           tokens={tokens}
-          placeholder="#ffffff"
+          placeholder="#ffffff" // design-lint-ignore: artboard content
           onCommit={(v) =>
             commit(artboardId, [
               {

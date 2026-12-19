@@ -71,6 +71,43 @@ beforeEach(() => {
 })
 
 describe('BatonDialog', () => {
+  it('volta do Codex com briefing manual e sem chamar o Claude para resumir', async () => {
+    pass.mockResolvedValueOnce(result())
+    render(
+      <BatonDialog
+        open
+        fromCodex
+        onClose={vi.fn()}
+        sessionId="codex-1"
+        ccSessionId={null}
+        repoLabel="pitwall"
+      />,
+    )
+    expect(distill).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByTestId('baton-briefing'), {
+      target: { value: 'Continuar os testes' },
+    })
+    fireEvent.click(screen.getByTestId('baton-confirm'))
+    await waitFor(() =>
+      expect(pass).toHaveBeenCalledWith(
+        expect.objectContaining({ codexSessionId: 'codex-1', briefing: 'Continuar os testes' }),
+      ),
+    )
+  })
+
+  it('usa o histórico local e passa o texto revisado ao Codex', async () => {
+    distill.mockResolvedValueOnce('histórico')
+    pass.mockResolvedValueOnce(result())
+    await setup()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'codex' } })
+    fireEvent.change(screen.getByTestId('baton-briefing'), { target: { value: 'revisado' } })
+    fireEvent.click(screen.getByTestId('baton-confirm'))
+    await waitFor(() =>
+      expect(pass).toHaveBeenCalledWith(
+        expect.objectContaining({ provider: 'codex', briefing: 'revisado' }),
+      ),
+    )
+  })
   it('mostra estado de carga enquanto destila e some quando o briefing chega', async () => {
     let resolveDistill: (text: string) => void = () => {}
     distill.mockReturnValue(
@@ -82,7 +119,11 @@ describe('BatonDialog', () => {
 
     expect(screen.getByTestId('baton-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('baton-briefing')).toBeNull()
-    expect(distill).toHaveBeenCalledWith({ ccSessionId: 'cc-velha', note: undefined })
+    expect(distill).toHaveBeenCalledWith({
+      ccSessionId: 'cc-velha',
+      localOnly: true,
+      note: undefined,
+    })
 
     await act(async () => {
       resolveDistill('## Estado atual\nmeio do refactor')
@@ -185,7 +226,9 @@ describe('BatonDialog', () => {
     expect(refreshLiveSessions).toHaveBeenCalled()
     expect(focusOrOpenSession).not.toHaveBeenCalled()
     expect(useProjectsViewStore.getState().view).toBe('map')
-    expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'A sucessora subiu' }))
+    expect(showToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'A sucessora subiu' }),
+    )
   })
 
   it('avisa a troca de endereço quando o resultado traz aliasChanged', async () => {

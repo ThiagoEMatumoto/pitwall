@@ -4,6 +4,7 @@ import { getDb } from '../services/db'
 import { broadcast, onBroadcast } from '../services/notify'
 import { perfTime } from '../services/perf-probe'
 import { buildSessionsFileIndex } from '../services/session-activity'
+import { graphActivitySignature } from '../services/session-graph-activity'
 import { liveSessionStates } from '../services/live-session-states'
 import { projectAndCount, readAttentionInputFrom } from '../services/attention/attention-service'
 import * as handoffStore from '../services/handoff-store'
@@ -32,7 +33,6 @@ type SessionsFileIndex = ReturnType<typeof buildSessionsFileIndex>
 const GRAPH_CHANNEL_PREFIXES = [
   'handoff:',
   'repo-deps:',
-  'session:activity:global',
   'session:feature-changed',
   'session:renamed',
   'pty:exit',
@@ -45,6 +45,7 @@ const GRAPH_CHANNEL_PREFIXES = [
   'mother-pins:',
 ] as const
 export const GRAPH_PUSH_DELAY_MS = 300
+const GRAPH_METADATA_MS = 5000
 // A branch muda no transcript, que nem sempre acorda um broadcast: este tick
 // garante que a troca de branch leva a sessão pro card certo em poucos segundos.
 const FEATURE_RESOLVE_TICK_MS = 3000
@@ -74,14 +75,36 @@ export function loadSessionGraph(
 // com uma sessão emitindo atividade sem parar.
 export function watchSessionGraph(push: () => void, delayMs = GRAPH_PUSH_DELAY_MS): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
+  let metadata: ReturnType<typeof setTimeout> | null = null
+  let lastActivity: string | undefined
+  let lastPush = 0
+  const flush = () => {
+    timer = metadata = null
+    lastPush = Date.now()
+    push()
+  }
   const schedule = () => {
     if (timer) return
-    timer = setTimeout(() => {
-      timer = null
-      push()
-    }, delayMs)
+    // O próximo grafo já vai reler também os metadados pendentes.
+    if (metadata) clearTimeout(metadata)
+    metadata = null
+    timer = setTimeout(flush, delayMs)
   }
   const offs = GRAPH_CHANNEL_PREFIXES.map((prefix) => onBroadcast(prefix, schedule))
+  offs.push(
+    onBroadcast('session:activity:global', (_, batch) => {
+      const signature = graphActivitySignature(batch)
+      const changed = !signature || signature !== lastActivity
+      lastActivity = signature
+      if (changed) return schedule()
+      // Mesmo só texto/tokens podem trazer um último prompt novo. Nunca
+      // reiniciar o prazo: um fluxo contínuo e um último evento isolado chegam.
+      if (!timer && !metadata) {
+        const remaining = GRAPH_METADATA_MS - (Date.now() - lastPush)
+        metadata = setTimeout(flush, Math.max(delayMs, remaining))
+      }
+    }),
+  )
   // Transcript novo no índice = 1º prompt que agora dá pra ler.
   offs.push(transcriptIndex.onGrow(schedule))
   // A construção estourou o orçamento de leituras frias: o resto vem na próxima.
@@ -93,7 +116,8 @@ export function watchSessionGraph(push: () => void, delayMs = GRAPH_PUSH_DELAY_M
     for (const off of offs) off()
     tuiMenuWatch.removeListener('change', schedule)
     if (timer) clearTimeout(timer)
-    timer = null
+    if (metadata) clearTimeout(metadata)
+    timer = metadata = null
   }
 }
 
@@ -138,7 +162,7 @@ export function registerSessionGraphIpc(): void {
     const { handoffId } = handoffEventsSchema.parse(input)
     return handoffStore.listEvents(handoffId)
   })
-  // Cada tick de atividade reconstrói o grafo; só vai pras janelas quando mudou.
+  // O watcher agrupa a atividade antes de reconstruir o grafo; só vai pras janelas quando mudou.
   let last = ''
   const tick = setInterval(
     () => perfTime('feature.resolveTick', () => resolveFeaturesSafely()),

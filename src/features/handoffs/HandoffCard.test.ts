@@ -39,8 +39,8 @@ describe('liveBadgeFor', () => {
     })
   })
 
-  it('waiting com menu (permissão) ou tela não reconhecida → precisa de você, danger', () => {
-    const needsYou = { label: 'precisa de você', color: 'var(--color-danger)', attention: true }
+  it('waiting com menu (permissão) ou tela não reconhecida → precisa de você, atenção', () => {
+    const needsYou = { label: 'precisa de você', color: 'var(--color-flag-attention)', attention: true }
     expect(liveBadgeFor({ status: 'waiting', attentionReason: 'permission' })).toEqual(needsYou)
     expect(liveBadgeFor({ status: 'waiting' })).toEqual(needsYou)
   })

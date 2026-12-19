@@ -31,13 +31,13 @@ export function ThemePickerCard({
 }: Props) {
   const clickable = !sent
   return (
-    <div className="rounded-md border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-sm">
-      <div className="flex items-center gap-1.5 border-b border-[var(--color-border)] px-3 py-2">
+    <div className="rounded-control border border-[var(--color-accent)]/40 bg-[var(--color-surface)]/60 text-ui">
+      <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
         <Icon as={Palette} size={14} className="shrink-0 text-[var(--color-accent)]" />
         <span className="font-medium text-[var(--color-text)]">Selecionar tema</span>
       </div>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
-        <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-g2 px-g3 py-g2">
+        <div className="flex flex-col gap-g1">
           {options.map((opt, oi) => {
             const isHighlighted = oi === highlightIndex
             return (
@@ -46,7 +46,7 @@ export function ThemePickerCard({
                 type="button"
                 disabled={!clickable || onSelect == null}
                 onClick={() => onSelect?.(opt.index)}
-                className={`flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left transition disabled:cursor-default ${
+                className={`focus-ring flex w-full items-center gap-g2 rounded-control border px-g2 py-g1 text-left transition disabled:cursor-default ${
                   isHighlighted
                     ? 'border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10'
                     : 'border-[var(--color-border)] hover:border-[var(--color-accent)]/40'
@@ -63,29 +63,29 @@ export function ThemePickerCard({
           })}
         </div>
         {preview && (
-          <pre className="max-h-40 overflow-auto rounded border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-2 py-1.5 font-mono text-xs leading-relaxed text-[var(--color-text)]/90">
+          <pre className="max-h-g40 overflow-auto rounded-control border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-g2 py-g1 font-mono text-caption leading-relaxed text-[var(--color-text)]/90">
             {preview}
           </pre>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-g2">
           <button
             type="button"
             disabled={!clickable || onTogglePreview == null}
             onClick={() => onTogglePreview?.()}
-            className="rounded border border-[var(--color-border)] px-2 py-1 text-xs transition hover:border-[var(--color-accent)]/40 disabled:opacity-40"
+            className="rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption transition hover:border-[var(--color-accent)]/40 disabled:opacity-40 focus-ring"
           >
             {previewOn ? 'Desativar preview (ctrl+t)' : 'Ativar preview (ctrl+t)'}
           </button>
           {syntaxTheme && (
-            <span className="text-xs text-[var(--color-text-dim)]">{syntaxTheme}</span>
+            <span className="text-caption text-[var(--color-text-dim)]">{syntaxTheme}</span>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-g2">
           <button
             type="button"
             disabled={!clickable || onApply == null}
             onClick={() => onApply?.()}
-            className="rounded border border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10 px-2.5 py-1 text-xs font-medium transition hover:bg-[var(--color-accent)]/25 disabled:opacity-40"
+            className="rounded-control border border-[var(--color-accent)]/60 bg-[var(--color-accent)]/10 px-g2 py-g1 text-caption font-medium transition hover:bg-[var(--color-accent)]/25 disabled:opacity-40 focus-ring"
           >
             Aplicar
           </button>
@@ -93,12 +93,12 @@ export function ThemePickerCard({
             type="button"
             disabled={!clickable || onCancel == null}
             onClick={() => onCancel?.()}
-            className="rounded border border-[var(--color-border)] px-2.5 py-1 text-xs font-medium transition hover:border-[var(--color-danger)]/40 disabled:opacity-40"
+            className="rounded-control border border-[var(--color-border)] px-g2 py-g1 text-caption font-medium transition hover:border-[var(--color-danger)]/40 disabled:opacity-40 focus-ring"
           >
             Cancelar
           </button>
         </div>
-        <div className="text-xs text-[var(--color-text-dim)]">
+        <div className="text-caption text-[var(--color-text-dim)]">
           {sent ? 'Enviado…' : 'Clique num tema pra destacar e aplique.'}
         </div>
       </div>

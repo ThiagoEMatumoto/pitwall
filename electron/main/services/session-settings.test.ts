@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -66,7 +66,8 @@ describe('arquivo de settings por sessão', () => {
 
   it('aperta para 0700 um diretório que já existia com 0755', () => {
     const dir = tmpDir()
-    mkdirSync(dir, { mode: 0o755 })
+    mkdirSync(dir)
+    chmodSync(dir, 0o755) // A umask do runner pode restringir o modo passado ao mkdir.
     expect(statSync(dir).mode & 0o777).toBe(0o755)
     writeSessionSettings(ID, {}, dir)
     expect(statSync(dir).mode & 0o777).toBe(0o700)

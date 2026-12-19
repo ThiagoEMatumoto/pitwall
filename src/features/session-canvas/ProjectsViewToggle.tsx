@@ -35,7 +35,7 @@ export function ProjectsViewToggle() {
       role="group"
       aria-label="Vista da área Projetos"
       title={`Alternar vista (${formatCombo(combo)})`}
-      className="m-1 flex shrink-0 items-center gap-0.5 rounded-md border border-[var(--color-border)] p-0.5 text-[11px]"
+      className="m-g1 flex shrink-0 items-center gap-g0h rounded-control border border-[var(--color-border)] p-g0h text-caption"
     >
       {OPTIONS.map((o) => (
         <button
@@ -44,7 +44,7 @@ export function ProjectsViewToggle() {
           aria-pressed={view === o.view}
           data-testid={`projects-view-${o.view}`}
           onClick={() => setView(o.view)}
-          className={`flex items-center gap-1 rounded px-1.5 py-0.5 transition ${
+          className={`focus-ring flex items-center gap-g1 rounded-control px-g1 py-g0h transition ${
             view === o.view
               ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
               : 'text-[var(--color-text-dim)] hover:text-[var(--color-text)]'

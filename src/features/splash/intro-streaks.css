@@ -3,7 +3,7 @@
    clarão, a linha do pit lane se abre e o farol varre o wordmark. */
 
 .spl {
-  --t-reveal: 900ms;
+  --t-reveal: 495ms;
 }
 
 /* Rastro = núcleo fino + halo em cometa, dois gradientes estáticos na mesma
@@ -76,7 +76,7 @@
     transparent
   );
   opacity: 0;
-  animation: spl-horizon 1100ms cubic-bezier(0.16, 1, 0.3, 1) var(--t-reveal) both;
+  animation: spl-horizon 550ms cubic-bezier(0.16, 1, 0.3, 1) var(--t-reveal) both;
   will-change: transform, opacity;
 }
 
@@ -127,4 +127,13 @@
     opacity: 0;
     transform: scaleX(1);
   }
+}
+
+/* A faixa começa fora da janela e transparente. Sem uma pintura na tela,
+   o compositor adia a rasterização até o primeiro movimento. No preparo,
+   pinte as texturas no centro com um nível de brilho em 255. */
+.spl[data-mode='full'][data-preparing] .spl-trail {
+  animation: none;
+  transform: none;
+  opacity: 0.004;
 }

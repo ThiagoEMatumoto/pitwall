@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { memo, useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   Box,
   ChevronDown,
@@ -76,7 +76,7 @@ interface Props {
   onHover: (hovering: boolean) => void
 }
 
-export function LayerRow({
+export const LayerRow = memo(function LayerRow({
   row,
   depth,
   selected,
@@ -131,7 +131,7 @@ export function LayerRow({
         e.stopPropagation()
         startRename()
       }}
-      className={`group flex items-center gap-1 pr-1 text-[11px] ${
+      className={`group flex items-center gap-g1 pr-g1 text-caption ${
         selected
           ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
           : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]'
@@ -142,13 +142,14 @@ export function LayerRow({
       <span style={{ width: indent }} className="shrink-0" />
       <button
         type="button"
-        tabIndex={-1}
+        aria-label={row.expanded ? 'Recolher' : 'Expandir'}
+        aria-expanded={row.expanded}
         onClick={(e) => {
           e.stopPropagation()
           onToggleExpand()
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className={`flex h-4 w-4 shrink-0 items-center justify-center ${row.hasChildren ? '' : 'invisible'}`}
+        className={`focus-ring flex h-g4 w-g4 shrink-0 items-center justify-center ${row.hasChildren ? '' : 'invisible'}`}
       >
         <Icon as={row.expanded ? ChevronDown : ChevronRight} size={12} />
       </button>
@@ -168,7 +169,7 @@ export function LayerRow({
             if (e.key === 'Enter') commitRename()
             if (e.key === 'Escape') setEditing(false)
           }}
-          className="h-5 min-w-0 flex-1 rounded border border-[var(--color-accent)] bg-[var(--color-bg)] px-1 text-[11px] text-[var(--color-text)] outline-none"
+          className="h-g5 min-w-0 flex-1 rounded-control border border-[var(--color-accent)] bg-[var(--color-bg)] px-g1 text-caption text-[var(--color-text)] outline-none"
         />
       ) : (
         <span className="min-w-0 flex-1 truncate" title={row.label}>
@@ -179,37 +180,35 @@ export function LayerRow({
         <span
           title="Animação"
           data-testid="design-layer-motion"
-          className="flex h-4 w-4 shrink-0 items-center justify-center text-[var(--color-accent)]"
+          className="flex h-g4 w-g4 shrink-0 items-center justify-center text-[var(--color-accent)]"
         >
           <Icon as={Sparkles} size={10} />
         </span>
       )}
       <button
         type="button"
-        tabIndex={-1}
         title={locked ? 'Destravar' : 'Travar'}
         onClick={(e) => {
           e.stopPropagation()
           onToggleLock()
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className={`flex h-4 w-4 shrink-0 items-center justify-center ${locked ? '' : 'invisible group-hover:visible'}`}
+        className={`focus-ring flex h-g4 w-g4 shrink-0 items-center justify-center ${locked ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}
       >
         <Icon as={locked ? Lock : LockOpen} size={11} />
       </button>
       <button
         type="button"
-        tabIndex={-1}
         title={hidden ? 'Mostrar' : 'Ocultar'}
         onClick={(e) => {
           e.stopPropagation()
           onToggleHide()
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className={`flex h-4 w-4 shrink-0 items-center justify-center ${hidden ? '' : 'invisible group-hover:visible'}`}
+        className={`focus-ring flex h-g4 w-g4 shrink-0 items-center justify-center ${hidden ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}
       >
         <Icon as={hidden ? EyeOff : Eye} size={11} />
       </button>
     </div>
   )
-}
+})

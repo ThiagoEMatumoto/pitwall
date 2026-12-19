@@ -21,20 +21,23 @@ export const KIND_ICON: Record<DiagramKind, LucideIcon> = {
 };
 
 // Grade de pontos como um canvas vazio + ícone do kind: diagrama sem preview
-// ainda (criado pelo Claude e nunca aberto) não parece imagem quebrada.
+// ainda (criado pelo Claude e nunca aberto) não parece imagem quebrada. Mesmo
+// fundo fixo da miniatura (thumb-ink), com tinta dim própria: sem preview ou com
+// preview, a caixa é igual em qualquer tema. A opacidade vai só no ícone; no
+// fundo, deixaria o surface-2 do tema vazar.
 function Placeholder({ kind }: { kind: DiagramKind }) {
   return (
     <div
       aria-hidden
       data-testid="diagram-thumb-placeholder"
-      className="flex h-full w-full items-center justify-center text-[var(--color-text-dim)] opacity-60"
+      className="flex h-full w-full items-center justify-center bg-thumb-ink text-thumb-ink-dim"
       style={{
         backgroundImage:
-          "radial-gradient(color-mix(in srgb, var(--color-text-dim) 22%, transparent) 1px, transparent 1px)",
+          "radial-gradient(color-mix(in srgb, var(--color-thumb-ink-dim) 22%, transparent) 1px, transparent 1px)",
         backgroundSize: "14px 14px",
       }}
     >
-      <Icon as={KIND_ICON[kind]} size={22} />
+      <Icon as={KIND_ICON[kind]} size={22} className="opacity-60" />
     </div>
   );
 }
@@ -57,7 +60,9 @@ export function DiagramThumb({
       loading="lazy"
       draggable={false}
       onError={() => setFailedSrc(thumbnail)}
-      className="h-full w-full bg-[var(--color-surface-2)] object-contain"
+      // Fundo escuro fixo, em qualquer tema: o PNG sai do esquema escuro com
+      // fundo transparente e o traço claro some sobre o surface-2 do Claro.
+      className="h-full w-full bg-thumb-ink object-contain"
     />
   );
 }

@@ -18,11 +18,11 @@ interface Props {
 export function SubagentCard({ name, description, turnCount, turns, status }: Props) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-md border border-[var(--color-accent)]/30 bg-[var(--color-surface)]/60 text-xs">
+    <div className="rounded-control border border-[var(--color-accent)]/30 bg-[var(--color-surface)]/60 text-caption">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left"
+        className="flex w-full items-center gap-g1 px-g2 py-g1 text-left focus-ring"
       >
         <Icon
           as={ChevronRight}
@@ -43,7 +43,7 @@ export function SubagentCard({ name, description, turnCount, turns, status }: Pr
         </span>
       </button>
       {open && (
-        <div className="max-h-72 space-y-1.5 overflow-auto border-t border-[var(--color-border)] px-2 py-1.5">
+        <div className="max-h-g64 space-y-g1 overflow-auto border-t border-[var(--color-border)] px-g2 py-g1">
           {turns.length === 0 ? (
             <div className="text-[var(--color-text-dim)]">
               Sem texto nos turnos (só chamadas de ferramenta).
@@ -52,7 +52,7 @@ export function SubagentCard({ name, description, turnCount, turns, status }: Pr
             turns.map((t, i) => (
               <div
                 key={i}
-                className="whitespace-pre-wrap break-words border-l-2 border-[var(--color-border)] pl-2 text-[var(--color-text-dim)]"
+                className="whitespace-pre-wrap break-words border-l-2 border-[var(--color-border)] pl-g2 text-[var(--color-text-dim)]"
               >
                 {t}
               </div>

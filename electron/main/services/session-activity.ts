@@ -17,6 +17,7 @@ import { stat as statAsync } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import chokidar, { FSWatcher } from 'chokidar'
+import { stampGraphActivity } from './session-graph-activity'
 import type { SessionActivity, GlobalActivityBatch } from '../../../shared/types/ipc'
 import { notifyUsageConsumption } from './usage-monitor'
 import { getNotifPrefs, getMainWindow, getRendererFocusedSession, notify } from './notifications'
@@ -924,6 +925,7 @@ class SessionActivityService extends EventEmitter {
       perfCount('broadcastGlobal.skipped')
       return
     }
+    stampGraphActivity(batch, index)
     broadcast('session:activity:global', batch)
     // Só depois do envio: se ele falhar, o próximo tick tenta de novo.
     this.lastGlobalSignature = signature

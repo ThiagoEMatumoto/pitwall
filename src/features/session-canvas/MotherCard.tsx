@@ -83,7 +83,7 @@ function PinButton({ node }: { node: SessionGraphNode }) {
           ? 'Soltar: o painel volta a seguir a feature em foco'
           : 'Fixar esta: o painel ao lado do mapa fica nesta mãe ao trocar de feature'
       }
-      className={`nodrag flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-medium transition ${
+      className={`focus-ring nodrag flex shrink-0 items-center gap-g1 rounded-control border px-g2 py-g1 text-label font-medium transition ${
         pinned
           ? 'border-[var(--color-accent)] bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-[var(--color-accent)]'
           : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]'
@@ -122,7 +122,7 @@ function QuickAction({
         onClick()
       }}
       title={title}
-      className={`nodrag flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[12px] transition disabled:pointer-events-none disabled:opacity-40 ${
+      className={`focus-ring nodrag flex items-center gap-g1 rounded-control border px-g2 py-g1 text-label transition disabled:pointer-events-none disabled:opacity-40 ${
         accent
           ? 'border-[color-mix(in_srgb,var(--color-accent)_55%,transparent)] text-[var(--color-accent)] hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)]'
           : 'border-[var(--color-border)] text-[var(--color-text-dim)] hover:border-[var(--color-accent)] hover:text-[var(--color-text)]'
@@ -140,7 +140,7 @@ function QuickActions({ data }: { data: SessionCardData }) {
   const alive = node.status !== 'ended'
   const n = data.childCount
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1.5" data-testid="mother-actions">
+    <div className="flex shrink-0 flex-wrap items-center gap-g1" data-testid="mother-actions">
       <QuickAction
         // Mesmo contrato do botão Terminal do cartão comum (SessionCardNode).
         testId="card-interact"
@@ -182,11 +182,11 @@ function QuickActions({ data }: { data: SessionCardData }) {
 function Header({ data }: { data: SessionCardData }) {
   const { node } = data
   return (
-    <div data-testid="card-header" className="flex min-w-0 items-center gap-2">
+    <div data-testid="card-header" className="flex min-w-0 items-center gap-g2">
       <MotherBadge node={node} />
       <span
         data-testid="card-title"
-        className="min-w-0 shrink truncate text-[17px] font-semibold leading-tight text-[var(--color-text)]"
+        className="min-w-0 shrink truncate text-headline font-semibold leading-tight text-[var(--color-text)]"
         title={node.title}
       >
         {cardTitle(node)}
@@ -194,7 +194,7 @@ function Header({ data }: { data: SessionCardData }) {
       {node.featureTitle && (
         <span
           data-testid="mother-feature"
-          className="min-w-0 shrink truncate rounded-full border border-[var(--color-border)] px-2 py-0.5 text-[11px] text-[var(--color-text-dim)]"
+          className="min-w-0 shrink truncate rounded-full border border-[var(--color-border)] px-g2 py-g0h text-caption text-[var(--color-text-dim)]"
           title={`Feature: ${node.featureTitle}`}
         >
           {node.featureTitle}
@@ -209,12 +209,12 @@ function Header({ data }: { data: SessionCardData }) {
 function StateRow({ data, ind }: { data: SessionCardData; ind: CardIndicator }) {
   const { node } = data
   return (
-    <div className="flex min-w-0 items-center gap-2 text-[12px]">
+    <div className="flex min-w-0 items-center gap-g2 text-label">
       <StatusPill ind={ind} />
       {ind.reason ? (
         <span
           data-testid="card-attention-reason"
-          className="min-w-0 truncate font-medium text-[var(--color-danger)]"
+          className="min-w-0 truncate font-medium text-[var(--color-flag-attention)]"
         >
           {ind.reason}
         </span>
@@ -250,11 +250,11 @@ function PinnedHere() {
         useMotherDockStore.getState().requestFocus()
       }}
       title={`Focar o terminal da mãe no painel (${combo})`}
-      className="nodrag flex items-center gap-2 rounded-lg border border-dashed border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)] px-3 py-2.5 text-left text-[13px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
+      className="focus-ring nodrag flex items-center gap-g2 rounded-card border border-dashed border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_7%,transparent)] px-g3 py-g2 text-left text-ui text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-text)]"
     >
       <Icon as={PanelLeft} size={15} className="shrink-0 text-[var(--color-accent)]" />
       <span className="min-w-0 flex-1">Está no painel — terminal e composer à esquerda</span>
-      <kbd className="shrink-0 rounded border border-[var(--color-border)] px-1.5 py-0.5 text-[11px]">
+      <kbd className="shrink-0 rounded-control border border-[var(--color-border)] px-g1 py-g0h text-caption">
         {combo}
       </kbd>
     </button>
@@ -267,7 +267,7 @@ function FullBody({ data, ind }: { data: SessionCardData; ind: CardIndicator }) 
   const menuInline = !!item && isActionableDetail(item.detail)
   const inPanel = useMotherDockStore((s) => s.shownId === node.sessionId)
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 px-3.5 py-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-g2 px-g3 py-g3">
       <Header data={data} />
       <StateRow data={data} ind={ind} />
       <PurposeLine sessionId={node.sessionId} purpose={node.purpose} source={node.purposeSource} />
@@ -319,7 +319,7 @@ function MiniBody({
   return (
     <div
       data-testid="mother-mini"
-      className="flex flex-col gap-1.5 px-3 py-2.5"
+      className="flex flex-col gap-g1 px-g3 py-g2"
       style={{
         width: `${100 * z}%`,
         height: `${100 * z}%`,
@@ -327,29 +327,29 @@ function MiniBody({
         transformOrigin: 'top left',
       }}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-g2">
         <span
           data-testid="card-status"
           data-tone={ind.tone}
-          className={`h-2.5 w-2.5 shrink-0 rounded-full ${ind.tone === 'needs-you' ? 'pw-pulse' : ''}`}
+          className={`h-g2 w-g2 shrink-0 rounded-full ${ind.tone === 'needs-you' ? 'pw-pulse' : ''}`}
           style={{ background: TONE_COLOR[ind.tone] }}
         />
         <span
           data-testid="card-title"
-          className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--color-text)]"
+          className="min-w-0 flex-1 truncate text-ui font-semibold text-[var(--color-text)]"
         >
           {cardTitle(node)}
         </span>
         <span
           data-testid="card-mother-badge"
-          className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 text-[12px] font-semibold uppercase tracking-wide"
+          className="inline-flex shrink-0 items-center gap-g1 rounded-full px-g1 text-label font-semibold"
           style={{ color: 'var(--color-bg)', background: 'var(--color-accent)' }}
         >
           <Icon as={Crown} size={12} />
           MÃE · {n}
         </span>
       </div>
-      <div className="flex min-w-0 items-center gap-1.5 text-[12px]">
+      <div className="flex min-w-0 items-center gap-g1 text-label">
         <span className="shrink-0 font-medium" style={{ color: TONE_COLOR[ind.tone] }}>
           {indicatorText(ind, now)}
         </span>
@@ -362,7 +362,7 @@ function MiniBody({
       {last && (
         <p
           data-testid="mother-last-line"
-          className="truncate font-mono text-[12px] text-[var(--color-text-dim)]"
+          className="truncate font-mono text-label text-[var(--color-text-dim)]"
           title={last}
         >
           {last}
@@ -401,7 +401,7 @@ export function MotherCard({ data, selected }: NodeProps<MapNode>) {
         data-tone={ind.tone}
         onContextMenu={(e) => actions.openContextMenu(e, `s:${node.sessionId}`)}
         ref={measureRef}
-        className={`group relative w-full overflow-hidden rounded-xl border bg-[var(--color-surface)] transition ${
+        className={`group relative w-full overflow-hidden rounded-panel border bg-[var(--color-surface)] transition ${
           detail === 'full' ? `flex flex-col ${fill ? 'h-full' : ''}` : 'h-full'
         } ${ind.tone === 'needs-you' ? 'session-card-alert' : ''}`}
         style={detail === 'full' && !fill ? { ...frame, maxHeight: MOTHER_MAX_H } : frame}
@@ -418,7 +418,7 @@ export function MotherCard({ data, selected }: NodeProps<MapNode>) {
           type="source"
           position={Position.Right}
           title="Arraste até a lane de outro repo para delegar"
-          className="!h-3 !w-3 !border !border-[var(--color-accent)] !bg-[var(--color-surface)] opacity-0 transition group-hover:opacity-100"
+          className="!h-g3 !w-g3 !border !border-[var(--color-accent)] !bg-[var(--color-surface)] opacity-0 transition group-hover:opacity-100"
         />
       </div>
       {motherResizable(zoom) && !inPanel && (

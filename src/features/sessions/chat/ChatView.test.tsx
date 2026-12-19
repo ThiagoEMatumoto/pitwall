@@ -273,6 +273,8 @@ describe('ChatView — plano pendente no JSONL com o diálogo ainda aberto', () 
       'User has approved your plan. You can now start coding.',
     )
     const { container } = render(<ChatView sessionId="s-plan" status="idle" />)
+    // Decidido, o plano recolhe numa linha: o texto aparece ao expandir.
+    fireEvent.click(screen.getByTestId('plan-decided'))
     expect(container.textContent).toContain('Criar saudacao.txt com ola.')
     expect(container.textContent).not.toContain('hello.txt')
   })
@@ -286,6 +288,7 @@ describe('ChatView — plano pendente no JSONL com o diálogo ainda aberto', () 
     )
     transcript.planFileText = null
     rerender(<ChatView sessionId="s-plan" status="idle" />)
+    fireEvent.click(screen.getByTestId('plan-decided'))
     expect(container.textContent).toContain('Criar saudacao.txt com ola.')
     expect(container.textContent).not.toContain('hello.txt')
   })

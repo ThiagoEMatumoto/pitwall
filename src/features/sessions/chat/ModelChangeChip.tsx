@@ -17,9 +17,9 @@ function shortModel(id: string): string {
 // tempo, não tem "mais" pra expandir).
 export function ModelChangeChip({ from, to }: Props) {
   return (
-    <div className="flex items-center justify-center gap-2 px-1 py-0.5 text-[11px] text-[var(--color-text-dim)]">
+    <div className="flex items-center justify-center gap-g2 px-g1 py-g0h text-caption text-[var(--color-text-dim)]">
       <span className="h-px flex-1 bg-[var(--color-border)]" />
-      <span className="flex shrink-0 items-center gap-1">
+      <span className="flex shrink-0 items-center gap-g1">
         Modelo: {shortModel(from)}
         <Icon as={ArrowRight} size={10} className="shrink-0" />
         {shortModel(to)}

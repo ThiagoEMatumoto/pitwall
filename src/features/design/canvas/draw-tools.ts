@@ -30,8 +30,8 @@ export const DEFAULT_DRAW_SIZE = 100
 export const DUPLICATE_OFFSET = 10
 
 // User content, not app chrome: literal colours are intentional here.
-const FRAME_FILL = '#f3f4f6'
-const SHAPE_FILL = '#e5e7eb'
+const FRAME_FILL = '#f3f4f6' // design-lint-ignore: document content
+const SHAPE_FILL = '#e5e7eb' // design-lint-ignore: document content
 
 const px = (n: number): string => `${Math.round(n)}px`
 

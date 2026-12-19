@@ -1,7 +1,8 @@
 // Lint de tokens de design: acusa tamanho de fonte, cor hex e raio arbitrários
-// em src/. Pastas já migradas são checadas inteiras; no resto do código só o que
-// é novo em relação à base, para que trilhas que mexem em arquivos legados não
-// quebrem por linhas que nem tocaram.
+// em src/. Pastas já migradas são checadas inteiras e só nelas vale o espaçamento
+// numérico (spacing-numeric); no resto do código só o que é novo em relação à
+// base, para que trilhas que mexem em arquivos legados não quebrem por linhas que
+// nem tocaram.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +18,16 @@ export const MIGRATED_DIRS = [
   'src/features/session-switcher/',
   'src/features/pista/',
   'src/features/metrics/',
+  'src/features/sessions/',
+  'src/features/feature-room/',
+  'src/features/session-canvas/',
+  'src/features/design/',
+  'src/features/diagrams/',
 ]
+
+export function isMigratedPath(path) {
+  return MIGRATED_DIRS.some((dir) => path.startsWith(dir))
+}
 
 function git(root, args) {
   return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
@@ -94,7 +104,8 @@ function main() {
   let violationCount = 0
   for (const [path, lines] of targets.sort(([a], [b]) => a.localeCompare(b))) {
     const content = readFileSync(join(root, path), 'utf8')
-    for (const v of lintContent(content, lines ? { lines } : {})) {
+    const migrated = isMigratedPath(path)
+    for (const v of lintContent(content, lines ? { lines, migrated } : { migrated })) {
       console.log(`${path}:${v.line}:${v.col}  ${v.rule}  ${v.match}`)
       violationCount++
     }

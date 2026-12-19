@@ -54,7 +54,7 @@ function TextField({ value, onCommit, placeholder }: { value: string; onCommit: 
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur()
       }}
-      className="h-6 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-[11px] tabular-nums text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] placeholder:text-[var(--color-text-dim)]"
+      className="h-g6 w-full rounded-control border border-[var(--color-border)] bg-[var(--color-bg)] px-g2 text-caption tabular-nums text-[var(--color-text)] outline-none focus:border-[var(--color-accent)] placeholder:text-[var(--color-text-dim)]"
     />
   )
 }
@@ -93,7 +93,7 @@ export function TypographySection({ target }: Props) {
         />
       </Row>
       <Row label="Tamanho">
-        <div className="flex gap-1">
+        <div className="flex gap-g1">
           <NumberField
             value={typo.fontSize}
             min={1}

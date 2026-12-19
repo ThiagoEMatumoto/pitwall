@@ -1,3 +1,4 @@
+import { setStudioZoom } from "../../driver/design-toolbar";
 import type { Page } from "playwright";
 import type { McpClient } from "../../driver/mcp";
 import {
@@ -21,7 +22,7 @@ export interface FinalCtx {
 }
 
 export async function fitAll(ctx: FinalCtx): Promise<void> {
-  await ctx.page.getByTitle("Ajustar à tela (Ctrl+0)").click();
+  await setStudioZoom(ctx.page, "fit");
   await ctx.page.waitForTimeout(700);
 }
 

@@ -40,6 +40,15 @@ describe('onSteadyFrames', () => {
     expect(done).toHaveBeenCalledTimes(1)
   })
 
+  it('em 240 Hz, espera a janela estabilizar e reinicia a janela após travar', () => {
+    const done = vi.fn()
+    onSteadyFrames(done, 400, 80)
+    ;[0, 4, 8, 12, 16, 100, 116, 132, 148, 164].forEach(frameAt)
+    expect(done).not.toHaveBeenCalled()
+    frameAt(180)
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
   it('sem quadros, o teto libera uma vez só', () => {
     const done = vi.fn()
     onSteadyFrames(done, 300)

@@ -50,7 +50,7 @@ export function StatusPill({ ind }: { ind: CardIndicator }) {
     <span
       data-testid="card-status"
       data-tone={ind.tone}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[11px] font-medium leading-4"
+      className="inline-flex shrink-0 items-center gap-g1 rounded-full border px-g1 py-px text-caption font-medium leading-(--text-caption--line-height)"
       style={{
         color,
         borderColor: `color-mix(in srgb, ${color} 45%, transparent)`,
@@ -61,7 +61,7 @@ export function StatusPill({ ind }: { ind: CardIndicator }) {
         <Icon as={LoaderCircle} size={11} className="session-card-spin" />
       ) : (
         <span
-          className={`h-1.5 w-1.5 rounded-full ${ind.tone === 'needs-you' ? 'pw-pulse' : ''}`}
+          className={`h-g1 w-g1 rounded-full ${ind.tone === 'needs-you' ? 'pw-pulse' : ''}`}
           style={{ background: color }}
         />
       )}
@@ -86,7 +86,7 @@ export function BorderHandles() {
           type="target"
           position={side}
           isConnectable={false}
-          className="!h-1.5 !w-1.5 !border-0 !bg-transparent opacity-0"
+          className="!h-g1 !w-g1 !border-0 !bg-transparent opacity-0"
         />
       ))}
     </>

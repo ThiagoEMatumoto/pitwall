@@ -95,20 +95,20 @@ function OpenPanel({ sessionId, artifact }: { sessionId: string; artifact: Artif
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onKeyDown={onHandleKey}
-        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-transparent hover:after:bg-[var(--color-accent)]/60 focus-visible:outline-none focus-visible:after:bg-[var(--color-accent)]"
+        className="absolute inset-y-0 -left-g1 z-10 w-g2 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-transparent hover:after:bg-[var(--color-accent)]/60 focus-visible:outline-none focus-visible:after:bg-[var(--color-accent)]"
       />
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--color-border)] px-3">
+      <header className="flex h-g10 shrink-0 items-center gap-g2 border-b border-[var(--color-border)] px-g3">
         <Icon
           as={KIND_ICON[artifact.kind]}
           size={14}
           className="shrink-0 text-[var(--color-text-dim)]"
         />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-[var(--color-text)]" title={title}>
+          <div className="truncate text-ui font-medium text-[var(--color-text)]" title={title}>
             {title}
           </div>
           {live.editing && (
-            <div className="text-[11px]">
+            <div className="text-caption">
               <EditingLabel />
             </div>
           )}
@@ -117,7 +117,7 @@ function OpenPanel({ sessionId, artifact }: { sessionId: string; artifact: Artif
           type="button"
           disabled={live.status === 'missing'}
           onClick={() => openArtifactInEditor(artifact)}
-          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] disabled:opacity-40"
+          className="flex shrink-0 items-center gap-g1 rounded-control px-g2 py-g1 text-caption font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-2)] focus-ring disabled:opacity-40"
         >
           Abrir no editor
           <Icon as={ArrowUpRight} size={13} />
@@ -127,14 +127,14 @@ function OpenPanel({ sessionId, artifact }: { sessionId: string; artifact: Artif
           onClick={() => close(sessionId)}
           aria-label="Fechar painel"
           title="Fechar (Esc)"
-          className="shrink-0 rounded-md p-1 text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+          className="shrink-0 rounded-control p-g1 text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-ring"
         >
           <Icon as={X} size={14} />
         </button>
       </header>
       <div className="min-h-0 flex-1 bg-[var(--color-surface)]">
         {live.status === 'missing' ? (
-          <p className="flex h-full items-center justify-center px-6 text-center text-sm text-[var(--color-text-dim)]">
+          <p className="flex h-full items-center justify-center px-g5 text-center text-ui text-[var(--color-text-dim)]">
             Este {KIND_LABEL[artifact.kind].toLowerCase()} foi removido.
           </p>
         ) : artifact.kind === 'diagram' ? (

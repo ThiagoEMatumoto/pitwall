@@ -588,7 +588,7 @@ export function AttentionPopover({ item, onClose, pinned = false }: PopoverProps
         e.stopPropagation()
         onClose()
       }}
-      className="flex w-[340px] max-w-[80vw] flex-col gap-g2 rounded-card border p-g3 text-caption shadow-xl outline-none"
+      className="flex w-[340px] max-w-[80vw] flex-col gap-g2 rounded-card border p-g3 text-caption shadow-elevation-3 outline-none"
       style={{
         background: 'var(--color-surface-2)',
         borderColor: 'var(--color-border)',
@@ -744,7 +744,7 @@ export function AttentionQueueButton({ queue }: { queue: AttentionItem[] }) {
       {open && (
         <div
           data-testid="attention-queue-list"
-          className="absolute right-0 top-full z-[1200] mt-g2 w-[360px] max-w-[85vw] rounded-card border p-g1 text-caption shadow-xl"
+          className="absolute right-0 top-full z-[1200] mt-g2 w-[360px] max-w-[85vw] rounded-card border p-g1 text-caption shadow-elevation-3"
           style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
         >
           <ul className="flex max-h-[70vh] flex-col gap-g0h overflow-auto">

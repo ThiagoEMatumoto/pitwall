@@ -1,3 +1,4 @@
+import { useCommandContext } from '../command-palette/context-commands'
 import Database from 'better-sqlite3'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -122,6 +123,11 @@ async function mount() {
 }
 
 const open = () => screen.getByTestId('room-queue-open')
+// Rejeitar, Adiar, Peek e Dispensar moram no "…" do pedido (portal).
+const moreAction = (name: string) => {
+  fireEvent.click(within(open()).getByTestId('room-request-more'))
+  return within(screen.getByRole('dialog', { name: 'Mais ações' })).getByRole('button', { name })
+}
 
 describe('RequestBody — pedido tipado na Room', () => {
   beforeEach(() => {
@@ -175,21 +181,39 @@ describe('RequestBody — pedido tipado na Room', () => {
     expect(open()).toHaveTextContent('— só você resolve')
   })
 
+  it('a paleta oferece as ações do pedido aberto e usa o comentário atual', async () => {
+    const { request } = store.ask(child('r1', 'A').id, 'Pode renomear o módulo?')
+    answerRequest.mockResolvedValue(undefined)
+    await mount()
+    fireEvent.change(within(open()).getByRole('textbox', { name: 'Resposta' }), {
+      target: { value: 'mantenha o nome' },
+    })
+    const context = useCommandContext.getState().current!
+    expect(context.id).toBe(`request:${request!.id}`)
+    expect(context.commands.map((c) => c.label)).toEqual(['Rejeitar', 'Adiar 1 h', 'Peek', 'Dispensar'])
+    await act(async () => context.commands.find((c) => c.label === 'Rejeitar')!.run())
+    expect(answerRequest).toHaveBeenCalledWith({
+      requestId: request!.id,
+      reject: true,
+      text: 'mantenha o nome',
+    })
+    act(() => useAttentionListStore.setState({ items: [] }))
+    expect(useCommandContext.getState().current).toBeNull()
+  })
+
   it('Dispensar e Adiar usam a triagem (attention_dismissals), nunca handoffs.dismiss', async () => {
     const { request } = store.ask(child('r1', 'A').id, DECISION)
     dismissAttention.mockResolvedValue(undefined)
     snoozeAttention.mockResolvedValue(undefined)
     await mount()
-    await act(
-      async () => void fireEvent.click(within(open()).getByRole('button', { name: 'Dispensar' })),
-    )
+    const dismissRow = moreAction('Dispensar')
+    await act(async () => void fireEvent.click(dismissRow))
     expect(dismissAttention).toHaveBeenCalledWith({
       dedupKey: `request:${request!.id}`,
       requestId: request!.id,
     })
-    await act(
-      async () => void fireEvent.click(within(open()).getByRole('button', { name: 'Adiar 1 h' })),
-    )
+    const snoozeRow = moreAction('Adiar 1 h')
+    await act(async () => void fireEvent.click(snoozeRow))
     expect(snoozeAttention).toHaveBeenCalledWith(
       expect.objectContaining({ dedupKey: `request:${request!.id}`, requestId: request!.id }),
     )
@@ -233,9 +257,8 @@ describe('RequestBody — pedido tipado na Room', () => {
     })
     await act(async () => void fireEvent.click(reply))
     expect(answerRequest).toHaveBeenLastCalledWith({ requestId: request!.id, text: 'pode' })
-    await act(
-      async () => void fireEvent.click(within(open()).getByRole('button', { name: 'Rejeitar' })),
-    )
+    const rejectRow = moreAction('Rejeitar')
+    await act(async () => void fireEvent.click(rejectRow))
     expect(answerRequest).toHaveBeenLastCalledWith({
       requestId: request!.id,
       reject: true,

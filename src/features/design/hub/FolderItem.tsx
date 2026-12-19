@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { Menu } from '@/components/ui/Menu'
+import { Button, IconButton } from '@/components/ui/primitives'
 import { cx } from '@/features/brand'
 import { useDesignStore } from '@/store/designStore'
 import type { DesignFolder } from '@shared/types/design'
@@ -17,15 +17,16 @@ type Mode = 'idle' | 'renaming' | 'color' | 'confirm-delete'
 // Design and Diagrams folders share one shape (folder-store-core).
 type HubFolder = DesignFolder | DiagramFolder
 
+// h-g7 + my-g0h dos dois lados = h-g8: o campo ocupa o lugar exato da linha.
 export const SIDEBAR_INPUT_CLASS =
-  'my-0.5 h-7 w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-bg)] px-2 text-[12px] text-[var(--color-text)] outline-none'
+  'my-g0h h-g7 w-full rounded-control border border-hairline bg-surface px-g2 text-ui text-text placeholder:text-text-dim focus-ring'
 
 export function FolderDot({ color }: { color: string | null }) {
   return (
     <span
       aria-hidden
       data-folder-color={color ?? 'none'}
-      className="h-2 w-2 shrink-0 rounded-full"
+      className="size-g2 shrink-0 rounded-full"
       style={folderDotStyle(color)}
     />
   )
@@ -46,7 +47,7 @@ function ColorPicker({
       role="group"
       aria-label={`Cor da pasta ${folder.name}`}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="flex flex-wrap items-center gap-1.5 px-2 pb-2 pt-1"
+      className="flex flex-wrap items-center gap-g2 px-g2 pb-g2 pt-g1"
     >
       {options.map((o, i) => {
         const current = folder.color === o.key
@@ -60,9 +61,9 @@ function ColorPicker({
             title={o.label}
             onClick={() => onPick(o.key)}
             className={cx(
-              'flex h-5 w-5 items-center justify-center rounded-full outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--color-surface)]',
-              current ? 'ring-2 ring-[var(--color-text)]/70' : 'hover:scale-110 motion-reduce:hover:scale-100',
-              o.key === null && 'border border-dashed border-[var(--color-text-dim)]',
+              'flex size-g5 items-center justify-center rounded-full transition-[scale] duration-(--duration-fast) ease-spring-snappy focus-ring motion-reduce:transition-none',
+              current ? 'ring-2 ring-text/70' : 'hover:scale-110 motion-reduce:hover:scale-100',
+              o.key === null && 'border border-dashed border-text-dim',
             )}
             style={o.key ? { background: folderColorCss(o.key) } : undefined}
           />
@@ -88,17 +89,17 @@ function DeleteConfirm({
       role="alertdialog"
       aria-label={`Excluir a pasta ${folder.name}`}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
-      className="mx-1 mb-1.5 mt-0.5 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)]/60 px-2.5 py-2 text-[11px] text-[var(--color-text-dim)]"
+      className="mx-g1 mb-g2 mt-g1 rounded-card border border-hairline bg-surface-2 p-g3 text-caption text-text-dim"
     >
-      <p className="text-[var(--color-text)]">Excluir “{folder.name}”?</p>
-      <p className="mt-0.5">
+      <p className="text-label font-medium text-text">Excluir “{folder.name}”?</p>
+      <p className="mt-g1">
         {folder.docCount > 0 ? `Os ${itemsLabel} dela vão para Sem pasta.` : 'A pasta está vazia.'}
       </p>
-      <div className="mt-2 flex gap-1.5">
-        <Button variant="danger" className="px-2.5 py-0.5 text-[11px]" onClick={onConfirm}>
+      <div className="mt-g3 flex gap-g2">
+        <Button variant="destructive" size="sm" onClick={onConfirm}>
           Excluir
         </Button>
-        <Button autoFocus variant="ghost" className="px-2.5 py-0.5 text-[11px]" onClick={onCancel}>
+        <Button autoFocus variant="secondary" size="sm" onClick={onCancel}>
           Cancelar
         </Button>
       </div>
@@ -183,16 +184,15 @@ export function FolderRow({
               { label: 'Excluir…', onClick: () => setMode('confirm-delete'), danger: true },
             ]}
           >
-            <button
-              type="button"
-              aria-label={`Opções da pasta ${folder.name}`}
-              aria-expanded={menuOpen}
+            <IconButton
+              size="sm"
+              label={`Opções da pasta ${folder.name}`}
               title="Opções"
+              aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
-              className="mr-1 flex h-5 w-5 items-center justify-center rounded text-[var(--color-text-dim)] opacity-0 outline-none transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
-            >
-              <Icon as={MoreHorizontal} size={12} />
-            </button>
+              icon={<Icon as={MoreHorizontal} size={12} />}
+              className="opacity-0 transition-[opacity,color,background-color] duration-(--duration-fast) focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
+            />
           </Menu>
         }
       />

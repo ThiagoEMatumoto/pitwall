@@ -226,8 +226,8 @@ export function ArtboardFrame({ artboardId }: Props) {
     >
       <div
         title={meta.name}
-        className={`absolute left-0 select-none overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-5 ${
-          selected ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'
+        className={`absolute left-0 select-none overflow-hidden text-ellipsis whitespace-nowrap text-caption leading-[17.5px] ${
+          selected ? 'text-[var(--color-accent)]' : 'text-text-dim'
         } ${mode === 'edit' ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{
           top: -LABEL_HEIGHT / zoom,
@@ -293,7 +293,7 @@ export function ArtboardPlaceholder({ artboardId }: Props) {
       data-placeholder=""
     >
       <div
-        className="absolute left-0 select-none overflow-hidden text-ellipsis whitespace-nowrap text-[11px] leading-5 text-[var(--color-text-muted)]"
+        className="absolute left-0 select-none overflow-hidden text-ellipsis whitespace-nowrap text-caption leading-[17.5px] text-text-dim"
         style={{
           top: -LABEL_HEIGHT / zoom,
           height: LABEL_HEIGHT / zoom,

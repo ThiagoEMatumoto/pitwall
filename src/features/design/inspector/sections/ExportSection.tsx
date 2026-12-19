@@ -125,8 +125,8 @@ export function ExportSection({ artboardId }: Props) {
   }
 
   return (
-    <Section title="Exportar" defaultOpen={false}>
-      <div className="grid grid-cols-2 gap-1">
+    <Section title="Exportar" summary={`${width} × ${height}`} defaultOpen={false}>
+      <div className="grid grid-cols-2 gap-g1">
         {BUTTONS.map((b) => {
           const running = busy === b.key
           const overBudget = b.format === 'png' && pngOverBudget(width, height, b.scale)
@@ -142,10 +142,10 @@ export function ExportSection({ artboardId }: Props) {
               aria-disabled={overBudget || undefined}
               onClick={() => void run(b)}
               title={title}
-              className="flex h-6 items-center justify-center gap-1 rounded-md border border-[var(--color-border)] text-[11px] text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] disabled:opacity-50"
+              className="flex h-g6 items-center justify-center gap-g1 rounded-control border border-[var(--color-border)] text-caption text-[var(--color-text-dim)] transition hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] disabled:opacity-50"
             >
               {running ? (
-                <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                <span className="h-g3 w-g3 animate-spin rounded-full border-2 border-current border-t-transparent" />
               ) : (
                 <Icon as={b.icon} size={12} />
               )}
@@ -154,7 +154,7 @@ export function ExportSection({ artboardId }: Props) {
           )
         })}
       </div>
-      <p className="flex items-center gap-1 text-[10px] text-[var(--color-text-dim)]">
+      <p className="flex items-center gap-g1 text-caption text-[var(--color-text-dim)]">
         <Icon as={Download} size={10} />
         HTML sai standalone (assets embutidos); JSX usa style inline.
       </p>

@@ -144,7 +144,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchResu
   return { app, page, userDataCopy: copy, mainOutput: () => output.join('') }
 }
 
-export function copyRealUserData(restoreTabs = false): string {
+export function copyRealUserData(
+  restoreTabs = false,
+  options: { skipMeetings?: boolean } = {},
+): string {
   const real = resolveRealUserData()
   const copy = mkdtempSync(join(tmpdir(), 'cm-drive-userdata-'))
 
@@ -172,6 +175,8 @@ export function copyRealUserData(restoreTabs = false): string {
         // cifragem, ou seja, texto claro. O scrub do boot só mexe no app.db —
         // então este nem entra na cópia.
         if (isSecretsBackup(top)) return false
+        // O teste de abertura restaura abas e não precisa de gravações pessoais.
+        if (options.skipMeetings && top === 'meetings') return false
         // `sync/` é o CLONE do repo de backup real do usuário, e
         // `isConfigured()` (ipc/sync.ts) é literalmente `existsSync(sync/.git)`.
         // Copiado, a cópia nasce sincronizada: o boot puxa o bundle remoto e o

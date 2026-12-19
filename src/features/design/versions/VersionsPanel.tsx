@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { History, RotateCcw, Sparkles, User } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Dialog } from '@/components/ui/Dialog'
+import { Sheet } from '@/components/ui/primitives/Sheet'
 import { Icon } from '@/components/ui/Icon'
 import { api } from '@/lib/ipc'
 import { relativeTime } from '@/lib/time'
@@ -67,10 +67,10 @@ export function VersionsPanel({ artboardId, onRestored }: PanelProps) {
   }
 
   if (error)
-    return <p className="text-xs text-[var(--color-danger)]">Falha ao carregar versões: {error}</p>
-  if (!versions) return <p className="text-xs text-[var(--color-text-dim)]">Carregando…</p>
+    return <p className="text-label text-[var(--color-danger)]">Falha ao carregar versões: {error}</p>
+  if (!versions) return <p className="text-label text-[var(--color-text-dim)]">Carregando…</p>
   if (versions.length === 0) {
-    return <p className="text-xs text-[var(--color-text-dim)]">Nenhuma versão salva ainda.</p>
+    return <p className="text-label text-[var(--color-text-dim)]">Nenhuma versão salva ainda.</p>
   }
 
   return (
@@ -82,10 +82,10 @@ export function VersionsPanel({ artboardId, onRestored }: PanelProps) {
           <li
             key={v.id}
             {...{ [VERSIONS_TESTIDS.row]: v.version }}
-            className="flex items-center gap-3 py-2"
+            className="flex items-center gap-g3 py-g2"
           >
             <span
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] ${
+              className={`flex focus-ring h-g8 w-g8 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] ${
                 v.author === 'claude'
                   ? 'text-[var(--color-accent)]'
                   : 'text-[var(--color-text-dim)]'
@@ -95,25 +95,25 @@ export function VersionsPanel({ artboardId, onRestored }: PanelProps) {
               <Icon as={AuthorIcon} size={14} />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-sm text-[var(--color-text)]">
+              <div className="flex items-center gap-g2 text-ui text-[var(--color-text)]">
                 <span className="tabular-nums text-[var(--color-text-dim)]">v{v.version}</span>
                 <span className="truncate">{v.summary || 'Sem descrição'}</span>
                 {isCurrent && (
-                  <span className="shrink-0 rounded-full border border-[var(--color-accent)]/60 px-1.5 text-[10px] uppercase tracking-wider text-[var(--color-accent)]">
+                  <span className="shrink-0 rounded-full border border-[var(--color-accent)]/60 px-[6px] text-caption text-[var(--color-accent)]">
                     atual
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-[var(--color-text-dim)]">
+              <div className="text-caption text-[var(--color-text-dim)]">
                 {relativeTime(v.createdAt)}
               </div>
             </div>
             {!isCurrent &&
               (confirming === v.version ? (
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-g1">
                   <Button
                     variant="primary"
-                    className="px-3 py-0.5 text-xs"
+                    className="px-g3 py-g0h text-label"
                     loading={busy === v.version}
                     onClick={() => void restore(v.version)}
                   >
@@ -121,7 +121,7 @@ export function VersionsPanel({ artboardId, onRestored }: PanelProps) {
                   </Button>
                   <Button
                     variant="ghost"
-                    className="px-3 py-0.5 text-xs"
+                    className="px-g3 py-g0h text-label"
                     onClick={() => setConfirming(null)}
                   >
                     Cancelar
@@ -130,7 +130,7 @@ export function VersionsPanel({ artboardId, onRestored }: PanelProps) {
               ) : (
                 <Button
                   variant="ghost"
-                  className="px-3 py-0.5 text-xs"
+                  className="px-g3 py-g0h text-label"
                   disabled={busy != null}
                   onClick={() => setConfirming(v.version)}
                   title="Restaurar esta versão"
@@ -160,18 +160,18 @@ export function VersionsButton() {
         disabled={!artboardId}
         onClick={() => setOpen(true)}
         title={artboardId ? 'Histórico de versões' : 'Selecione um artboard para ver o histórico'}
-        className="flex h-7 w-7 items-center justify-center rounded-md transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] disabled:opacity-40"
+        className="flex focus-ring h-g8 w-g8 items-center justify-center rounded-control transition hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)] disabled:opacity-40"
       >
         <Icon as={History} />
       </button>
       {artboardId && (
-        <Dialog
+        <Sheet
           open={open}
           onClose={() => setOpen(false)}
           title={`Histórico — ${name ?? 'artboard'}`}
         >
           <VersionsPanel artboardId={artboardId} />
-        </Dialog>
+        </Sheet>
       )}
     </>
   )

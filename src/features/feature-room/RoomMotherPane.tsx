@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Crown } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
+import { Button } from '@/components/ui/primitives'
 import { Icon } from '@/components/ui/Icon'
 import { Kbd } from '@/components/ui/ShortcutHints'
 import { SWITCH_DEBOUNCE_MS, useSettled } from '@/features/session-canvas/MotherDock'
@@ -8,10 +8,11 @@ import { Terminal } from '@/features/sessions/Terminal'
 import { useTerminalLease } from '@/features/sessions/terminal-lease'
 import { liveSessionLabel } from '@/features/session-switcher/session-label'
 import { sessionFromLiveSession, useAppStore } from '@/store/appStore'
+import { useLiveSessionCore } from '@/store/live-session-selectors'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
 import { EXEC_LABEL } from './room-labels'
 import type { RoomMotherTab } from './room-model'
-import { COMPACT, ExecDot } from './room-ui'
+import { ExecDot, HOSTED_FOCUS_CONTROLS } from './room-ui'
 
 export type MotherMode = 'chat' | 'terminal'
 
@@ -40,10 +41,16 @@ export function RoomMotherPane({
 }: Props) {
   // Trocar de tab remonta o xterm e manda resize: espera o clique assentar.
   const shownId = useSettled(motherId, SWITCH_DEBOUNCE_MS)
-  const live = useAppStore((s) =>
-    shownId ? (s.liveSessions.find((l) => l.id === shownId && l.status !== 'ended') ?? null) : null,
-  )
+  const core = useLiveSessionCore(shownId)
+  const live = core && core.status !== 'ended' ? core : null
   const tab = mothers.find((m) => m.sessionId === shownId) ?? null
+  // O Terminal usa startedAt (= lastActivityAt) só para a saída em < 3s: lido do
+  // store quando o core muda, sem assinar o tick que reescreve o campo.
+  const session = useMemo(() => {
+    if (!live) return null
+    const at = useAppStore.getState().liveSessions.find((l) => l.id === live.id)?.lastActivityAt
+    return sessionFromLiveSession({ ...live, lastActivityAt: at }, null)
+  }, [live])
 
   useEffect(() => {
     if (!shownId) return
@@ -52,12 +59,12 @@ export function RoomMotherPane({
     return () => useTerminalLease.getState().release(shownId, 'room')
   }, [shownId])
 
-  if (!shownId || !live) {
+  if (!shownId || !live || !session) {
     return (
       <section
         data-testid="room-mother-connecting"
         aria-busy
-        className="flex min-h-0 flex-1 items-center justify-center text-[13px] text-[var(--color-text-dim)]"
+        className="flex min-h-0 flex-1 items-center justify-center text-ui text-[var(--color-text-dim)]"
       >
         Ligando a sessão-mãe…
       </section>
@@ -75,36 +82,38 @@ export function RoomMotherPane({
       aria-label={`Sessão-mãe ${title}`}
       onFocusCapture={() => !active && onFocus(shownId)}
       onMouseDownCapture={() => !active && onFocus(shownId)}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col border-t-2 ${
-        active ? 'border-[var(--color-accent)]' : 'border-transparent'
+      className={`@container flex min-h-0 min-w-0 flex-1 flex-col border-t-2 ${
+        active ? 'border-hairline' : 'border-transparent'
       }`}
     >
-      <header className="flex items-center gap-2.5 border-b border-[var(--color-border)] px-4 py-2">
-        <Icon as={Crown} size={14} className="shrink-0 text-[var(--color-accent)]" />
-        <span
-          className="min-w-0 truncate text-[15px] font-semibold"
-          data-testid="room-mother-title"
-        >
+      <header className="@container flex min-w-0 items-center gap-g2 overflow-hidden border-b border-[var(--color-border)] px-g4 py-g2">
+        <Icon as={Crown} size={14} className="shrink-0 text-text-dim" />
+        <span className="min-w-g20 truncate text-body font-semibold" data-testid="room-mother-title">
           {title}
         </span>
         {repo && (
-          <span className="shrink-0 font-mono text-[12px] text-[var(--color-text-dim)]">
+          <span className="min-w-0 truncate font-mono text-label text-[var(--color-text-dim)] @max-[46rem]:hidden">
             {repo}
           </span>
         )}
         {tab && (
           <span
-            className="flex shrink-0 items-center gap-1.5 text-[12px] text-[var(--color-text-dim)]"
+            className="flex shrink-0 items-center gap-g1 text-label text-[var(--color-text-dim)]"
             data-testid="room-mother-status"
           >
-            <ExecDot exec={tab.exec} />
-            {tab.waitingOnHuman ? 'esperando você' : EXEC_LABEL[tab.exec]}
+            <ExecDot
+              exec={tab.exec}
+              color={tab.waitingOnHuman ? 'var(--color-text-dim)' : undefined}
+            />
+            <span className="@max-[37rem]:sr-only">
+              {tab.waitingOnHuman ? 'esperando você' : EXEC_LABEL[tab.exec]}
+            </span>
           </span>
         )}
         <span className="ml-auto" />
         <Button
-          variant="ghost"
-          className={COMPACT}
+          variant="secondary"
+          size="sm"
           onClick={() => onPeek(shownId)}
           aria-label={`Peek em ${title}`}
           data-testid="room-mother-peek"
@@ -114,7 +123,7 @@ export function RoomMotherPane({
         <div
           role="group"
           aria-label="Modo da mãe"
-          className="flex shrink-0 overflow-hidden rounded-md border border-[var(--color-border)]"
+          className="flex shrink-0 overflow-hidden rounded-control border border-[var(--color-border)]"
         >
           {(['chat', 'terminal'] as const).map((m) => (
             <button
@@ -124,10 +133,10 @@ export function RoomMotherPane({
               title="Ctrl+."
               data-testid={`room-mother-mode-${m}`}
               onClick={() => mode !== m && onToggleMode()}
-              className={`px-2.5 py-1 text-[12px] ${
+              className={`focus-ring px-g2 py-g1 text-label transition-colors duration-(--duration-fast) ${
                 mode === m
                   ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
-                  : 'text-[var(--color-text-dim)] hover:text-[var(--color-text)]'
+                  : 'text-[var(--color-text-dim)] hover:bg-fill-hover hover:text-text active:bg-fill-active'
               }`}
             >
               {m === 'chat' ? 'Chat' : 'Terminal'}
@@ -139,16 +148,17 @@ export function RoomMotherPane({
         <div
           role="status"
           data-testid="room-mother-waiting"
-          className="border-b border-[var(--color-border)] px-4 py-1.5 text-[12.5px] text-[var(--color-warning)]"
+          title={`${title} está esperando sua resposta no pedido. Responda para ela seguir.`}
+          className="truncate border-b border-hairline px-g4 py-g1 text-label text-text-dim"
         >
           {title} está esperando sua resposta no pedido. Responda para ela seguir.
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div className={`relative min-h-0 flex-1 ${HOSTED_FOCUS_CONTROLS}`}>
         <div className="absolute inset-0 flex flex-col">
           <Terminal
             key={shownId}
-            session={sessionFromLiveSession(live, null)}
+            session={session}
             repoLabel={live.repo?.label ?? 'Avulsa'}
             repoPath={live.repo?.path ?? ''}
             projectName={live.projectName ?? ''}
@@ -163,7 +173,7 @@ export function RoomMotherPane({
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] px-4 py-1 text-[11.5px] text-[var(--color-text-dim)]">
+      <div className="flex flex-wrap items-center gap-g3 border-t border-[var(--color-border)] px-g4 py-g1 text-caption text-[var(--color-text-dim)] @max-[40rem]:hidden">
         <span>
           <Kbd>/</Kbd> focar composer
         </span>
@@ -195,7 +205,7 @@ export function MotherOverflow({
       role="group"
       aria-label="Mais mães nesta feature"
       data-testid="room-mother-overflow"
-      className="flex shrink-0 flex-col gap-1 border-l border-[var(--color-border)] p-1.5 max-[900px]:flex-row max-[900px]:border-l-0 max-[900px]:border-t"
+      className="flex shrink-0 flex-col gap-g1 border-l border-[var(--color-border)] p-g1 @max-[60rem]:flex-row @max-[60rem]:border-l-0 @max-[60rem]:border-t"
     >
       {mothers.map((m) => (
         <button
@@ -206,13 +216,13 @@ export function MotherOverflow({
           onClick={() => onSwap(m.sessionId)}
           title={m.purpose ?? m.title}
           aria-label={`Trazer ${m.title} para o split`}
-          className="flex max-w-[160px] items-center gap-1.5 rounded-md border border-[var(--color-border)] px-2 py-0.5 text-[12px] text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+          className="focus-ring flex max-w-[160px] items-center gap-g1 rounded-control border border-[var(--color-border)] px-g2 py-g0h text-label text-[var(--color-text-dim)] transition-colors duration-(--duration-fast) hover:bg-fill-hover active:bg-fill-active hover:text-text"
         >
           <Icon as={Crown} size={11} className="shrink-0" />
           {m.waitingOnHuman && (
             <span
               aria-label="esperando você"
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-danger)]"
+              className="h-g1 w-g1 shrink-0 rounded-full bg-text-dim"
             />
           )}
           <span className="truncate">{m.title}</span>

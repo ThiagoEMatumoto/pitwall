@@ -106,7 +106,7 @@ export function AppearanceSection({ target }: Props) {
         />
       </Row>
       <Row label="Raio">
-        <div className="flex items-start gap-1">
+        <div className="flex items-start gap-g1">
           {linked ? (
             <NumberField
               value={radiusValue(0)}
@@ -116,7 +116,7 @@ export function AppearanceSection({ target }: Props) {
               onCommit={(v) => setRadius(0, v ?? 0, false)}
             />
           ) : (
-            <div className="grid flex-1 grid-cols-2 gap-1">
+            <div className="grid flex-1 grid-cols-2 gap-g1">
               {CORNER_LABELS.map((label, i) => (
                 <NumberField
                   key={label}
@@ -134,15 +134,15 @@ export function AppearanceSection({ target }: Props) {
             type="button"
             title={linked ? 'Cantos independentes' : 'Cantos iguais'}
             onClick={() => setLinked((l) => !l)}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
+            className="flex h-g6 w-g6 shrink-0 items-center justify-center rounded-control border border-[var(--color-border)] text-[var(--color-text-dim)] transition hover:text-[var(--color-text)]"
           >
             <Icon as={linked ? Link : Unlink} size={12} />
           </button>
         </div>
       </Row>
       <Row label="Borda">
-        <div className="flex flex-col gap-1">
-          <div className="flex gap-1">
+        <div className="flex flex-col gap-g1">
+          <div className="flex gap-g1">
             <NumberField
               value={inlineBorder ? border.width : null}
               placeholder={computedBorderWidth}

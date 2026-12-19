@@ -8,8 +8,13 @@ import type { PanelTier } from './use-panel-tier'
 //            o controle fica mudo pra quem usa leitor de tela.
 export function pillDensity(tier: PanelTier) {
   return {
-    pad: tier === 'wide' ? 'px-2' : 'px-1.5',
+    pad: tier === 'wide' ? 'px-g2' : 'px-g1',
     showCaret: tier === 'wide',
     showLabel: tier !== 'narrow',
   }
 }
+
+// Forma ÚNICA dos controles da barra, que mora dentro da superfície do composer:
+// pílula com fio hairline. Nos Buttons (ghost/destructive) o utilitário vence a
+// borda transparente da variante.
+export const TOOLBAR_PILL = 'rounded-full border-[var(--color-hairline)]'

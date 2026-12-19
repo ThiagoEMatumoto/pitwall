@@ -36,6 +36,7 @@ export const LazyExcalidraw = React.lazy(() =>
 );
 
 export interface ExcalidrawUtils {
+  exportToCanvas: (typeof import("@excalidraw/excalidraw"))["exportToCanvas"];
   exportToBlob: (typeof import("@excalidraw/excalidraw"))["exportToBlob"];
   exportToSvg: (typeof import("@excalidraw/excalidraw"))["exportToSvg"];
   restoreElements: typeof restoreElements;
@@ -48,6 +49,7 @@ export interface ExcalidrawUtils {
 export async function loadExcalidrawUtils(): Promise<ExcalidrawUtils> {
   const m = await loadExcalidraw();
   return {
+    exportToCanvas: m.exportToCanvas,
     exportToBlob: m.exportToBlob,
     exportToSvg: m.exportToSvg,
     restoreElements: m.restoreElements,

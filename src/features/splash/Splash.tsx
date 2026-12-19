@@ -33,10 +33,12 @@ interface Props {
 // chega (animações suspensas), para a intro nunca prender a tela.
 const CLOCK_FALLBACK_MS = 3_500
 const EXIT_FALLBACK_MS = 700
-// A cena só entra (e as animações nascem) quando a janela apresenta quadros no
-// ritmo: até lá, só o fundo. Inserir em vez de pausar: animation-play-state
-// alternado fez o animationend do relógio chegar no 1º quadro.
+// A cena é pintada no quadro inicial, antes da largada. O relógio entra
+// separado só quando a janela estabiliza, para nunca contar o preparo da GPU.
 const START_CEILING_MS = 400
+// Em monitores de 240 Hz, três intervalos cabem em 13 ms. O primeiro quadro
+// da janela no Wayland ainda pode bloquear o compositor logo em seguida.
+const START_STABLE_MS = 80
 // Quem pula quer silêncio logo; no fim natural o som acompanha o fade da tela.
 // O fade da saída termina antes da saída mais curta (240ms no lite e no reduced):
 // o contexto fecha quando a intro desmonta, e fechar com som no ar dá estalo.
@@ -44,7 +46,7 @@ const SKIP_SOUND_FADE_MS = 150
 const LEAVE_SOUND_FADE_MS = 200
 
 // A largada do som: o clarão no full; a entrada do logo no lite e no reduced. No
-// full o logo entra 40ms depois do clarão, e o som só toca uma vez.
+// full o logo entra 22ms depois do clarão, e o som só toca uma vez.
 function isSoundCue(e: AnimationEvent<HTMLDivElement>): boolean {
   return (
     e.animationName === 'spl-flash' ||
@@ -72,7 +74,10 @@ export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onG
     }
   }, [sound])
 
-  useEffect(() => onSteadyFrames(() => setRunning(true), START_CEILING_MS), [])
+  useEffect(() => {
+    if (ended) return
+    return onSteadyFrames(() => setRunning(true), START_CEILING_MS, START_STABLE_MS)
+  }, [ended])
   useEffect(() => {
     if (running) perfMark('intro-start')
   }, [running])
@@ -139,6 +144,7 @@ export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onG
       ref={rootRef}
       className="spl"
       data-mode={mode}
+      data-preparing={!running && !ended ? '' : undefined}
       data-leaving={leaving || undefined}
       onPointerDown={leaving ? undefined : () => skip('pointer')}
       onAnimationStart={(e) => {
@@ -154,7 +160,7 @@ export const Splash = memo(function Splash({ mode, sound, appReady, onEnded, onG
       aria-hidden
     >
       <div className="spl-drag" />
-      {running && <Scene full={full} />}
+      <Scene full={full} />
       {running && <span className="spl-clock" onAnimationEnd={() => endBy('clock')} />}
     </div>
   )
@@ -197,19 +203,19 @@ function Scene({ full }: { full: boolean }) {
 // Cada faixa sai espelhada dos dois lados; as finas e apagadas são as distantes,
 // por isso mais lentas (paralaxe). core = espessura do núcleo, em px.
 const STREAKS = [
-  { angle: 0, core: 3, durationMs: 700, opacity: 1 },
-  { angle: 4, core: 2, durationMs: 820, opacity: 0.8 },
-  { angle: 8, core: 2.5, durationMs: 760, opacity: 0.65 },
-  { angle: 13, core: 1.5, durationMs: 900, opacity: 0.5 },
+  { angle: 0, core: 3, durationMs: 385, opacity: 1 },
+  { angle: 4, core: 2, durationMs: 451, opacity: 0.8 },
+  { angle: 8, core: 2.5, durationMs: 418, opacity: 0.65 },
+  { angle: 13, core: 1.5, durationMs: 495, opacity: 0.5 },
 ]
 
 // De passagem: cruzam a tela de ponta a ponta em alturas diferentes e saem antes
 // da convergência.
 const FLYBYS = [
-  { y: '-26vh', angle: -3, side: 1, core: 2, delayMs: 110, durationMs: 560, opacity: 0.8 },
-  { y: '19vh', angle: 2, side: -1, core: 3, delayMs: 190, durationMs: 540, opacity: 0.9 },
-  { y: '-12vh', angle: 1.5, side: -1, core: 1.5, delayMs: 280, durationMs: 560, opacity: 0.55 },
-  { y: '31vh', angle: -2, side: 1, core: 2, delayMs: 360, durationMs: 480, opacity: 0.7 },
+  { y: '-26vh', angle: -3, side: 1, core: 2, delayMs: 61, durationMs: 308, opacity: 0.8 },
+  { y: '19vh', angle: 2, side: -1, core: 3, delayMs: 105, durationMs: 297, opacity: 0.9 },
+  { y: '-12vh', angle: 1.5, side: -1, core: 1.5, delayMs: 154, durationMs: 308, opacity: 0.55 },
+  { y: '31vh', angle: -2, side: 1, core: 2, delayMs: 198, durationMs: 264, opacity: 0.7 },
 ]
 
 function LightStreaks() {

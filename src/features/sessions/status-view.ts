@@ -5,7 +5,13 @@ import type { SessionActivity, SubagentActivity } from '../../../shared/types/ip
 
 export interface StatusDotView {
   label: string
+  // Cor do rótulo (texto).
   className: string
+  // Cor do ponto. É marca, não texto: a atenção usa o fill, que no Claro é o
+  // amarelo, enquanto o texto de atenção é o âmbar escuro (tokens.css).
+  dotClassName: string
+  // Cor do ícone de progresso (spinner do rodapé), quando difere do rótulo.
+  iconClassName?: string
   pulse?: boolean
 }
 
@@ -14,17 +20,34 @@ export interface StatusDotView {
 export function statusDotView(status: SessionActivity['status'] | undefined): StatusDotView {
   switch (status) {
     case 'working':
-      return { label: 'Trabalhando', className: 'text-[var(--color-accent)]', pulse: true }
+      return {
+        // O accent é só da ação primária: o rótulo fica discreto e a marca
+        // (ponto, spinner) leva a cor de "rodando".
+        label: 'Trabalhando',
+        className: 'text-text-dim',
+        dotClassName: 'bg-flag-running',
+        iconClassName: 'text-flag-running',
+        pulse: true,
+      }
     case 'waiting':
-      return { label: 'Aguardando você', className: 'text-[var(--color-warning)]' }
+      return {
+        label: 'Aguardando você',
+        className: 'text-flag-attention',
+        dotClassName: 'bg-flag-attention-fill',
+      }
     case 'idle':
-      return { label: 'Ocioso', className: 'text-[var(--color-text-dim)]' }
+      return { label: 'Ocioso', className: 'text-text-dim', dotClassName: 'bg-text-dim' }
     case 'starting':
-      return { label: 'Iniciando', className: 'text-[var(--color-text-dim)]', pulse: true }
+      return {
+        label: 'Iniciando',
+        className: 'text-text-dim',
+        dotClassName: 'bg-text-dim',
+        pulse: true,
+      }
     case 'ended':
-      return { label: 'Encerrada', className: 'text-[var(--color-text-dim)]' }
+      return { label: 'Encerrada', className: 'text-text-dim', dotClassName: 'bg-text-dim' }
     default:
-      return { label: 'Running', className: 'text-[var(--color-success)]' }
+      return { label: 'Ativa', className: 'text-success', dotClassName: 'bg-success' }
   }
 }
 

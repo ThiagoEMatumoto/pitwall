@@ -84,14 +84,14 @@ export function SessionArtifactChips({ sessionId }: { sessionId: string }) {
   const extra = chips.length - MAX_CHIPS
 
   return (
-    <div data-testid="session-artifact-chips" className="flex min-w-0 flex-wrap gap-1 px-1 pb-1">
+    <div data-testid="session-artifact-chips" className="flex min-w-0 flex-wrap gap-g1 px-g1 pb-g1">
       {chips.slice(0, MAX_CHIPS).map((chip) => (
         <button
           key={`${chip.ref.kind}:${chip.ref.id}`}
           type="button"
           onClick={() => open(chip.ref)}
           title={`${KIND_LABEL[chip.ref.kind]}: ${chip.title}`}
-          className="flex min-w-0 max-w-[11rem] items-center gap-1 rounded-full border border-[var(--color-border)] px-1.5 py-px text-[10px] text-[var(--color-text-dim)] motion-safe:transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+          className="flex min-w-0 max-w-[11rem] items-center gap-g1 rounded-full border border-[var(--color-border)] px-g1 py-px text-caption text-[var(--color-text-dim)] motion-safe:transition-colors hover:border-[var(--color-accent)]/60 hover:text-[var(--color-text)] focus-ring"
         >
           <Icon as={KIND_ICON[chip.ref.kind]} size={10} className="shrink-0" />
           <span className="truncate">{chip.title}</span>
@@ -99,7 +99,7 @@ export function SessionArtifactChips({ sessionId }: { sessionId: string }) {
       ))}
       {extra > 0 && (
         <span
-          className="px-1 text-[10px] leading-4 text-[var(--color-text-dim)]"
+          className="px-g1 text-caption text-[var(--color-text-dim)]"
           title={chips
             .slice(MAX_CHIPS)
             .map((c) => c.title)

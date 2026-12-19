@@ -2,6 +2,7 @@
 // with two artboards and writes a hero into one; the canvas must render the
 // sandboxed iframes, apply live style patches without reloading, answer
 // design_screenshot and let the user select a node with the mouse.
+import { setStudioZoom } from '../driver/design-toolbar'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Frame } from 'playwright'
@@ -154,7 +155,7 @@ try {
   }
   await docRow.waitFor({ state: 'visible', timeout: 10_000 })
   await docRow.click()
-  await page.getByTitle('Ajustar à tela (Ctrl+0)').click()
+  await setStudioZoom(page, 'fit')
   await page.waitForTimeout(2000)
   await screenshot(page, 'ds-smoke-02-artboards')
 
