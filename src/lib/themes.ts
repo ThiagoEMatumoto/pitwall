@@ -257,9 +257,23 @@ const ANSI_LIGHT = {
   brightWhite: '#7C848E',
 } as const
 
+// Seleção do xterm no Claro. O border (#DAD9D4) dava 1,29:1 sobre o bg e a
+// seleção quase sumia; este cinza-azulado chega a ≥1,5:1 sobre o bg mantendo o
+// texto ≥7:1 por cima (travado em teste). Mais escuro que isso derruba as cores
+// ANSI claras (white/brightWhite) sobre a seleção. O xterm pinta a variante
+// opaca (blend com o bg), então o hex é o que aparece na tela.
+const SELECTION_LIGHT = '#C2C7CF'
+
 // Tema do xterm derivado dos tokens do app: mapeia bg/text/accent/border/
 // surface/text-dim do tema ativo para os campos que o xterm entende, de modo
 // que o terminal herda o accent da marca sem cor hardcoded. No escuro, os
+// Contraste mínimo do xterm: no Claro, o texto é ajustado até 4.5:1 contra o
+// fundo da célula. As TUIs pintam com cores de 256/truecolor pensadas para fundo
+// escuro, que não passam pela paleta ANSI. Nos escuros fica desligado (1).
+export function xtermMinimumContrast(tokens: ThemeTokens): number {
+  return schemeOf(tokens) === 'light' ? 4.5 : 1
+}
+
 // campos ANSI omitidos caem no padrão do xterm; no claro, vêm de ANSI_LIGHT.
 export function xtermTheme(tokens: ThemeTokens): XtermThemeColors {
   const base = {
@@ -270,7 +284,9 @@ export function xtermTheme(tokens: ThemeTokens): XtermThemeColors {
     selectionBackground: tokens.border,
     brightBlack: tokens['text-dim'],
   }
-  if (schemeOf(tokens) === 'light') return { ...base, black: tokens.text, ...ANSI_LIGHT }
+  if (schemeOf(tokens) === 'light') {
+    return { ...base, black: tokens.text, selectionBackground: SELECTION_LIGHT, ...ANSI_LIGHT }
+  }
   return { ...base, black: tokens.surface }
 }
 

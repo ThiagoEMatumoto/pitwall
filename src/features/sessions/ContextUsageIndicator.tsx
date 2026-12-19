@@ -67,7 +67,7 @@ export function ContextUsageIndicator({ activity, compact, onPassBaton }: Props)
       : tooltip
     return (
       <span
-        className="whitespace-nowrap text-[10px] tabular-nums"
+        className="whitespace-nowrap text-caption tabular-nums"
         style={{ color: compactColorForPct(usage.pct) }}
         title={compactTooltip}
         aria-label={compactTooltip}
@@ -79,8 +79,8 @@ export function ContextUsageIndicator({ activity, compact, onPassBaton }: Props)
 
   return (
     <span
-      className={`flex items-center gap-1.5 whitespace-nowrap rounded text-[10px] tabular-nums ${
-        proactive ? 'px-1.5 py-0.5' : ''
+      className={`flex items-center gap-g1 whitespace-nowrap rounded-control text-caption tabular-nums ${
+        proactive ? 'px-g1 py-g0h' : ''
       }`}
       style={{
         color,
@@ -89,20 +89,20 @@ export function ContextUsageIndicator({ activity, compact, onPassBaton }: Props)
       title={tooltip}
     >
       {proactive && <Icon as={AlertTriangle} size={11} className="shrink-0" />}
-      <span className="text-[var(--color-text-dim)]">ctx</span>
+      <span className="text-text-dim">ctx</span>
       <span
-        className="relative h-1.5 w-12 shrink-0 overflow-hidden rounded-full"
+        className="relative h-g1 w-g10 shrink-0 overflow-hidden rounded-full"
         style={{ background: 'color-mix(in srgb, var(--color-border) 70%, transparent)' }}
       >
         <span
-          className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-300"
+          className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-(--duration-slow)"
           style={{ width: `${usage.pct}%`, background: color }}
         />
       </span>
       <span>{formatContextUsage(usage)}</span>
       {showCompact && (
         <span
-          className="rounded border px-1 py-px text-[9px] font-medium"
+          className="rounded-control border px-g1 py-px text-caption font-medium"
           style={{ borderColor: color, color }}
           title="Contexto quase cheio — rode /compact na sessão para condensar o histórico DESTA conversa (mesma sessão, mais curta)"
         >
@@ -114,7 +114,7 @@ export function ContextUsageIndicator({ activity, compact, onPassBaton }: Props)
           type="button"
           data-testid="ctx-pass-baton"
           onClick={onPassBaton}
-          className="rounded border px-1 py-px text-[9px] font-medium hover:bg-[var(--color-surface-2)]"
+          className="rounded-control border px-g1 py-px text-caption font-medium hover:bg-surface-2"
           style={{ borderColor: color, color }}
           title="Passar o bastão — sobe uma sessão NOVA (contexto limpo) com um briefing do que já foi feito. Esta continua viva; nada é condensado."
         >

@@ -61,7 +61,7 @@ import { useProjectsViewStore } from '@/features/session-canvas/projects-view-st
 import { leaseBlocks, useTerminalLease, type TerminalLeaseHost } from './terminal-lease'
 import { TERMINAL_FONT_FAMILY } from '@/lib/terminal-font'
 import { useFilesStore } from '@/lib/files-store'
-import { xtermTheme } from '@/lib/themes'
+import { xtermMinimumContrast, xtermTheme } from '@/lib/themes'
 import { getCurrentThemeTokens, onThemeChange } from '@/app/useTheme'
 import type {
   GpuStatus,
@@ -262,10 +262,10 @@ export function LeasedPlaceholder({
     <div
       data-testid="terminal-leased"
       data-owner={owner}
-      className="flex h-full flex-col items-center justify-center gap-3 bg-[var(--color-bg)] px-6 text-center"
+      className="flex h-full flex-col items-center justify-center gap-g3 bg-bg px-g5 text-center"
     >
-      <span className="text-sm text-[var(--color-text)]">{OWNER_LABEL[owner]}</span>
-      <span className="max-w-sm text-xs text-[var(--color-text-dim)]">
+      <span className="text-label text-text">{OWNER_LABEL[owner]}</span>
+      <span className="max-w-sm text-caption text-text-dim">
         {leasedDetail(host, owner)}
       </span>
       {owner !== 'room' && (
@@ -277,7 +277,7 @@ export function LeasedPlaceholder({
               ? useProjectsViewStore.getState().setView('terminals')
               : useCrewDockStore.getState().closePeek({ restoreFocus: false })
           }
-          className="rounded border border-[var(--color-border)] px-3 py-1 text-xs text-[var(--color-text)] transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+          className="rounded-control border border-border px-g3 py-g1 text-caption text-text transition hover:border-accent hover:text-accent"
         >
           {byDock ? 'Abrir aqui' : 'Trazer para cá'}
         </button>
@@ -960,6 +960,7 @@ function TerminalHost({
     const term = new Xterm({
       // Tema derivado dos tokens do app (Ember reproduz o antigo hardcoded).
       theme: xtermTheme(getCurrentThemeTokens()),
+      minimumContrastRatio: xtermMinimumContrast(getCurrentThemeTokens()),
       fontFamily: TERMINAL_FONT_FAMILY,
       fontSize: fontSizeRef.current,
       scrollback: useTerminalPrefsStore.getState().scrollback,
@@ -1222,6 +1223,7 @@ function TerminalHost({
     // tema do xterm sem recriar o terminal.
     const offTheme = onThemeChange((tokens) => {
       term.options.theme = xtermTheme(tokens)
+      term.options.minimumContrastRatio = xtermMinimumContrast(tokens)
     })
 
     // Pane visível = host com caixa no viewport E painel à frente no grupo. O observer
@@ -1623,19 +1625,19 @@ function TerminalHost({
           exit normal fecha a pane sozinho com toast (effect acima). */}
       {exited && claudeNotFound && (
         <div
-          className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs"
+          className="flex items-center justify-between gap-g3 border-b border-border bg-surface px-g4 py-g2 text-caption"
           style={{ color: 'var(--color-text-dim)' }}
         >
-          <span className="text-[var(--color-text)]">
-            <span className="text-[var(--color-danger)]">claude não encontrado</span> — verifique a
+          <span className="text-text">
+            <span className="text-danger">claude não encontrado</span> — verifique a
             instalação ou configure o comando em Configurações.
           </span>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-g2">
             {onOpenSettings && (
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="rounded border border-[var(--color-border)] px-2 py-0.5 hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]"
+                className="rounded-control border border-border px-g2 py-g0h hover:bg-surface-2 hover:text-text"
               >
                 Configurações
               </button>
@@ -1644,7 +1646,7 @@ function TerminalHost({
               <button
                 type="button"
                 onClick={onReopen}
-                className="rounded border border-[var(--color-border)] px-2 py-0.5 text-[var(--color-text)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-accent)]"
+                className="rounded-control border border-border px-g2 py-g0h text-text hover:bg-surface-2 hover:text-accent"
               >
                 Reabrir
               </button>
@@ -1662,7 +1664,7 @@ function TerminalHost({
         <div
           ref={hostRef}
           data-font-size={fontSize}
-          className={`h-full bg-[var(--color-bg)] p-2 ${mode === 'chat' ? 'invisible' : ''}`}
+          className={`h-full bg-bg p-2 ${mode === 'chat' ? 'invisible' : ''}`}
         />
 
         {mode === 'chat' && (
@@ -1692,7 +1694,7 @@ function TerminalHost({
 
         {searchOpen && (
           <div
-            className="absolute right-3 top-3 z-40 flex items-center gap-1 rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1 text-xs shadow-lg"
+            className="absolute right-g3 top-g3 z-40 flex items-center gap-g1 rounded-control border border-border bg-bg px-g2 py-g1 text-caption shadow-elevation-2"
             onClick={(e) => e.stopPropagation()}
           >
             <input
@@ -1716,13 +1718,13 @@ function TerminalHost({
                   xtermRef.current?.focus()
                 }
               }}
-              className="w-44 bg-transparent text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+              className="w-44 bg-transparent text-text outline-none placeholder:text-text-dim"
             />
             <button
               type="button"
               title="Anterior (Shift+Enter)"
               onClick={() => searchRef.current?.findPrevious(searchQuery)}
-              className="rounded px-1 text-[var(--color-text-dim)] hover:text-[var(--color-accent)]"
+              className="rounded-control px-g1 text-text-dim hover:text-accent"
             >
               ↑
             </button>
@@ -1730,7 +1732,7 @@ function TerminalHost({
               type="button"
               title="Próximo (Enter)"
               onClick={() => searchRef.current?.findNext(searchQuery)}
-              className="rounded px-1 text-[var(--color-text-dim)] hover:text-[var(--color-accent)]"
+              className="rounded-control px-g1 text-text-dim hover:text-accent"
             >
               ↓
             </button>
@@ -1741,7 +1743,7 @@ function TerminalHost({
                 setSearchOpen(false)
                 xtermRef.current?.focus()
               }}
-              className="rounded px-1 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
+              className="rounded-control px-g1 text-text-dim hover:text-danger"
             >
               ✕
             </button>
@@ -1787,7 +1789,7 @@ function TerminalHost({
 
       {menu && (
         <div
-          className="fixed z-50 min-w-28 overflow-hidden rounded border border-[var(--color-border)] bg-[var(--color-surface-2)] py-1 text-xs shadow-lg"
+          className="fixed z-50 min-w-g24 overflow-hidden rounded-control border border-border bg-surface-2 py-g1 text-caption shadow-elevation-2"
           style={{ top: menu.y, left: menu.x }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -1798,7 +1800,7 @@ function TerminalHost({
                 copySelection()
                 setMenu(null)
               }}
-              className="block w-full px-3 py-1 text-left hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+              className="block w-full px-g3 py-g1 text-left hover:bg-surface hover:text-accent"
             >
               Copiar
             </button>
@@ -1809,7 +1811,7 @@ function TerminalHost({
               xtermRef.current?.clear()
               setMenu(null)
             }}
-            className="block w-full px-3 py-1 text-left hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+            className="block w-full px-g3 py-g1 text-left hover:bg-surface hover:text-accent"
           >
             Limpar
           </button>

@@ -3,18 +3,22 @@ import { formatRelative, sameActivity, shortenAgentName, statusDotView } from '.
 import type { SessionActivity } from '../../../shared/types/ipc'
 
 describe('statusDotView', () => {
-  it('working → accent label with pulse', () => {
+  it('working → dim label, running mark (the accent is only for the primary action)', () => {
     expect(statusDotView('working')).toEqual({
       label: 'Trabalhando',
-      className: 'text-[var(--color-accent)]',
+      className: 'text-text-dim',
+      dotClassName: 'bg-flag-running',
+      iconClassName: 'text-flag-running',
       pulse: true,
     })
   })
 
-  it('waiting → warning label', () => {
+  it('waiting → the attention flag hue (warning is for real errors)', () => {
+    // Texto em flag-attention; o ponto é marca, então usa o fill (no Claro diferem).
     expect(statusDotView('waiting')).toEqual({
       label: 'Aguardando você',
-      className: 'text-[var(--color-warning)]',
+      className: 'text-flag-attention',
+      dotClassName: 'bg-flag-attention-fill',
     })
   })
 
@@ -23,14 +27,16 @@ describe('statusDotView', () => {
     expect(statusDotView('starting')).toMatchObject({ label: 'Iniciando', pulse: true })
     expect(statusDotView('ended').label).toBe('Encerrada')
     for (const s of ['idle', 'starting', 'ended'] as const) {
-      expect(statusDotView(s).className).toBe('text-[var(--color-text-dim)]')
+      expect(statusDotView(s).className).toBe('text-text-dim')
+      expect(statusDotView(s).dotClassName).toBe('bg-text-dim')
     }
   })
 
-  it('undefined → generic Running (success)', () => {
+  it('undefined → generic Ativa (success)', () => {
     expect(statusDotView(undefined)).toEqual({
-      label: 'Running',
-      className: 'text-[var(--color-success)]',
+      label: 'Ativa',
+      className: 'text-success',
+      dotClassName: 'bg-success',
     })
   })
 })

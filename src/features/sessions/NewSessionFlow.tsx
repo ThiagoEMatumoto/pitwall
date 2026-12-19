@@ -223,8 +223,8 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="flex max-h-[60vh] w-[32rem] max-w-[90vw] flex-col overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xl">
-        <div className="border-b border-[var(--color-border)] px-3">
+      <div className="flex max-h-[60vh] w-[32rem] max-w-[90vw] flex-col overflow-hidden rounded-control border border-border bg-surface shadow-elevation-3">
+        <div className="border-b border-border px-g3">
           <input
             ref={inputRef}
             autoFocus
@@ -232,13 +232,13 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="Nova sessão — escolher repo…"
-            className="w-full bg-transparent py-3 text-sm text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-dim)]"
+            className="w-full bg-transparent py-g3 text-label text-text outline-none placeholder:text-text-dim"
           />
         </div>
 
-        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-g1">
           {filtered.length === 0 && (
-            <div className="px-4 py-6 text-center text-xs text-[var(--color-text-dim)]">
+            <div className="px-g4 py-g5 text-center text-caption text-text-dim">
               {entries.length === 0 ? 'Nenhum repo registrado.' : 'Nenhum resultado.'}
             </div>
           )}
@@ -249,22 +249,22 @@ export function NewSessionFlow({ open, onClose, initialRepoId }: Props) {
               data-idx={idx}
               onClick={() => setChosen(entry)}
               onMouseMove={() => setActive(idx)}
-              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition ${
+              className={`flex w-full items-center gap-g2 px-g3 py-g2 text-left text-label transition ${
                 idx === active
-                  ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
-                  : 'text-[var(--color-text-dim)] hover:bg-[var(--color-surface-2)]/60'
+                  ? 'bg-surface-2 text-text'
+                  : 'text-text-dim hover:bg-surface-2/60'
               }`}
             >
               <Icon as={TerminalSquare} size={14} className="shrink-0" />
               <span className="min-w-0 flex-1 truncate">{entry.repo.label}</span>
-              <span className="shrink-0 text-[10px] text-[var(--color-text-dim)]">
+              <span className="shrink-0 text-caption text-text-dim">
                 {entry.project.name}
               </span>
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-[var(--color-border)] px-3 py-2 text-[10px] text-[var(--color-text-dim)]">
+        <div className="flex items-center gap-g3 border-t border-border px-g3 py-g2 text-caption text-text-dim">
           <span>↑↓ navegar</span>
           <span>↵ escolher</span>
           <span>esc fechar</span>
