@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Loader, MoreHorizontal, OctagonX } from 'lucide-react'
+import { Info, Loader, MoreHorizontal, OctagonX } from 'lucide-react'
 import { Icon } from '@/components/ui/Icon'
 import { Menu, type MenuItem, type MenuSection } from '@/components/ui/Menu'
 import { Button } from '@/components/ui/primitives'
@@ -261,9 +261,11 @@ export function ComposerToolbar({
         <span
           data-testid="claude-only-controls"
           title={claudeOnlyReason}
-          className="cursor-not-allowed whitespace-nowrap rounded-control px-g1 text-caption text-[var(--color-text-dim)] opacity-60"
+          role="img"
+          aria-label={claudeOnlyReason}
+          className="inline-flex shrink-0 items-center whitespace-nowrap rounded-control px-g1 text-caption text-[var(--color-text-dim)]"
         >
-          Modelo · Permissão
+          {showLabel ? 'Modelo · Permissão' : <Icon as={Info} size={13} />}
         </span>
       )}
       {inline.map((control) => nodes[control])}

@@ -682,6 +682,22 @@ async function phaseB(T: (typeof THEMES)[number]) {
     const run = async () => {
       await measureHeader(at, 'demo-espera')
       await measureHeader(at, 'demo-codex')
+      const bounds = await page.getByTestId('claude-only-controls').first().evaluate((hint) => {
+        const toolbar = hint.parentElement!
+        const row = toolbar.parentElement!.parentElement!
+        return Array.from(row.querySelectorAll('button, [data-testid="claude-only-controls"]'))
+          .map((el) => {
+            const { left, right, width } = el.getBoundingClientRect()
+            return { name: el.getAttribute('aria-label') ?? el.textContent, left, right, width }
+          })
+          .filter(({ width }) => width > 0)
+          .sort((a, b) => a.left - b.left)
+      }, undefined, { timeout: ACT })
+      check(
+        `composer-codex-sem-sobreposicao-${W.tag}`,
+        bounds.length >= 4 && bounds.every((box, i) => i === 0 || box.left >= bounds[i - 1].right),
+        bounds,
+      )
       await shot(`sessao-${at}.png`)
       await headerShot(`header-${at}-espera.png`, 'demo-espera')
       await headerShot(`header-${at}-codex.png`, 'demo-codex')
