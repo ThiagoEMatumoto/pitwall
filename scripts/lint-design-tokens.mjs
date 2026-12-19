@@ -18,6 +18,8 @@ export const MIGRATED_DIRS = [
   'src/features/session-switcher/',
   'src/features/pista/',
   'src/features/metrics/',
+  'src/features/design/hub/',
+  'src/features/diagrams/hub/',
 ]
 
 export function isMigratedPath(path) {
