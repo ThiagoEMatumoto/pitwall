@@ -28,7 +28,7 @@ export function MotherPinToggle({
         e.stopPropagation()
         onToggle()
       }}
-      className={`flex shrink-0 items-center justify-center rounded-control p-g1 transition-[color,opacity,background-color] duration-(--duration-fast) ease-enter motion-reduce:transition-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent ${
+      className={`flex shrink-0 items-center justify-center rounded-control p-g1 transition-[color,opacity,background-color] duration-(--duration-fast) ease-enter motion-reduce:transition-none focus-ring ${
         pinned
           ? 'text-accent hover:bg-surface-2'
           : 'text-text-dim hover:bg-surface-2 hover:text-text'

@@ -6,8 +6,7 @@ export const DORMANT_BADGE = 'dormindo — clique para acordar'
 // Saiu por ociosidade (hibernação): mesmo wake, rótulo próprio.
 export const HIBERNATED_BADGE = 'hibernada — clique para acordar'
 
-const FOCUS_RING =
-  'focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent'
+const FOCUS_RING = 'focus-ring'
 
 // Aba restaurada sem processo (lazy restore). Não monta Terminal nem faz IPC: o
 // id da sessão é sintético. Montar NÃO acorda (o dockview monta todas as abas);

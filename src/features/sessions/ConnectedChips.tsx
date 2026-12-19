@@ -64,7 +64,7 @@ function Chip({ testId, dotOf, title, onClick, disabled = false, prefix, childre
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onClick}
       title={disabled ? `${title}\n${CLOSED_HINT}` : title}
-      className="flex aria-disabled:cursor-default aria-disabled:opacity-60 max-w-[180px] shrink items-center gap-g1 rounded-full border border-border px-g1 py-px text-caption text-text-dim hover:border-accent hover:text-text focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+      className="flex aria-disabled:cursor-default aria-disabled:opacity-60 max-w-[180px] shrink items-center gap-g1 rounded-full border border-border px-g1 py-px text-caption text-text-dim hover:border-accent hover:text-text focus-ring"
     >
       <span aria-hidden className={`block size-g1 shrink-0 rounded-full ${dotClass(dotOf)}`} />
       <span className="flex min-w-0">

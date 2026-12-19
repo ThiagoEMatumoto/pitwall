@@ -80,7 +80,7 @@ export function SessionFeatureChip({
   if (!featureId || !title) return null
 
   const label = `Voltar para a feature: ${title}`
-  const shared = 'shrink-0 cursor-pointer outline-none transition focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent'
+  const shared = 'shrink-0 cursor-pointer outline-none transition focus-ring'
 
   return (
     <span
