@@ -61,7 +61,7 @@ import { useProjectsViewStore } from '@/features/session-canvas/projects-view-st
 import { leaseBlocks, useTerminalLease, type TerminalLeaseHost } from './terminal-lease'
 import { TERMINAL_FONT_FAMILY } from '@/lib/terminal-font'
 import { useFilesStore } from '@/lib/files-store'
-import { xtermTheme } from '@/lib/themes'
+import { xtermMinimumContrast, xtermTheme } from '@/lib/themes'
 import { getCurrentThemeTokens, onThemeChange } from '@/app/useTheme'
 import type {
   GpuStatus,
@@ -960,6 +960,7 @@ function TerminalHost({
     const term = new Xterm({
       // Tema derivado dos tokens do app (Ember reproduz o antigo hardcoded).
       theme: xtermTheme(getCurrentThemeTokens()),
+      minimumContrastRatio: xtermMinimumContrast(getCurrentThemeTokens()),
       fontFamily: TERMINAL_FONT_FAMILY,
       fontSize: fontSizeRef.current,
       scrollback: useTerminalPrefsStore.getState().scrollback,
@@ -1222,6 +1223,7 @@ function TerminalHost({
     // tema do xterm sem recriar o terminal.
     const offTheme = onThemeChange((tokens) => {
       term.options.theme = xtermTheme(tokens)
+      term.options.minimumContrastRatio = xtermMinimumContrast(tokens)
     })
 
     // Pane visível = host com caixa no viewport E painel à frente no grupo. O observer

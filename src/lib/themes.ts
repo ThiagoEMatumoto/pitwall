@@ -267,6 +267,13 @@ const SELECTION_LIGHT = '#C2C7CF'
 // Tema do xterm derivado dos tokens do app: mapeia bg/text/accent/border/
 // surface/text-dim do tema ativo para os campos que o xterm entende, de modo
 // que o terminal herda o accent da marca sem cor hardcoded. No escuro, os
+// Contraste mínimo do xterm: no Claro, o texto é ajustado até 4.5:1 contra o
+// fundo da célula. As TUIs pintam com cores de 256/truecolor pensadas para fundo
+// escuro, que não passam pela paleta ANSI. Nos escuros fica desligado (1).
+export function xtermMinimumContrast(tokens: ThemeTokens): number {
+  return schemeOf(tokens) === 'light' ? 4.5 : 1
+}
+
 // campos ANSI omitidos caem no padrão do xterm; no claro, vêm de ANSI_LIGHT.
 export function xtermTheme(tokens: ThemeTokens): XtermThemeColors {
   const base = {

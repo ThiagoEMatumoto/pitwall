@@ -7,6 +7,7 @@ import {
   getPreset,
   resolveTokens,
   schemeOf,
+  xtermMinimumContrast,
   xtermTheme,
 } from './themes'
 
@@ -212,6 +213,21 @@ describe('xtermTheme', () => {
     expect(xtermTheme(getPreset(DEFAULT_PRESET_ID).tokens).selectionBackground).toBe('#26252E')
     for (const p of PRESETS.filter((preset) => preset.scheme === 'dark')) {
       expect(xtermTheme(p.tokens).selectionBackground, p.label).toBe(p.tokens.border)
+    }
+  })
+})
+
+describe('xtermMinimumContrast', () => {
+  // As TUIs pintam com cores de 256 (o Claude Code: 153, 216, 174…) pensadas para
+  // fundo escuro; elas não passam pela paleta ANSI. No Claro, o xterm ajusta o
+  // texto até 4.5:1 contra o fundo da célula (seleção incluída).
+  it('Claro garante AA (4.5:1) para qualquer cor de texto', () => {
+    expect(xtermMinimumContrast(getPreset('paper').tokens)).toBe(4.5)
+  })
+
+  it('temas escuros não mexem nas cores (1 = desligado)', () => {
+    for (const p of PRESETS.filter((preset) => preset.scheme === 'dark')) {
+      expect(xtermMinimumContrast(p.tokens), p.label).toBe(1)
     }
   })
 })
