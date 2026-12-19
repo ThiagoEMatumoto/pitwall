@@ -3,11 +3,14 @@ import { usageApi } from '@/lib/ipc'
 import type { UsageStatus, UsageWindow } from '../../../shared/types/ipc'
 
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
+type Provider = 'Claude' | 'Codex'
+type Usage = Record<Provider, UsageStatus | null>
+const providers = ['Claude', 'Codex'] as const
 
 function formatCountdown(resetsAt: string): string {
   const ms = new Date(resetsAt).getTime() - Date.now()
   if (!Number.isFinite(ms) || ms <= 0) return 'agora'
-  const mins = Math.floor(ms / 60_000)
+  const mins = Math.ceil(ms / 60_000)
   const days = Math.floor(mins / (60 * 24))
   const hours = Math.floor((mins % (60 * 24)) / 60)
   const rem = mins % 60
@@ -16,113 +19,133 @@ function formatCountdown(resetsAt: string): string {
   return `${rem}m`
 }
 
+function percent(window: UsageWindow): string {
+  return `${Math.max(0, Math.min(100, window.utilization)).toFixed(0)}%`
+}
+
 function Indicator({
+  provider,
   label,
   window,
   stale,
 }: {
-  label: string
+  provider: Provider
+  label: '5h' | '7d'
   window: UsageWindow
   stale?: boolean
 }) {
-  const util = Math.max(0, Math.min(100, window.utilization))
   const reset = formatCountdown(window.resetsAt)
+  const hint = `${provider} · ${label} · ${percent(window)} usado · renova em ${reset}${stale ? ' · desatualizado' : ''}`
   return (
     <span
-      data-testid={`usage-${label}`}
-      className={stale ? 'opacity-55' : undefined}
-      title={`${label}: ${util.toFixed(0)}% • reseta em ${reset}${stale ? ' • desatualizado' : ''}`}
+      data-testid={provider === 'Claude' ? `usage-${label}` : `usage-codex-${label}`}
+      className={label === '7d' ? 'col-start-3' : 'col-start-2'}
+      title={hint}
     >
       <span className="text-[var(--color-text-dim)]">{label}</span>{' '}
-      <span className="text-[var(--color-text)]">{util.toFixed(0)}%</span>
+      <span className="font-medium text-[var(--color-text)]">{percent(window)}</span>
+      {stale && <span aria-label="desatualizado"> *</span>}
     </span>
   )
 }
 
-// Sem números para mostrar: o aviso no lugar deles.
-function noteFor(status: UsageStatus): string | null {
-  if (status.state === 'no-token' || status.state === 'unauthorized') return 'Entre no Claude Code'
-  if (!status.fiveHour && !status.sevenDay) return 'Indisponível'
+function noteFor(provider: Provider, status: UsageStatus | null): string | null {
+  if (!status) return '—'
+  if (provider === 'Claude' && (status.state === 'no-token' || status.state === 'unauthorized'))
+    return 'Entre no Claude Code'
+  if (!status.fiveHour && !status.sevenDay) return 'Sem dados'
   return null
 }
 
-function windowText(label: string, window: UsageWindow): string {
-  return `${label} ${Math.max(0, Math.min(100, window.utilization)).toFixed(0)}%`
-}
-
-function usageSummary(status: UsageStatus): string {
+function summary(provider: Provider, status: UsageStatus | null): string {
+  const note = noteFor(provider, status)
+  if (note || !status) return `${provider} ${note}`
   const parts = [
-    status.fiveHour && windowText('5h', status.fiveHour),
-    status.sevenDay && windowText('7d', status.sevenDay),
+    status.fiveHour && `5h ${percent(status.fiveHour)}`,
+    status.sevenDay && `7d ${percent(status.sevenDay)}`,
   ].filter(Boolean)
-  return `${parts.join(' · ')}${status.stale ? ' (desatualizado)' : ''}`
+  return `${provider} ${parts.join(' · ')}${status.stale ? ' (desatualizado)' : ''}`
 }
 
-// O texto do medidor: os números ou o aviso. A largura muda com ele, então a
-// toolbar mede de novo quando ele muda.
-export function usageText(status: UsageStatus | null): string {
-  if (!status) return '—'
-  return noteFor(status) ?? usageSummary(status)
+// As duas linhas entram na chave de medição da toolbar.
+export function usageText(usage: Usage): string {
+  return providers.map((provider) => summary(provider, usage[provider])).join('\n')
 }
 
-export function useUsageStatus(): UsageStatus | null {
-  const [status, setStatus] = useState<UsageStatus | null>(null)
+export function useUsageStatus(): Usage {
+  const [claude, setClaude] = useState<UsageStatus | null>(null)
+  const [codex, setCodex] = useState<UsageStatus | null>(null)
   useEffect(() => {
-    const unsub = usageApi.onStatus(setStatus)
-    // get() reusa o cache do main (que já faz poll de 60s). No foco confiamos no
-    // poll do main em vez de forçar fetch — forçar a cada foco estourava o rate
-    // limit do endpoint.
-    void usageApi.get().then(setStatus)
-    return unsub
+    let active = true
+    let received = false
+    let timer: ReturnType<typeof setTimeout>
+    const unavailable = (): UsageStatus => ({ state: 'error', fetchedAt: Date.now() })
+    const unsub = usageApi.onStatus((status) => {
+      received = true
+      setClaude(status)
+    })
+    void usageApi.get().catch(unavailable).then((status) => {
+      if (active && !received) setClaude(status)
+    })
+    // O Codex lê só os arquivos locais. Não acione o endpoint do Claude nesse intervalo.
+    async function updateCodex() {
+      const status = await usageApi.getCodex().catch(unavailable)
+      if (!active) return
+      setCodex(status)
+      timer = setTimeout(updateCodex, 60_000)
+    }
+    void updateCodex()
+    return () => {
+      active = false
+      clearTimeout(timer)
+      unsub()
+    }
   }, [])
-  return status
+  return { Claude: claude, Codex: codex }
 }
 
-// Inteiro ou fora: sem modo só-ícone, porque o uso também está em Métricas. Quem
-// decide é a TitleBar, pela sobra medida (o medidor é o primeiro a sair).
-export function UsageWidget({
-  status,
-  hidden = false,
-}: {
-  status: UsageStatus | null
-  hidden?: boolean
-}) {
-  // Tick puramente pra re-renderizar e manter o countdown de reset vivo entre os
-  // polls do status (que só chegam a cada ~60s). 30s = granularidade de minutos ok.
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const tick = setInterval(() => setTick((t) => t + 1), 30_000)
-    return () => clearInterval(tick)
-  }, [])
-
-  const note = status ? noteFor(status) : '—'
+export function UsageWidget({ status, hidden = false }: { status: Usage; hidden?: boolean }) {
   return (
     <div
       data-testid="usage-widget"
       role="group"
-      aria-label="Uso do Claude"
+      aria-label="Uso por provedor"
       hidden={hidden}
       title={usageText(status)}
       style={noDrag}
-      className="flex shrink-0 items-center whitespace-nowrap text-label"
+      className="grid shrink-0 grid-cols-[auto_auto_auto] items-center gap-x-g2 whitespace-nowrap text-label leading-g4 numeric-tabular"
     >
-      {note !== null || !status ? (
-        <span className="text-[var(--color-text-dim)]">{note}</span>
-      ) : (
-        <div className="flex items-center gap-g2 numeric-tabular">
-          {status.fiveHour && (
-            <Indicator label="5h" window={status.fiveHour} stale={status.stale} />
-          )}
-          {status.fiveHour && status.sevenDay && (
-            <span aria-hidden="true" className="text-[var(--color-text-dim)]">
-              ·
-            </span>
-          )}
-          {status.sevenDay && (
-            <Indicator label="7d" window={status.sevenDay} stale={status.stale} />
-          )}
-        </div>
-      )}
+      {providers.map((provider) => {
+        const usage = status[provider]
+        const note = noteFor(provider, usage)
+        return (
+          <div
+            key={provider}
+            className="col-span-full grid grid-cols-subgrid items-center"
+            role="group"
+            aria-label={`Uso do ${provider}`}
+          >
+            <span className="font-medium text-[var(--color-text)]">{provider}</span>
+            {note ? (
+              <span
+                className="col-span-2 text-[var(--color-text-dim)]"
+                title={provider === 'Codex' && usage ? 'Sem limite informado nas sessões locais do Codex' : undefined}
+              >
+                {note}
+              </span>
+            ) : (
+              <>
+                {usage?.fiveHour && (
+                  <Indicator provider={provider} label="5h" window={usage.fiveHour} stale={usage.stale} />
+                )}
+                {usage?.sevenDay && (
+                  <Indicator provider={provider} label="7d" window={usage.sevenDay} stale={usage.stale} />
+                )}
+              </>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }
