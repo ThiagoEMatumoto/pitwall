@@ -12,7 +12,7 @@ describe('DecisionCard', () => {
     const card = screen.getByTestId('card')
     expect(card).toHaveClass('material-elevated', 'shadow-elevation-2', 'rounded-panel')
     expect(card).toHaveAttribute('data-pending', 'true')
-    expect(card.style.borderColor).toBe('var(--color-flag-attention)')
+    expect(card.style.borderColor).toBe('var(--color-flag-attention-fill)')
   })
 
   it('decidido: volta à elevação 1 e à borda hairline do material', () => {

@@ -4,7 +4,7 @@ import { Surface, type SurfaceProps } from '@/components/ui/primitives'
 // Cor só na borda: tingir o fundo deixava o card oliva no Claro (ver YourTurnCard).
 // Vai em style porque material-elevated define o atalho `border`, e a ordem entre
 // utilitários não garante que um border-flag-attention venceria.
-const ATTENTION_BORDER = { borderColor: 'var(--color-flag-attention)' } as const
+const ATTENTION_BORDER = { borderColor: 'var(--color-flag-attention-fill)' } as const
 
 // O Button primitivo não encolhe nem quebra linha (pw-btn-intrinsic); num pane
 // estreito as ações passavam da borda do card. Aqui elas ficam limitadas à largura
