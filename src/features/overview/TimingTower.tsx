@@ -40,8 +40,13 @@ const STATE_DOT: Record<TowerState, string> = {
   idle: 'bg-[var(--color-text-dim)]',
 }
 
+// Texto de "sua vez" (posição, tempo, estado): amarelo nos escuros; no Claro a
+// cor de texto, com o âmbar só na barra e no ponto, como no shell (a bandeira de
+// texto do Claro é ouro escuro e fazia dois tons ao lado da barra âmbar).
+const YOUR_TURN_TEXT = 'text-flag-attention in-data-[scheme=light]:text-text'
+
 const STATE_TEXT: Record<TowerState, string> = {
-  'your-turn': 'text-flag-attention',
+  'your-turn': YOUR_TURN_TEXT,
   error: 'text-flag-error',
   running: 'text-flag-running',
   idle: 'text-[var(--color-text-dim)]',
@@ -161,7 +166,7 @@ function TowerRowView({ row, pos }: { row: TowerRow; pos: number }) {
         <span
           className={cx(
             'text-ui font-semibold numeric-tabular',
-            row.state === 'your-turn' ? 'text-flag-attention' : 'text-[var(--color-text-dim)]',
+            row.state === 'your-turn' ? YOUR_TURN_TEXT : 'text-[var(--color-text-dim)]',
           )}
         >
           {String(pos).padStart(2, '0')}

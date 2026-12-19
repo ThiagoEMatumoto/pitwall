@@ -212,6 +212,16 @@ describe('materials never sink below the page', () => {
     })
   }
 
+  // Com o elevado e o vidro brancos sobre branco no Claro, a hairline é o que
+  // separa a camada além da sombra (o menu ⋯ do Pista, por exemplo).
+  it('every material utility draws the hairline border', () => {
+    for (const material of ['base', 'elevated', 'floating']) {
+      const rule = new RegExp(`@utility material-${material}\\s*\\{([^}]*)`).exec(TOKENS_CSS)
+      expect(rule, `@utility material-${material}`).not.toBeNull()
+      expect(rule![1], material).toMatch(/border: 1px solid var\(--color-hairline\);/)
+    }
+  })
+
   it('Claro: elevated and floating sit on the white surface, not on surface-2', () => {
     expect(cssValue('--material-elevated', 'light')).toBe('var(--color-surface)')
     expect(cssValue('--material-floating-solid', 'light')).toBe('var(--color-surface)')

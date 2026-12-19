@@ -52,9 +52,11 @@ export function Sidebar({ onOpenSettings }: Props) {
   const badgeFor = (a: AreaDef): ReactNode => {
     if (a.id === 'projects' && waitingCount > 0)
       return (
+        // Estático: o pulso do Ápice oscila a opacidade (0.75–1), e o âmbar saía
+        // desbotado (#C89D40 no Claro). O ponto fica cheio, como os outros do shell.
         <ApexDot
           size={7}
-          active
+          active={false}
           className={collapsed ? 'absolute right-g1 top-g1' : 'ml-auto'}
           color="var(--color-flag-attention-fill)"
           title={`${waitingCount} aguardando você`}
