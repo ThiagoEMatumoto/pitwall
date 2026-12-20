@@ -521,6 +521,7 @@ export interface FsFile {
 export type AgentProviderId = 'claude' | 'codex'
 
 export interface Session {
+  codexNative?: boolean
   id: string
   // null = sessão avulsa (sem repo), rodando no scratch dir.
   repoId: string | null
@@ -588,6 +589,8 @@ export type PermissionMode =
   'default' | 'plan' | 'acceptEdits' | 'auto' | 'bypassPermissions' | 'dontAsk'
 
 export interface SpawnSessionInput {
+  codexNative?: boolean
+  codexEffort?: string
   // Ausente/null = sessão avulsa: cwd vira o scratch dir (pref scratch_dir).
   repoId?: string | null
   name?: string
@@ -1477,6 +1480,7 @@ export interface SessionActivity {
 // Cruza a linha do DB (id numérico/UUID, ccSessionId, repo) com o estado ao vivo
 // dos sessions/<pid>.json e o enriquecimento do JSONL (lastText/tokens).
 export interface LiveSessionInfo {
+  codexNative?: boolean
   id: string
   ccSessionId: string
   name: string | null
@@ -2473,6 +2477,12 @@ export interface Api {
     unwatchActivity(ccSessionId: string): Promise<void>
     onActivity(handler: (event: SessionActivity) => void): () => void
     listLiveGlobal(): Promise<LiveSessionInfo[]>
+    codexModels(): Promise<import('../codex-native').CodexModel[]>
+    codexNativeState(sessionId: string): Promise<import('../codex-native').CodexNativeState | null>
+    onCodexNativeChanged(handler: (sessionId: string) => void): () => void
+    codexSend(sessionId: string, text: string): Promise<void>
+    codexInterrupt(sessionId: string): Promise<void>
+    codexAnswer(sessionId: string, id: string, decision: 'accept' | 'decline'): Promise<void>
     codexMessages(sessionId: string): Promise<import('../codex-chat').CodexMessage[]>
     codexHistory(): Promise<CodexHistoryItem[]>
     resumeCodex(sessionId: string, source?: 'workspace'): Promise<Session>

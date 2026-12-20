@@ -13,6 +13,8 @@ import {
 } from './spawn-flags'
 
 export interface SpawnArgs {
+  codexNative?: true
+  codexEffort?: string
   model: string | null
   effort: string | null
   advisorModel: string | null
@@ -64,6 +66,9 @@ export function parseSpawnArgs(raw: string | null): SpawnArgs | null {
   if (typeof o !== 'object' || o === null) return null
   const r = o as Record<string, unknown>
   return {
+    ...(r.codexNative === true
+      ? { codexNative: true, codexEffort: str(r.codexEffort) ?? undefined }
+      : {}),
     model: str(r.model),
     effort: str(r.effort),
     advisorModel: str(r.advisorModel),

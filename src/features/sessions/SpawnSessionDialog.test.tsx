@@ -1,10 +1,14 @@
 import { act, render, screen, fireEvent } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CodexModel } from '../../../shared/codex-native'
 import type { LiveSessionInfo, Repo } from '../../../shared/types/ipc'
 
-// O diálogo puxa features por IPC e prefs persistidas; aqui só interessa a
-// SAÍDA nova: "abrir como sessão filha" e o payload que ela entrega ao caller.
+const codexModels = vi.fn()
+const getPref = vi.fn().mockResolvedValue(null)
+const setPref = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/ipc', () => ({
+  sessionsApi: { codexModels },
+  prefsApi: { get: getPref, set: setPref },
   featuresApi: { listWithStats: vi.fn().mockResolvedValue([]) },
 }))
 vi.mock('@/lib/session-prefs-store', () => ({
@@ -129,7 +133,10 @@ describe('SpawnSessionDialog — trocar de provider e voltar', () => {
     fireEvent.click(screen.getByTestId('as-child-toggle'))
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(onConfirm.mock.calls[0][0]).toMatchObject({ provider: 'claude', permissionMode: 'acceptEdits' })
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({
+      provider: 'claude',
+      permissionMode: 'acceptEdits',
+    })
   })
 })
 
@@ -137,9 +144,11 @@ describe('SpawnSessionDialog — nova sessão comum', () => {
   it('oferece Codex sem fluxo de filha e mantém nome, feature e somente leitura', async () => {
     const { onConfirm } = await setup(undefined, 'feat-42')
     fireEvent.click(screen.getByText('Bypass'))
-    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
     fireEvent.click(screen.getByText('Somente leitura'))
-    fireEvent.change(screen.getByPlaceholderText('opcional'), { target: { value: ' Meu projeto ' } })
+    fireEvent.change(screen.getByPlaceholderText('opcional'), {
+      target: { value: ' Meu projeto ' },
+    })
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirm).toHaveBeenCalledWith({
       name: 'Meu projeto',
@@ -155,7 +164,7 @@ describe('SpawnSessionDialog — nova sessão comum', () => {
     const { onConfirm } = await setup(onConfirmChild)
     fireEvent.click(screen.getByText('Bypass'))
     fireEvent.click(screen.getByTestId('as-child-toggle'))
-    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
     expect(screen.queryByTestId('as-child-toggle')).toBeNull()
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirmChild).not.toHaveBeenCalled()
@@ -168,11 +177,150 @@ describe('SpawnSessionDialog — nova sessão comum', () => {
 
   it('ao alternar duas vezes preserva a restrição do Codex', async () => {
     const { onConfirm } = await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
     fireEvent.click(screen.getByText('Somente leitura'))
     fireEvent.click(screen.getByText('Claude Code'))
-    fireEvent.click(screen.getByRole('button', { name: 'Codex (experimental)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirm.mock.calls[0][0].permissionMode).toBe('plan')
+  })
+})
+
+describe('SpawnSessionDialog — Codex', () => {
+  const models: CodexModel[] = [
+    { id: 'fast', name: 'Rápido', efforts: ['low', 'medium'], defaultEffort: 'low' },
+    { id: 'deep', name: 'Detalhado', efforts: ['medium', 'xhigh'], defaultEffort: 'medium' },
+  ]
+
+  beforeEach(() => {
+    codexModels.mockReset().mockResolvedValue(models)
+    getPref.mockReset().mockResolvedValue(null)
+    setPref.mockClear()
+  })
+
+  async function openChat() {
+    const { onConfirm } = await setup(undefined, 'feat-42')
+    fireEvent.click(screen.getByText('Plano'))
+    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
+    expect(screen.getByText('Edita o workspace')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Terminal')).toHaveAttribute('aria-pressed', 'true')
+    expect(codexModels).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(screen.getByText('Chat nativo'))
+    })
+    return onConfirm
+  }
+
+  it('deixa modelo e esforço a cargo do Codex sem gravar preferências', async () => {
+    const onConfirm = await openChat()
+    expect(await screen.findByTestId('spawn-codex-model')).toHaveValue('')
+    expect(screen.getByTestId('spawn-codex-effort')).toBeDisabled()
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0]).toEqual({
+      featureId: 'feat-42',
+      provider: 'codex',
+      paneMode: 'chat',
+      codexNative: true,
+      permissionMode: 'default',
+    })
+    expect(setPref).not.toHaveBeenCalled()
+  })
+
+  it('usa só os esforços do modelo escolhido e salva o padrão sem permissão por repo', async () => {
+    const onConfirm = await openChat()
+    const model = await screen.findByTestId('spawn-codex-model')
+    fireEvent.change(model, { target: { value: 'fast' } })
+    const effort = screen.getByTestId('spawn-codex-effort')
+    expect(effort).toHaveValue('low')
+    fireEvent.change(model, { target: { value: 'deep' } })
+    expect(effort).toHaveValue('medium')
+    expect(screen.queryByRole('option', { name: 'Baixo' })).toBeNull()
+    fireEvent.change(effort, { target: { value: 'xhigh' } })
+    fireEvent.change(screen.getByPlaceholderText('opcional'), { target: { value: ' Plano ' } })
+    fireEvent.click(screen.getByText('Somente leitura'))
+    fireEvent.click(screen.getByTestId('spawn-codex-defaults'))
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0]).toEqual({
+      name: 'Plano',
+      featureId: 'feat-42',
+      provider: 'codex',
+      paneMode: 'chat',
+      codexNative: true,
+      model: 'deep',
+      codexEffort: 'xhigh',
+      permissionMode: 'plan',
+    })
+    expect(setPref).toHaveBeenCalledWith('codex.defaults.repo-1', {
+      paneMode: 'chat',
+      model: 'deep',
+      effort: 'xhigh',
+    })
+  })
+
+  it('restaura o modelo e esforço salvos apenas no repo atual', async () => {
+    getPref.mockImplementation(async (key) =>
+      key === 'codex.defaults.repo-1' ? { paneMode: 'chat', model: 'deep', effort: 'xhigh' } : null,
+    )
+    await setup()
+    expect(codexModels).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Codex'))
+    expect(await screen.findByTestId('spawn-codex-model')).toHaveValue('deep')
+    expect(screen.getByTestId('spawn-codex-effort')).toHaveValue('xhigh')
+    expect(screen.getByTestId('spawn-codex-defaults')).not.toBeChecked()
+  })
+
+  it('ignora catálogo atrasado ao voltar para o Terminal', async () => {
+    let finish!: (result: typeof models) => void
+    codexModels.mockReturnValueOnce(
+      new Promise<typeof models>((resolve) => {
+        finish = resolve
+      }),
+    )
+    const onConfirm = await openChat()
+    expect(screen.getByText('Abrir')).toBeDisabled()
+    fireEvent.click(screen.getByText('Terminal'))
+    await act(async () => finish(models))
+    expect(screen.queryByTestId('spawn-codex-model')).toBeNull()
+    fireEvent.click(screen.getByTestId('spawn-codex-defaults'))
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0].paneMode).toBe('terminal')
+    expect(setPref).toHaveBeenCalledWith('codex.defaults.repo-1', { paneMode: 'terminal' })
+  })
+
+  it('aplica o padrão do Codex só ao abrir o agente e descarta modelo removido', async () => {
+    getPref.mockResolvedValue({ paneMode: 'chat', model: 'retired', effort: 'high' })
+    const { onConfirm } = await setup()
+    expect(codexModels).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Codex'))
+    expect(await screen.findByTestId('spawn-codex-model')).toHaveValue('')
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ codexNative: true, paneMode: 'chat' })
+    expect(onConfirm.mock.calls[0][0].model).toBeUndefined()
+    expect(onConfirm.mock.calls[0][0].codexEffort).toBeUndefined()
+  })
+
+  it('em falha da CLI permite abrir o terminal e bloqueia Enter no chat indisponível', async () => {
+    codexModels.mockRejectedValueOnce(new Error('offline'))
+    const onConfirm = await openChat()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Terminal/)
+    expect(screen.getByText('Abrir')).toBeDisabled()
+    fireEvent.keyDown(screen.getByPlaceholderText('opcional'), { key: 'Enter' })
+    expect(onConfirm).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Terminal'))
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0]).toEqual({
+      provider: 'codex',
+      featureId: 'feat-42',
+      paneMode: 'terminal',
+      permissionMode: 'default',
+    })
+  })
+
+  it('permite consultar de novo quando o catálogo vem vazio', async () => {
+    codexModels.mockResolvedValueOnce([])
+    await openChat()
+    fireEvent.click(await screen.findByText('Tentar novamente'))
+    expect(await screen.findByTestId('spawn-codex-model')).toHaveValue('')
+    expect(screen.getByText('Abrir')).toBeEnabled()
   })
 })

@@ -1,3 +1,4 @@
+import { nativeCodex, nativeActivity } from './codex-native'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import {
@@ -511,6 +512,8 @@ async function attentionReasonForCc(
 // Status de uma PTY sem índice nativo (Codex), pela estabilidade da tela. A
 // chave é o sessions.id — não existe cc_session_id para essas sessões.
 export function ptyStatusFor(sessionId: string): SessionActivity['status'] {
+  const native = nativeCodex(sessionId)
+  if (native) return native.state.status
   // Ainda esperando o probe do scope para nascer: sem amostra, mas não acabou.
   if (ptyManager.isPending(sessionId)) return 'starting'
   const sample = ptyManager.getActivitySample(sessionId)
@@ -778,6 +781,15 @@ class SessionActivityService extends EventEmitter {
   // Mesma borda do detectConsumption (working → idle = fim de turno), mas por
   // sessions.id: é ela que acorda a fila 'quando terminar' das sessões Codex.
   // O resumo por voz (turnEndedHook) fica de fora — lê o transcript do claude.
+  nativeChanged(sessionId: string): void {
+    const current = nativeCodex(sessionId)?.state.status
+    const previous = this.ptyTracked.get(sessionId)
+    if (!current || !previous) return
+    this.ptyTracked.set(sessionId, current)
+    if (current === 'idle' && previous !== 'idle') promptQueueTurnHook(sessionId)
+    this.scheduleGlobal()
+  }
+
   private tickPtyStatus(): void {
     let changed = false
     for (const [sessionId, prev] of this.ptyTracked) {
@@ -873,6 +885,7 @@ class SessionActivityService extends EventEmitter {
         ccSessionId: sessionId,
         status: ptyStatusFor(sessionId),
         lastActivityAt: ptyManager.getActivitySample(sessionId)?.lastByteAt ?? null,
+        ...nativeActivity(sessionId),
       })
     }
     perfCount('broadcastGlobal.sessions', batch.length)

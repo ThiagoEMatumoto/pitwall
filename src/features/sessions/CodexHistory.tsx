@@ -64,8 +64,7 @@ export function CodexHistory() {
         {!history && !error && <p role="status">Lendo histórico local…</p>}
         {history?.length === 0 && (
           <p className="text-body text-text-dim">
-            Nenhuma sessão Codex encerrada. Envie uma mensagem pelo terminal do Pitwall para iniciar
-            uma conversa.
+            Nenhuma sessão encerrada. Inicie uma conversa com o Codex no Chat ou no Terminal.
           </p>
         )}
         {!!history?.length && (

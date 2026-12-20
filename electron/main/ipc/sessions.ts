@@ -6,6 +6,7 @@ import {
   codexResumeTarget,
   type CodexOrigin,
 } from '../services/codex-thread'
+import { scrubHistory } from '../services/baton/local-briefing'
 import { waitForBatonClient } from '../services/baton/readiness'
 import { currentSessionIds } from '../services/session-conversation'
 import { randomUUID } from 'node:crypto'
@@ -41,7 +42,9 @@ import {
   assertNotOpenElsewhere,
   ptyMovedToOtherConversation,
 } from '../services/conversation-holder'
-import { sessionSpawnEnv } from '../services/custom-env'
+import { CodexNativeClient } from '../services/codex-native-client'
+import { nativeSessions, nativeCodex, requireNativeCodex } from '../services/codex-native'
+import { createSecretRedactor, sessionSpawnEnv } from '../services/custom-env'
 import * as handoffStore from '../services/handoff-store'
 import * as requestStore from '../services/handoff-requests'
 import { wakeMotherFor } from '../services/handoff/handoff-wake'
@@ -99,6 +102,7 @@ import {
   permissionModeForHandoffMode,
   handoffChildSettings,
   assertAutonomousSpawnGuarded,
+  codexPolicyFor,
   resolveCodexModel,
 } from '../services/spawn-flags'
 import { getChildLearnedAllow } from '../services/handoff/child-learned-rules'
@@ -344,12 +348,15 @@ function sessionSettingsFile(
 // O claude vive em ~/.local/bin e o env do Electron GUI não herda o PATH do rc.
 // Subimos o shell de login+interativo (-l -i carrega .zprofile/.zshrc) e damos
 // `exec claude` para que o PTY encerre quando o claude sair.
-function loginShellSpawn(innerCmd: string): { command: string; args: string[] } {
+function loginShellSpawn(
+  innerCmd: string,
+  interactive = true,
+): { command: string; args: string[] } {
   if (process.platform === 'win32') {
     return { command: 'powershell.exe', args: ['-NoLogo', '-Command', innerCmd] }
   }
   const shell = process.env.SHELL || '/usr/bin/zsh'
-  return { command: shell, args: ['-l', '-i', '-c', `exec ${innerCmd}`] }
+  return { command: shell, args: ['-l', ...(interactive ? ['-i'] : []), '-c', `exec ${innerCmd}`] }
 }
 
 // Escreve um arquivo temporário em <userData>/tmp/<prefix>-<uuid>.md (mkdir
@@ -492,6 +499,87 @@ function injectInitialCommandOnFirstData(sessionId: string, command: string): vo
   ptyManager.on('exit', onExit)
 }
 
+type NativeStart = Parameters<CodexNativeClient['start']>[0]
+
+async function codexModels() {
+  const command = getProvider('codex').resolveCommand(readPref)
+  const env = sessionSpawnEnv()
+  delete env.PITWALL_MCP_TOKEN
+  const client = new CodexNativeClient({
+    ...loginShellSpawn(command + ' app-server --listen stdio://', false),
+    version: app.getVersion(),
+    cwd: homedir(),
+    env,
+    redact: createSecretRedactor(),
+    onChange() {},
+    onThread() {},
+    onExit() {},
+  })
+  try {
+    return await client.models()
+  } finally {
+    client.close()
+  }
+}
+
+function startNativeChat(
+  id: string,
+  cwd: string,
+  innerCmd: string,
+  env: NodeJS.ProcessEnv,
+  origin: CodexOrigin,
+  options: NativeStart,
+  prior: string[],
+) {
+  const redact = createSecretRedactor()
+  const token = env.PITWALL_MCP_TOKEN
+  let empty = !options.threadId
+  function saveThread(threadId: string, codexEmpty: boolean) {
+    getDb()
+      .prepare('UPDATE sessions SET launch_json = ? WHERE id = ?')
+      .run(JSON.stringify({ codexOrigin: origin, codexThreadId: threadId, codexEmpty }), id)
+  }
+  let timer: NodeJS.Timeout | undefined
+  const client = new CodexNativeClient({
+    ...loginShellSpawn(innerCmd, false),
+    version: app.getVersion(),
+    cwd,
+    env,
+    redact: (text) => scrubHistory(redact(token ? text.replaceAll(token, '[REDACTED]') : text)),
+    onThread(threadId) {
+      if (!UUID_RE.test(threadId)) throw new Error('Identificador inválido do Codex.')
+      saveThread(threadId, empty)
+    },
+    beforeSend(threadId) {
+      if (!empty) return
+      // Mark the thread nonempty before writing to stdio, including queued sends.
+      saveThread(threadId, false)
+      empty = false
+    },
+    onChange() {
+      if (timer) return
+      timer = setTimeout(() => {
+        timer = undefined
+        sessionActivityService.nativeChanged(id)
+        broadcast('sessions:codex-native-changed', id)
+      }, 50)
+    },
+    onExit(exitCode) {
+      clearTimeout(timer)
+      if (!nativeSessions.delete(id)) return
+      broadcast('sessions:codex-native-changed', id)
+      ptyManager.emit('exit', { sessionId: id, exitCode, signal: null })
+    },
+  })
+  const ready = client.start(options)
+  nativeSessions.set(id, { client, ready })
+  void ready
+    .then(() => {
+      if (nativeCodex(id) === client) ptyManager.emit('native-ready', { sessionId: id, prior })
+    })
+    .catch(() => client.close())
+}
+
 // Cria o registro em `sessions`, dispara o PTY com o innerCmd dado e devolve o Session.
 // Spawn novo e resume diferem só no innerCmd (--session-id <novo> vs --resume <existente>).
 function startSession(opts: {
@@ -515,6 +603,9 @@ function startSession(opts: {
   env?: Record<string, string>
   // Flags com que este processo subiu (sessions.spawn_args): o wake de uma
   // hibernação as reaplica.
+  native?: NativeStart
+  prior?: string[]
+  previousEmptyId?: string
   codexOrigin?: CodexOrigin
   spawnArgs?: SpawnArgs | null
 }): Session {
@@ -558,7 +649,11 @@ function startSession(opts: {
     inserted = true
     if (opts.codexOrigin) {
       db.prepare('UPDATE sessions SET launch_json = ? WHERE id = ?').run(
-        JSON.stringify({ codexOrigin: opts.codexOrigin }),
+        JSON.stringify({
+          codexOrigin: opts.codexOrigin,
+          codexThreadId: opts.native?.threadId ?? opts.previousEmptyId,
+          codexEmpty: opts.native && !opts.native.threadId,
+        }),
         id,
       )
     }
@@ -567,17 +662,30 @@ function startSession(opts: {
       : null
     if (inheritedTitle) row = { ...row, title: inheritedTitle, title_source: 'manual' }
 
-    const { command, args } = loginShellSpawn(opts.innerCmd)
-    ptyManager.spawn({
-      sessionId: row.id,
-      command,
-      args,
-      cwd: opts.cwd,
-      cols: opts.cols,
-      rows: opts.rows,
-      env: { ...sessionSpawnEnv(), ...opts.env },
-      sampleActivity: !provider.supports.nativeTranscript,
-    })
+    const env = { ...sessionSpawnEnv(), ...opts.env }
+    if (opts.native) {
+      startNativeChat(
+        id,
+        opts.cwd,
+        opts.innerCmd,
+        env,
+        opts.codexOrigin ?? { session: id, started: row.started_at },
+        opts.native,
+        opts.prior ?? [],
+      )
+    } else {
+      const { command, args } = loginShellSpawn(opts.innerCmd)
+      ptyManager.spawn({
+        sessionId: row.id,
+        command,
+        args,
+        cwd: opts.cwd,
+        cols: opts.cols,
+        rows: opts.rows,
+        env,
+        sampleActivity: !provider.supports.nativeTranscript,
+      })
+    }
   } catch (err) {
     if (inserted) {
       db.prepare("UPDATE sessions SET status = 'crashed', ended_at = ? WHERE id = ?").run(
@@ -597,7 +705,7 @@ function startSession(opts: {
     injectInitialCommandOnFirstData(row.id, opts.initialCommand)
   }
 
-  return toSession(row)
+  return opts.native ? { ...toSession(row), codexNative: true } : toSession(row)
 }
 
 // Spawn de sessão NOVA, extraído do handler `sessions:spawn` para ser chamável
@@ -608,7 +716,7 @@ function startSession(opts: {
 export function spawnSession(
   input: SpawnSessionInput,
   expectedCwd?: string | null,
-  codexResume?: { threadId: string; o: CodexOrigin },
+  codexResume?: { threadId: string; o: CodexOrigin; prior?: string[]; empty?: boolean },
 ): Session {
   const db = getDb()
   const repoId = input.repoId ?? null
@@ -652,6 +760,17 @@ export function spawnSession(
   if (!UUID_RE.test(sessionId)) throw new Error(`invalid session id: ${sessionId}`)
   // Id desconhecido lança aqui, antes de qualquer efeito (linha no banco, PTY).
   const provider = getProvider(input.provider)
+  const native = input.codexNative === true
+  if (
+    native &&
+    (provider.id !== 'codex' || input.handoffChild || input.initialCommand || input.initialPrompt)
+  ) {
+    throw new Error('Esta sessão precisa iniciar no terminal.')
+  }
+  const codexEffort =
+    native && input.codexEffort != null
+      ? z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/).parse(input.codexEffort)
+      : undefined
   const command = provider.resolveCommand(readPref)
 
   // Permission mode validado contra a whitelist; em modo autônomo aplica SEMPRE o
@@ -697,30 +816,34 @@ export function spawnSession(
   const internalSessionId = randomUUID()
   const mcp = mcpLaunch(provider, internalSessionId)
 
-  const innerCmd = provider.buildLaunch({
-    command,
-    sessionId,
-    name,
-    codexThreadId: codexResume?.threadId,
-    mcpConfigArg: mcp.arg,
-    model,
-    effort,
-    advisorModel,
-    systemPromptFilePath,
-    permissionMode,
-    // Denylist + (só na filha de handoff) a política canônica do main — o renderer
-    // não escolhe settings, só sinaliza que é filha. Só o claude lê o arquivo.
-    settingsFilePath:
-      provider.id === 'claude'
-        ? sessionSettingsFile(
-            internalSessionId,
-            input.handoffChild ? handoffChildSettings(permissionMode, getChildLearnedAllow()) : null,
-            disallowedTools,
-          )
-        : null,
-    initialPrompt: input.initialPrompt,
-    systemPromptText,
-  })
+  const innerCmd = native
+    ? command + ' app-server --listen stdio://' + mcp.arg
+    : provider.buildLaunch({
+        command,
+        sessionId,
+        name,
+        codexThreadId: codexResume?.threadId,
+        mcpConfigArg: mcp.arg,
+        model,
+        effort,
+        advisorModel,
+        systemPromptFilePath,
+        permissionMode,
+        // Denylist + (só na filha de handoff) a política canônica do main — o renderer
+        // não escolhe settings, só sinaliza que é filha. Só o claude lê o arquivo.
+        settingsFilePath:
+          provider.id === 'claude'
+            ? sessionSettingsFile(
+                internalSessionId,
+                input.handoffChild
+                  ? handoffChildSettings(permissionMode, getChildLearnedAllow())
+                  : null,
+                disallowedTools,
+              )
+            : null,
+        initialPrompt: input.initialPrompt,
+        systemPromptText,
+      })
 
   const session = startSession({
     id: internalSessionId,
@@ -734,12 +857,31 @@ export function spawnSession(
     cols: input.cols,
     rows: input.rows,
     provider,
-    codexOrigin: codexResume?.o,
+    codexOrigin: codexResume?.empty
+      ? { session: codexResume.o.session, started: Date.now() }
+      : codexResume?.o,
+    prior: codexResume?.prior,
+    previousEmptyId: codexResume?.empty ? codexResume.threadId : undefined,
+    native: native
+      ? {
+          threadId: codexResume?.empty ? undefined : codexResume?.threadId,
+          model: model ?? undefined,
+          effort: codexEffort,
+          sandbox: codexPolicyFor(permissionMode).sandbox,
+          developerInstructions: systemPromptText ?? undefined,
+        }
+      : undefined,
     env:
       provider.id === 'codex'
-        ? { ...mcp.env, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: codexOriginator(internalSessionId) }
+        ? {
+            ...mcp.env,
+            CODEX_INTERNAL_ORIGINATOR_OVERRIDE: codexOriginator(
+              native && codexResume ? codexResume.o.session : internalSessionId,
+            ),
+          }
         : mcp.env,
     spawnArgs: {
+      ...(native ? { codexNative: true, codexEffort } : {}),
       model,
       effort,
       advisorModel,
@@ -1491,6 +1633,15 @@ export function registerSessionIpc(): void {
     listenersAttached = true
   }
 
+  ipcMain.handle('sessions:codex-models', codexModels)
+  ipcMain.handle('sessions:codex-native-state', (_e, id: string) => nativeCodex(id)?.state ?? null)
+  ipcMain.handle('sessions:codex-send', (_e, id: string, text: string) =>
+    requireNativeCodex(id).send(z.string().min(1).max(256_000).parse(text)),
+  )
+  ipcMain.handle('sessions:codex-interrupt', (_e, id: string) => requireNativeCodex(id).interrupt())
+  ipcMain.handle('sessions:codex-answer', (_e, id: string, key: string, decision: unknown) =>
+    requireNativeCodex(id).answer(key, z.enum(['accept', 'decline']).parse(decision)),
+  )
   ipcMain.handle('sessions:codex-messages', (_e, id: string) => readCodexMessages(id))
   ipcMain.handle('sessions:codex-history', () => codexHistory((id) => ptyManager.isRunning(id)))
   const resumingCodex = new Set<string>()
@@ -1503,6 +1654,8 @@ export function registerSessionIpc(): void {
       const session = spawnSession(
         {
           provider: 'codex',
+          codexNative: args.codexNative,
+          codexEffort: args.codexEffort,
           name: row.title ?? undefined,
           repoId: row.repo_id,
           featureId: row.feature_id ?? undefined,
@@ -1513,6 +1666,7 @@ export function registerSessionIpc(): void {
         cwd,
         target,
       )
+      if (session.codexNative) await nativeSessions.get(session.id)?.ready
       // Abra o terminal já, para que o usuário possa responder a confiança/login.
       // Apenas a descoberta autenticada do MCP pode reassociar a equipe.
       void waitForBatonClient(session.id, () => ptyManager.isRunning(session.id))
@@ -1524,7 +1678,11 @@ export function registerSessionIpc(): void {
     }
   })
   // Corpo extraído para o módulo (spawnSession) — chamável sem renderer.
-  ipcMain.handle('sessions:spawn', (_e, input: SpawnSessionInput) => spawnSession(input))
+  ipcMain.handle('sessions:spawn', async (_e, input: SpawnSessionInput) => {
+    const session = spawnSession(input)
+    if (session.codexNative) await nativeSessions.get(session.id)?.ready
+    return session
+  })
 
   // Registra a impl do seam usado pelo MCP (session_handoff spawna a filha DIRETO
   // no main, sem passar pelo renderer). O seam existe só pra quebrar o ciclo

@@ -43,7 +43,17 @@ function origin(row: Row): CodexOrigin | null {
   }
 }
 
-type Thread = { path: string; id: string; cwd: string; marker: string }
+function nativeThread(row: Row) {
+  try {
+    if (!row.launch_json) return null
+    const { codexThreadId: id, codexEmpty } = JSON.parse(row.launch_json)
+    return typeof id === 'string' && uuid.test(id) ? { id, empty: codexEmpty === true } : null
+  } catch {
+    return null
+  }
+}
+
+type Thread = { path: string; id: string; cwd: string; marker: string; source: string }
 async function header(path: string): Promise<Thread | null> {
   if ((await realpath(path)) !== path) return null
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -55,7 +65,7 @@ async function header(path: string): Promise<Thread | null> {
     const { type, payload: p } = JSON.parse(buffer.toString('utf8', 0, end))
     if (
       type !== 'session_meta' ||
-      p.source !== 'cli' ||
+      (p.source !== 'cli' && p.source !== 'vscode') ||
       p.parent_thread_id ||
       p.forked_from_id ||
       typeof p.id !== 'string' ||
@@ -65,7 +75,7 @@ async function header(path: string): Promise<Thread | null> {
       !p.originator?.startsWith('pitwall_')
     )
       return null
-    return { path, id: p.id, cwd: p.cwd, marker: p.originator }
+    return { path, id: p.id, cwd: p.cwd, marker: p.originator, source: p.source }
   } finally {
     await file.close()
   }
@@ -99,18 +109,25 @@ async function indexDay(dir: string): Promise<Thread[]> {
 }
 
 const found = new Map<string, Thread>()
-export async function findCodexThread(o: CodexOrigin, cwd: string): Promise<Thread | null> {
+export async function findCodexThread(
+  o: CodexOrigin,
+  cwd: string,
+  nativeThreadId?: string,
+): Promise<Thread | null> {
   try {
     const root = await realpath(
       join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
     )
     const marker = codexOriginator(o.session)
-    const key = join(root, marker)
+    const matches = (t: Thread) =>
+      t.marker === marker && (nativeThreadId ? t.id === nativeThreadId : t.source === 'cli')
+    const key = join(root, marker, nativeThreadId ?? 'cli')
     const expected = await realpath(cwd)
     const prior = found.get(key)
     if (prior) {
       const fresh = await header(prior.path)
-      return fresh?.marker === marker &&
+      return fresh &&
+        matches(fresh) &&
         fresh.id === prior.id &&
         (await realpath(fresh.cwd)) === expected
         ? fresh
@@ -126,11 +143,11 @@ export async function findCodexThread(o: CodexOrigin, cwd: string): Promise<Thre
         String(d.getMonth() + 1).padStart(2, '0'),
         String(d.getDate()).padStart(2, '0'),
       )
-      candidates.push(...(await indexDay(dir)).filter((t) => t.marker === marker))
+      candidates.push(...(await indexDay(dir)).filter(matches))
     }
     if (candidates.length !== 1) return null
     const match = await header(candidates[0].path)
-    if (!match || match.marker !== marker || (await realpath(match.cwd)) !== expected) return null
+    if (!match || !matches(match) || (await realpath(match.cwd)) !== expected) return null
     if (found.size >= 256) found.delete(found.keys().next().value!)
     found.set(key, match)
     return match
@@ -152,7 +169,10 @@ function lookup(id: string) {
 
 export async function codexTranscriptPath(sessionId: string): Promise<string | null> {
   const item = lookup(sessionId)
-  return item ? (await findCodexThread(item.o, item.cwd))?.path ?? null : null
+  if (!item) return null
+  const threadId = item.args.codexNative ? nativeThread(item.row)?.id : undefined
+  if (item.args.codexNative && !threadId) return null
+  return (await findCodexThread(item.o, item.cwd, threadId))?.path ?? null
 }
 
 function rows(): Row[] {
@@ -171,13 +191,15 @@ export async function codexHistory(running: (id: string) => boolean): Promise<Co
     const o = origin(row)
     if (!o || seen.has(o.session)) continue
     seen.add(o.session)
-    const cwd = parseSpawnArgs(row.spawn_args)?.cwd
+    const args = parseSpawnArgs(row.spawn_args)
     history.push({
       sessionId: row.id,
       title: row.title || row.project || 'Sessão rápida',
       project: row.project,
       startedAt: row.started_at,
-      available: !!cwd && !!(await findCodexThread(o, cwd)),
+      available:
+        !!args?.cwd &&
+        (args.codexNative ? !!nativeThread(row) : !!(await findCodexThread(o, args.cwd))),
     })
     if (history.length >= 50) break
   }
@@ -197,11 +219,17 @@ export async function codexResumeTarget(
       ? rows().find((r) => origin(r)?.session === saved.o.session)
       : null
   const item = latest && latest.id !== id ? lookup(latest.id) : saved
-  const thread = item && (await findCodexThread(item.o, item.cwd))
-  if (!thread || !item) throw new Error('Conversa do Codex indisponível neste perfil.')
+  const native = item?.args.codexNative ? nativeThread(item.row) : null
+  const threadId = item?.args.codexNative
+    ? native?.id
+    : item && (await findCodexThread(item.o, item.cwd))?.id
+  if (!threadId || !item) throw new Error('Conversa do Codex indisponível neste perfil.')
   const prior = rows().filter((r) => origin(r)?.session === item.o.session)
   if (prior.some((r) => running(r.id))) throw new Error('Esta conversa já está aberta no Pitwall.')
   if (prior[0]?.id !== item.row.id)
     throw new Error('Atualize a lista antes de retomar esta conversa.')
-  return { ...item, threadId: thread.id, prior: prior.map((r) => r.id) }
+  // Codex only persists a thread after the first turn. Never replace an
+  // unavailable conversation unless we know no turn was submitted.
+  const empty = native?.empty ?? false
+  return { ...item, threadId, empty, prior: prior.map((r) => r.id) }
 }

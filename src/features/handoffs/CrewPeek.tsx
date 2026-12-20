@@ -42,6 +42,7 @@ import {
 import {
   crewResumedAfterQuestion,
   crewTerminalTarget,
+  paneShowsLive,
   splitAlias,
 } from './crew'
 import { useCrewDockStore, type CrewPeekMode, type PeekOrigin } from './crew-dock-store'
@@ -187,7 +188,9 @@ export function CrewPeek() {
       animateIn={targetKey === openedKeyRef.current}
       handoff={handoff}
       live={live}
-      mode={providerSupports(live?.provider).chatView ? peekMode : 'terminal'}
+      mode={
+        live?.codexNative ? 'chat' : providerSupports(live?.provider).chatView ? peekMode : 'terminal'
+      }
       origin={origin}
       siblings={siblings}
       onClose={closePeek}
@@ -242,10 +245,13 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
     // Peek de sessão (sem handoff) não tem campo de resposta: o foco entra no
     // painel, senão fica atrás do backdrop e o trap do Tab nunca roda.
     requestAnimationFrame(() => {
-      if (inputRef.current) inputRef.current.focus()
-      else if (useCrewDockStore.getState().peekMode === 'chat') dialogRef.current?.focus()
+      const input = live?.codexNative ? bodyRef.current?.querySelector('textarea') : inputRef.current
+      if (input) input.focus()
+      else if (live?.codexNative || useCrewDockStore.getState().peekMode === 'chat') {
+        dialogRef.current?.focus()
+      }
     })
-  }, [])
+  }, [live?.codexNative])
 
   // A modal em terminal assume a PTY: enquanto ela segura a lease, a aba da mesma
   // sessão desmonta o xterm (placeholder "Aberto no mapa") e não manda resize.
@@ -253,14 +259,18 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
   // aba aberta, o terminal da filha é a aba. Para Codex, preserve o atalho do
   // dock para a aba viva mesmo quando o peek foi aberto no modo padrão.
   const panes = useAppStore((s) => s.panes)
-  const terminalHere = mode === 'terminal' && crewTerminalTarget(live, panes, origin) === 'modal'
-  const leaseId = terminalHere ? live?.id : undefined
-  const sendToTab =
-    (mode === 'terminal' || live?.provider === 'codex') &&
-    crewTerminalTarget(live, panes, origin) === 'pane'
-  // Fora do terminal (chat ou terminal aberto na aba) o menu da filha é
-  // respondido aqui mesmo, sem entrar nela.
-  const menuItem = mode === 'terminal' && live ? null : peekAttentionItem(live, handoff)
+  const hostsSession = mode === 'terminal' || live?.codexNative
+  const target = crewTerminalTarget(live, panes, origin)
+  const leaseId = hostsSession && target === 'modal' ? live?.id : undefined
+  const sendToTab = (mode === 'terminal' || live?.provider === 'codex') && target === 'pane'
+  const nativePaneId = live?.codexNative
+    ? panes.find((pane) => paneShowsLive(pane, live))?.paneId
+    : undefined
+  // Codex permissions are handled in its native chat or in the visible TUI.
+  const menuItem =
+    live?.provider === 'codex' || (mode === 'terminal' && live)
+      ? null
+      : peekAttentionItem(live, handoff)
   // Permissão/trust viram o card de decisão dentro do chat; o painel fica para
   // pergunta/plano.
   const panelItem =
@@ -392,6 +402,7 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
   // "Ver o terminal": alterna o overlay pra modo terminal, aqui na janela. Pelo
   // dock, com aba aberta, leva até a aba (ver crewTerminalTarget).
   function showTerminal() {
+    if (live?.codexNative) return
     const target = crewTerminalTarget(live, useAppStore.getState().panes, origin)
     if (target === 'none') return
     if (target === 'pane') {
@@ -593,7 +604,7 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
             {/* Chat ⇄ Terminal, os dois DENTRO da janela. Segmentado (e não um
                 ícone que alterna) porque aqui os dois modos são destinos de
                 mesmo peso: ler a conversa e mexer na TUI. */}
-            {live && (
+            {live && !live.codexNative && (
               <div
                 role="group"
                 aria-label="Modo de exibição da filha"
@@ -620,7 +631,7 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
                 />
               </div>
             )}
-            {lift && graphNode && canPassBaton(graphNode) && (
+            {lift && (!live?.codexNative || live.status === 'idle') && graphNode && canPassBaton(graphNode) && (
               <button
                 type="button"
                 data-testid="peek-baton"
@@ -686,21 +697,22 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
         )}
         <div
           ref={bodyRef}
-          className={`relative min-h-0 flex-1 ${lift && !(mode === 'terminal' && live) ? 'mx-1.5' : ''}`}
+          className={`relative min-h-0 flex-1 ${lift && !(hostsSession && live) ? 'mx-1.5' : ''}`}
         >
-          {mode === 'terminal' && live ? (
+          {live && hostsSession ? (
             <div className="absolute inset-0">
               {/* chrome="bare": o header de sessão (com ENCERRAR) fica de fora —
                   a moldura é a desta janela. Anexa à MESMA PTY viva, sem pane e
                   sem segundo processo claude; o backlog é replicado no mount. */}
               <Terminal
                 session={sessionFromLiveSession(live, null)}
+                paneId={nativePaneId}
                 repoLabel={live.repo?.label ?? 'Avulsa'}
                 repoPath={live.repo?.path ?? ''}
                 projectName={live.projectName ?? ''}
                 projectIcon={live.projectIcon}
                 projectColor={live.projectColor}
-                mode="terminal"
+                mode={mode}
                 chrome="bare"
                 leaseHost="modal"
                 fontSize={lift ? Math.max(LIFT_FONT_PX, prefFontSize) : undefined}
@@ -758,10 +770,10 @@ function CrewPeekPanel({ handoff, live, mode, origin, siblings, onClose, animate
             Terminal, e a pergunta pendente está desenhada na TUI ali em cima.
             Dois campos de texto empilhados seriam duas verdades competindo. Com
             a faixa de troca, as dicas vão nela (uma linha só). */}
-        {mode === 'terminal' ? (
-          strip.length > 1 ? null : (
+        {mode === 'terminal' || live?.provider === 'codex' ? (
+          strip.length > 1 || (lift && mode === 'chat') ? null : (
             <div className="flex h-8 shrink-0 items-center gap-3 border-t border-[var(--color-border)] px-3 text-[10px] text-[var(--color-text-dim)]">
-              <ShortcutHints hints={escHints(!!handoff)} />
+              {mode === 'terminal' && <ShortcutHints hints={escHints(!!handoff)} />}
               {!lift && <PromoteToTabLink live={live} onClick={promoteToTab} />}
             </div>
           )

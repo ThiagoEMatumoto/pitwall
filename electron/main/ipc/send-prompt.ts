@@ -1,3 +1,4 @@
+import { nativeCodex } from '../services/codex-native'
 import { ipcMain, webContents } from 'electron'
 import { z } from 'zod'
 import { getDb } from '../services/db'
@@ -156,6 +157,7 @@ function noticeLostMessage(snapshot: PromptQueueSnapshot): void {
 export const promptQueue = new PromptQueue({
   isRunning: (id) => ptyManager.isRunning(id),
   status: statusOf,
+  nativeChat: nativeCodex,
   screen: screenOf,
   nativeStatus: (id) => !sessionActivityService.isPtyTracked(id),
   handoffAsking: (id) => {
@@ -225,9 +227,9 @@ export function wakeParkedTargets(): void {
 // A PTY que acabou de subir é de uma conversa com itens de antes do kill/reboot?
 // É o mesmo ponto em que o espelho da tela nasce (spawn): resume e wake passam por ele.
 // A fila resolve a conversa pela mesma fonte do enqueue (liveCcOf + linha sessions).
-function onPtySpawn(sessionId: string): void {
+function onPtySpawn(sessionId: string, prior?: string[]): void {
   try {
-    promptQueue.onSessionLive(sessionId)
+    promptQueue.onSessionLive(sessionId, prior)
   } catch (err) {
     console.error('[prompt-queue] reentrega no spawn falhou:', err)
   }
@@ -264,6 +266,9 @@ export function registerSendPromptIpc(): void {
   // Antes de qualquer PTY: as que subirem já acham os itens.
   restoreQueueWithLedger(promptQueue)
   ptyManager.on('spawn', (e) => onPtySpawn(e.sessionId))
+  ptyManager.on('native-ready', ({ sessionId, prior }) =>
+    onPtySpawn(sessionId, prior),
+  )
   setDormantSyncHook(wakeParkedTargets)
   setWorkspaceRestoredHook(() => promptQueue.onWorkspaceRestored())
   setSendMessageObserver((e) => {

@@ -389,6 +389,27 @@ describe('CrewPeek em modo terminal', () => {
     expect(useCrewDockStore.getState().peekTarget).toBeNull()
   })
 
+  it('keeps the native Codex composer even with a saved terminal preference', () => {
+    useTerminalLease.setState({ leases: {}, stacks: {} })
+    useHandoffsStore.setState({ handoffs: [handoff] })
+    useAppStore.setState({ liveSessions: [{ ...live, provider: 'codex', codexNative: true }] })
+    useCrewDockStore.setState({
+      peekTarget: { kind: 'handoff', id: 'h1' },
+      peekId: 'h1',
+      peekMode: 'terminal',
+    })
+    render(<CrewPeek />)
+    expect(terminalProps.at(-1)).toMatchObject({
+      session: { id: 's-child', codexNative: true },
+      mode: 'chat',
+      chrome: 'bare',
+      leaseHost: 'modal',
+    })
+    expect(screen.queryByText('Terminal')).toBeNull()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    act(() => useCrewDockStore.getState().closePeek())
+  })
+
   // Pelo mapa a modal assume a PTY (terminal-lease): a aba cede, não o contrário.
   it('pelo mapa, com aba já aberta, o Terminal abre aqui e não navega', () => {
     const focusOrOpenSession = vi.fn()

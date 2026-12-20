@@ -52,7 +52,11 @@ export const WRITEBACK_MS = 30_000
 // Reenviar/Descartar) em vez de sumir ou ser reenviada às cegas.
 export const CONFIRM_GIVEUP_MS = 60_000
 
+interface NativeChat {
+  send(text: string): Promise<void>
+}
 export interface PromptQueueDeps {
+  nativeChat?(sessionId: string): NativeChat | undefined
   isRunning(sessionId: string): boolean
   // null = sem arquivo de status (sessão subindo ou fora do índice).
   status(sessionId: string): LiveStatus | null
@@ -178,7 +182,14 @@ interface Item extends QueuedPrompt {
   outcome?: PromptQueueEventKind
 }
 
+function chatVerdict(status: LiveStatus | null, asking: boolean): Verdict {
+  if (status === 'waiting') return 'menu-open'
+  if (asking) return 'attention'
+  return status === 'idle' ? 'deliver' : 'busy'
+}
+
 export class PromptQueue {
+  private readonly sending = new Set<Item>()
   private items: Item[] = []
   private counters: PromptQueueCounters = {
     delivered: 0,
@@ -252,12 +263,32 @@ export class PromptQueue {
   async send(input: SendPromptInput): Promise<SendPromptResult> {
     const { sessionId, text, when, fromSessionId, by, bypassAttention, raw, ephemeral } = input
     if (!this.deps.isRunning(sessionId)) return { ok: false, error: 'not-running' }
-    const scan = await this.deps.screen(sessionId)
+    const chat = this.deps.nativeChat?.(sessionId)
+    if (chat && raw) return { ok: false, error: 'no-screen' }
+    if (chat && when === 'now') {
+      const verdict = chatVerdict(
+        this.deps.status(sessionId),
+        this.askingFor(sessionId, bypassAttention),
+      )
+      if (verdict !== 'deliver') {
+        this.countRefusal(sessionId, verdict)
+        return { ok: false, error: REFUSAL[verdict] ?? 'attention' }
+      }
+      try {
+        await chat.send(text)
+      } catch {
+        return { ok: false, error: 'not-running' }
+      }
+      this.deps.delivered?.(sessionId, fromSessionId, by)
+      return { ok: true, delivered: true }
+    }
+    const scan = chat ? null : await this.deps.screen(sessionId)
     if (when === 'now' && !this.deps.isHibernating?.(sessionId)) {
       return this.sendNow(sessionId, text, scan, { fromSessionId, by }, bypassAttention)
     }
     // Hibernando não há tela que importe: o destino é a sessão acordada.
-    if (!scan && !this.deps.isHibernating?.(sessionId)) return { ok: false, error: 'no-screen' }
+    if (!chat && !scan && !this.deps.isHibernating?.(sessionId))
+      return { ok: false, error: 'no-screen' }
     const item = this.enqueue(sessionId, text, {
       fromSessionId,
       by,
@@ -305,7 +336,7 @@ export class PromptQueue {
   // são síncronos — ou o texto novo sai, ou o item já saiu e isto devolve false.
   replaceText(id: string, text: string): boolean {
     const item = this.find(id)
-    if (!item) return false
+    if (!item || this.sending.has(item)) return false
     // Sem o texto novo no banco, um kill entregaria o velho: quem chama faz outro item.
     if (!item.unpersisted && !this.persist(id, 'updateText', (st) => st.updateText(id, text))) {
       return false
@@ -317,7 +348,7 @@ export class PromptQueue {
 
   cancel(id: string): boolean {
     const item = this.find(id)
-    if (!item) return false
+    if (!item || this.sending.has(item)) return false
     this.finish(item, 'cancelled')
     return true
   }
@@ -477,13 +508,15 @@ export class PromptQueue {
   // casa pelo cc em que entraria (ccSessionId, que acompanha /clear) ou pelo da pane
   // (paneCc, com o qual o restore retoma). Os 'maybe-undelivered' só são
   // reapontados — continuam esperando o usuário.
-  onSessionLive(sessionId: string): void {
+  onSessionLive(sessionId: string, priorNativeIds?: string[]): void {
     const live = new Set(
       [this.ccSessionOf(sessionId), this.rowCcOf(sessionId)].filter((cc) => cc != null),
     )
-    if (live.size === 0) return
+    const native = new Set(priorNativeIds)
+    if (live.size === 0 && !native.size) return
     const mine = this.parked.filter(
       (i) =>
+        native.has(i.sessionId) ||
         (i.ccSessionId != null && live.has(i.ccSessionId)) ||
         (i.paneCc != null && live.has(i.paneCc)),
     )
@@ -581,7 +614,7 @@ export class PromptQueue {
     this.awaitingWork.delete(sessionId)
     if (this.shuttingDown) return
     if (this.rebinding.has(sessionId)) return
-    const mine = this.items.filter((i) => i.sessionId === sessionId)
+    const mine = this.items.filter((i) => i.sessionId === sessionId && !this.sending.has(i))
     if (mine.length === 0) return
     const redirect = this.deps.redirectOnExit?.(sessionId) ?? null
     if (!redirect) {
@@ -798,12 +831,12 @@ export class PromptQueue {
         this.onSessionExit(sessionId)
         return false
       }
-      const scan = await this.deps.screen(sessionId)
-      const verdict = deliveryVerdict(
-        this.deps.status(sessionId),
-        scan,
-        this.askingFor(sessionId, head.bypassAttention),
-      )
+      const chat = this.deps.nativeChat?.(sessionId)
+      const scan = chat ? null : await this.deps.screen(sessionId)
+      const asking = this.askingFor(sessionId, head.bypassAttention)
+      const status = this.deps.status(sessionId)
+      const verdict =
+        chat && !head.raw ? chatVerdict(status, asking) : deliveryVerdict(status, scan, asking)
       // A mensagem pode ter sido cancelada enquanto a tela era relida.
       if (!this.items.includes(head)) return false
       if (isHold(verdict)) {
@@ -834,6 +867,23 @@ export class PromptQueue {
       // boot conferem no transcript em que a mensagem entra agora.
       head.ccSessionId = this.ccSessionOf(sessionId) ?? head.ccSessionId
       if (!this.markDelivering(head, deliveringAt)) return false
+      if (chat) {
+        // turn/start is acknowledged directly. A lost response is ambiguous:
+        // let the user decide whether to resend, never retry automatically.
+        this.sending.add(head)
+        try {
+          await chat.send(head.text)
+        } catch {
+          this.items = this.items.filter((item) => item !== head)
+          this.unconfirmed({ item: head, deliveringAt, foundAt: null })
+          return false
+        } finally {
+          this.sending.delete(head)
+        }
+        this.deps.delivered?.(sessionId, head.fromSessionId, head.by)
+        this.finish(head, 'delivered')
+        return true
+      }
       this.write(sessionId, head.text, head.raw === true, head)
       const keepRow = this.deps.store != null && !head.ephemeral
       if (keepRow) {
@@ -994,7 +1044,7 @@ export class PromptQueue {
     const now = this.now()
     // Parados (restaurados, talvez-não-entregues) não expiram. Restaurado que não
     // sai em PROMPT_TTL_MS com a conversa viva volta a pedir confirmação.
-    for (const item of this.items.filter((i) => i.expiresAt <= now)) {
+    for (const item of this.items.filter((i) => i.expiresAt <= now && !this.sending.has(i))) {
       if (item.restored) {
         this.markNeedsConfirmation(item)
         this.publish()

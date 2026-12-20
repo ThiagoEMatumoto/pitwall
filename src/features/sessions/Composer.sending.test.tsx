@@ -20,6 +20,26 @@ vi.mock('@/features/quick-composer/quick-composer-store', () => ({ useSendTarget
 import { Composer } from './Composer'
 
 describe('Composer — estado de envio', () => {
+  it('keeps the draft until the Codex terminal becomes visible and the user submits again', async () => {
+    const onSend = vi.fn(async () => {})
+    const chat = render(
+      <Composer sessionId="codex" onSend={onSend} sendBlockedReason="Abra o terminal para enviar" />,
+    )
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'review' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Inserir sem enviar' })).toBeNull()
+    chat.rerender(<Composer sessionId="codex" onSend={onSend} onInsert={vi.fn()} />)
+    expect(onSend).not.toHaveBeenCalled()
+    expect(box).toHaveValue('review')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    })
+    expect(onSend).toHaveBeenCalledWith('review')
+    expect(box).toHaveValue('')
+  })
+
   it('vazio não envia; durante o envio mostra "Enviando" e não duplica', async () => {
     let release!: () => void
     const onSend = vi.fn(() => new Promise<void>((r) => (release = r)))

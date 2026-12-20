@@ -15,7 +15,10 @@ Object.assign(window, {
             get: (_t2, prop) => (input: { ccSessionId?: string } | undefined) => {
               if (ns === 'sessions' && prop === 'resume') {
                 resumed.push(input!.ccSessionId!)
-                return Promise.resolve({ id: 'sess-new', ccSessionId: input!.ccSessionId })
+                return Promise.resolve({
+                  session: { id: 'sess-new', ccSessionId: input!.ccSessionId, provider: 'claude' },
+                  reattached: false,
+                })
               }
               if (typeof prop === 'string' && prop.startsWith('on')) return () => {}
               return Promise.resolve()

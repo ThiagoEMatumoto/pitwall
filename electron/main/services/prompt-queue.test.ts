@@ -80,7 +80,7 @@ function setup(opts: { screen?: Screen; status?: LiveStatus; mirrored?: boolean 
   const show = (screen: Screen) => {
     state.scan = SCANS[screen]
   }
-  return { queue, state, writes, deliveries, authors, snapshots, show }
+  return { queue, state, writes, deliveries, authors, snapshots, show, deps }
 }
 
 it('as capturas reais dão o shape esperado pelo gate', () => {
@@ -497,5 +497,51 @@ describe('PromptQueue — envio para qualquer sessão', () => {
     show('placeholder')
     await vi.advanceTimersByTimeAsync(POLL_MS + 10)
     expect(writes).toEqual([`${SID}:oi`])
+  })
+})
+
+describe('Codex app-server', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+  it('reattaches only to the resumed native conversation and never retries uncertain turns', async () => {
+    const { queue, state, deps, writes } = setup({ mirrored: false, status: 'working' })
+    const send = vi.fn(async () => {
+      throw new Error('lost response')
+    })
+    deps.nativeChat = () => ({ send })
+    await queue.send({ sessionId: SID, text: 'next', when: 'on-idle' })
+    queue.onSessionExit(SID)
+    state.status = 'idle'
+    queue.onSessionLive('different', ['other'])
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(send).not.toHaveBeenCalled()
+    queue.onSessionLive('resumed', [SID])
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(queue.snapshot().items).toMatchObject([
+      { sessionId: 'resumed', recovery: 'maybe-undelivered' },
+    ])
+    expect(writes).toEqual([])
+  })
+
+  it('holds at approval and starts exactly one turn when idle, without PTY input', async () => {
+    const { queue, state, deps, writes, deliveries } = setup({ mirrored: false, status: 'waiting' })
+    const send = vi.fn(async () => {})
+    deps.nativeChat = () => ({ send })
+    const input = { sessionId: SID, text: 'next', when: 'now' } as const
+    expect(await queue.send(input)).toEqual({ ok: false, error: 'menu-open' })
+    expect(await queue.send({ ...input, when: 'on-idle' })).toMatchObject({
+      delivered: false,
+      queued: { heldReason: 'menu-open' },
+    })
+    state.status = 'working'
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(send).not.toHaveBeenCalled()
+    state.status = 'idle'
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith('next')
+    expect(deliveries).toHaveLength(1)
+    expect(writes).toEqual([])
   })
 })

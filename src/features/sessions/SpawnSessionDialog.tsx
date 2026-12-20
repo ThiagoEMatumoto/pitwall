@@ -17,6 +17,7 @@ import {
   type RepoSessionDefaults,
 } from '@/lib/session-prefs-store'
 import type { OpenSessionOptions, PaneMode } from '@/store/appStore'
+import { CodexModePicker, CodexModelPicker, useCodexSpawnOptions } from './CodexSpawnOptions'
 import { PERMISSION_OPTIONS } from './permission-modes'
 import { MODEL_OPTIONS, EFFORT_OPTIONS, ADVISOR_OPTIONS } from './spawn-options'
 import { WORK_MODE_PRESETS } from './work-mode-presets'
@@ -111,10 +112,9 @@ export function SpawnSessionDialog({
   const [saveAsRepoDefault, setSaveAsRepoDefault] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   // A permissão do Codex é independente dos presets (assíncronos) do Claude.
-  const [codexPermission, setCodexPermission] = useState<'default' | 'plan' | null>(null)
-  const activePermission = isCodex
-    ? codexPermission ?? (permission === 'plan' ? 'plan' : 'default')
-    : permission
+  const codex = useCodexSpawnOptions(open, isCodex, repo.id)
+  const [codexPermission, setCodexPermission] = useState<'default' | 'plan'>('default')
+  const activePermission = isCodex ? codexPermission : permission
   const childSelected = !isCodex && asChild
 
   function applyDefaults(d: RepoSessionDefaults) {
@@ -169,7 +169,7 @@ export function SpawnSessionDialog({
     setChildTask('')
     setMotherSessionId(null)
     setProvider('claude')
-    setCodexPermission(null)
+    setCodexPermission('default')
     // Pré-preenche modelo + effort + permissão + advisor: override do repo
     // (app_prefs session.defaults.<repoId>) > defaults globais (Settings).
     void Promise.all([
@@ -255,12 +255,19 @@ export function SpawnSessionDialog({
       return
     }
     if (isCodex) {
+      if (!codex.ready) return
+      codex.saveDefaults()
       onConfirm({
         name: name.trim() || undefined,
         featureId,
         permissionMode: activePermission,
         provider: 'codex',
-        paneMode: 'terminal',
+        paneMode: codex.paneMode,
+        ...(codex.native && {
+          codexNative: true,
+          model: codex.model?.id,
+          codexEffort: codex.effort,
+        }),
       })
       onClose()
       return
@@ -298,43 +305,50 @@ export function SpawnSessionDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={confirm} disabled={childSelected && !childTask.trim()}>
+          <Button
+            onClick={confirm}
+            disabled={isCodex ? !codex.ready : childSelected && !childTask.trim()}
+          >
             {confirmingBypass ? 'Confirmar bypass' : childSelected ? 'Abrir como filha' : 'Abrir'}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-g4">
-        <div>
-          <label className="mb-g1 block text-caption text-text-dim">Agente</label>
-          <div
-            data-testid="spawn-provider"
-            role="group"
-            aria-label="Agente"
-            className="inline-flex overflow-hidden rounded-control border border-border"
-          >
-            {PROVIDER_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                data-provider={opt.value}
-                aria-pressed={provider === opt.value}
-                onClick={() => pickProvider(opt.value)}
-                className={`px-g3 py-g1 text-caption transition ${
-                  provider === opt.value
-                    ? 'bg-surface-2 text-accent'
-                    : 'text-text-dim hover:bg-surface hover:text-text'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          {isCodex && (
-            <div className="mt-g1 text-caption text-text-dim">
-              Abre no terminal. Se o Codex pedir, confira a pasta e confirme a confiança para
-              continuar. Após a primeira mensagem, use Chat para ler a conversa ou Retomar Codex na barra lateral ao encerrar.
+        <div className="flex flex-wrap gap-x-g4 gap-y-g1">
+          <div>
+            <label className="mb-g1 block text-caption text-text-dim">Agente</label>
+            <div
+              data-testid="spawn-provider"
+              role="group"
+              aria-label="Agente"
+              className="inline-flex overflow-hidden rounded-control border border-border"
+            >
+              {PROVIDER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  data-provider={opt.value}
+                  aria-pressed={provider === opt.value}
+                  onClick={() => pickProvider(opt.value)}
+                  className={`px-g3 py-g1 text-caption transition ${
+                    provider === opt.value
+                      ? 'bg-surface-2 text-accent'
+                      : 'text-text-dim hover:bg-surface hover:text-text'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
+          </div>
+          {isCodex && <CodexModePicker options={codex} />}
+          {isCodex && (
+            <p className="w-full text-caption text-text-dim">
+              {codex.native
+                ? 'Envie mensagens, interrompa turnos e revise pedidos de aprovação no Pitwall.'
+                : 'Use a CLI do Codex. Se ela pedir, confira a pasta antes de confirmar a confiança.'}
+            </p>
           )}
         </div>
 
@@ -410,6 +424,8 @@ export function SpawnSessionDialog({
             )}
           </div>
         )}
+
+        {isCodex && codex.native && <CodexModelPicker options={codex} />}
 
         {!isCodex && (
           <div className="flex flex-wrap gap-g4">
@@ -527,7 +543,20 @@ export function SpawnSessionDialog({
           )}
         </div>
 
-        {!isCodex && (
+        {isCodex ? (
+          <label className="flex cursor-pointer items-center gap-g2 text-caption text-text-dim">
+            <input
+              type="checkbox"
+              data-testid="spawn-codex-defaults"
+              checked={codex.save}
+              onChange={(e) => codex.setSave(e.target.checked)}
+              className="size-g3 accent-accent"
+            />
+            {codex.native
+              ? 'Salvar modo, modelo e esforço do Codex para este repo'
+              : 'Usar o Terminal por padrão com o Codex neste repo'}
+          </label>
+        ) : (
           <div className="flex flex-wrap items-center justify-between gap-g2">
             <label className="flex cursor-pointer items-center gap-g2 text-caption text-text-dim">
               <input

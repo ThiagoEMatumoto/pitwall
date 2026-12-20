@@ -34,7 +34,7 @@ export const PROVIDER_SUPPORTS: Record<AgentProviderId, ProviderSupports> = {
 
 export const PROVIDER_LABELS: Record<AgentProviderId, string> = {
   claude: 'Claude Code',
-  codex: 'Codex (experimental)',
+  codex: 'Codex',
 }
 
 // Rótulo curto do badge (aba, strip, cartão do mapa).

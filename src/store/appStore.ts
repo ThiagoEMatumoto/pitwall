@@ -71,6 +71,8 @@ export type PaneMode = 'terminal' | 'chat'
 // A escolha acompanha este pedido, inclusive quando dois diálogos são
 // confirmados em sequência. O mapa abre sem pane e não altera o próximo pedido.
 export interface OpenSessionOptions {
+  codexNative?: boolean
+  codexEffort?: string
   provider: AgentProviderId
   featureId?: string
   name?: string
@@ -624,7 +626,7 @@ async function restoreCodexPane(snap: Extract<PaneSnapshot, { provider: 'codex' 
     projectName,
     projectIcon,
     projectColor: projectColor ?? null,
-    mode: 'terminal',
+    mode: session.codexNative ? 'chat' : 'terminal',
     session,
   }
   useAppStore.setState((s) =>
@@ -725,6 +727,7 @@ export function sessionFromLiveSession(
     startedAt: item.lastActivityAt ?? Date.now(),
     endedAt: null,
     provider: item.provider,
+    ...(item.codexNative ? { codexNative: true } : {}),
   }
 }
 
@@ -742,8 +745,9 @@ function paneFromLiveSession(item: LiveSessionInfo, paneId: string): ActivePane 
     projectName: item.projectName,
     projectIcon: item.projectIcon,
     projectColor: item.projectColor,
-    mode:
-      item.provider !== 'codex' && providerSupports(item.provider).chatView
+    mode: item.codexNative
+      ? 'chat'
+      : item.provider !== 'codex' && providerSupports(item.provider).chatView
         ? readPaneMode(item.ccSessionId)
         : 'terminal',
   }
@@ -1096,8 +1100,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     options = { provider: 'claude' },
   ) => {
     const { paneMode, ...spawn } = options
-    const chosenMode =
-      spawn.provider !== 'codex' && providerSupports(spawn.provider).chatView
+    const chosenMode = spawn.codexNative
+      ? 'chat'
+      : spawn.provider !== 'codex' && providerSupports(spawn.provider).chatView
         ? paneMode
         : 'terminal'
     // O spawn do processo acontece aqui, no clique — não no mount do Terminal.
@@ -1157,7 +1162,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   openSiblingSession: (pane) => {
     const options: OpenSessionOptions | undefined =
       pane.session.provider === 'codex'
-        ? { provider: 'codex', permissionMode: pane.codexPermission ?? 'plan' }
+        ? {
+            provider: 'codex',
+            ...(pane.session.codexNative ? { codexNative: true } : {}),
+            permissionMode: pane.codexPermission ?? 'plan',
+          }
         : undefined
     return get().openSession(
       pane.repo,
@@ -1227,6 +1236,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setPaneMode: (paneId, mode) => {
+    if (get().panes.find((p) => p.paneId === paneId)?.session.codexNative) return
     set((s) => ({
       panes: s.panes.map((p) => (p.paneId === paneId ? { ...p, mode } : p)),
     }))
@@ -1678,7 +1688,7 @@ function adoptLiveSession(paneId: string, session: Session): void {
       panes: panes.map((p) => {
         if (p.paneId !== paneId || !p.dormant) return p
         const { dormant: _dormant, restoreError: _error, dormantReason: _reason, ...awake } = p
-        return { ...awake, session }
+        return { ...awake, session, mode: session.codexNative ? 'chat' : awake.mode }
       }),
     })
   }
