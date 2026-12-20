@@ -1,3 +1,4 @@
+import { nativeActivity } from '../services/codex-native'
 // LiveSessionInfo de uma sessão SEM id nativo (Codex): nada de transcript nem
 // índice de PIDs — status pela PTY (ptyStatusFor) e nome pelo título da linha.
 // O campo ccSessionId carrega o sessions.id: é a chave com que o batch global
@@ -16,6 +17,7 @@ export function livePtySessionInfo(sessionId: string, row: PtyOnlyRow): LiveSess
     ...row,
     cc_session_id: sessionId,
   })
+  const native = nativeActivity(sessionId)
   return {
     id: sessionId,
     ccSessionId: sessionId,
@@ -28,6 +30,7 @@ export function livePtySessionInfo(sessionId: string, row: PtyOnlyRow): LiveSess
     projectColor,
     lastActivityAt: ptyManager.getActivitySample(sessionId)?.lastByteAt ?? null,
     lastText: null,
+    ...(native ? { codexNative: true, ...native } : {}),
     isResumable: false,
     titleSource: row.session_title_source,
     cwd: null,

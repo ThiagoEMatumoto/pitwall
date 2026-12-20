@@ -130,3 +130,39 @@ it('resolves a stale workspace ID only within its original Codex conversation', 
     /já está aberta/,
   )
 })
+
+it('binds native resume to the server id and never falls back to a terminal in the same directory', async () => {
+  const id = randomUUID()
+  add(id)
+  await write(id)
+  const save = (threadId: string | null, codexEmpty = false) =>
+    db.prepare('UPDATE sessions SET launch_json=?, spawn_args=? WHERE id=?').run(
+      JSON.stringify({
+        codexOrigin: { session: id, started },
+        codexThreadId: threadId,
+        codexEmpty,
+      }),
+      JSON.stringify({
+        cwd: home,
+        codexNative: true,
+        codexEffort: 'high',
+        model: 'codex-test',
+        permissionMode: 'plan',
+      }),
+      id,
+    )
+  save(null)
+  await expect(codexResumeTarget(id, () => false)).rejects.toThrow()
+  const threadId = randomUUID()
+  save(threadId, true)
+  expect(await codexResumeTarget(id, () => false, 'workspace')).toMatchObject({ empty: true })
+  save(threadId)
+  expect((await codexResumeTarget(id, () => false, 'workspace')).empty).toBe(false)
+  expect(await codexResumeTarget(id, () => false)).toMatchObject({
+    threadId,
+    args: { codexNative: true, codexEffort: 'high', model: 'codex-test', permissionMode: 'plan' },
+  })
+  expect(await codexHistory(() => false)).toMatchObject([{ sessionId: id, available: true }])
+  expect(await codexTranscriptPath(id)).toBeNull()
+  await expect(codexResumeTarget(id, () => true)).rejects.toThrow()
+})

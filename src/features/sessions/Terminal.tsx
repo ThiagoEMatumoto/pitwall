@@ -31,6 +31,7 @@ import { useAutoSummary } from './voice/useAutoSummary'
 import { useSummarizeNow } from './voice/useSummarizeNow'
 import { useVoiceRecorder } from './voice/useVoiceRecorder'
 import { stopSpeaking } from './voice/useVoiceSpeaker'
+import { CodexNativeChat } from './chat/CodexNativeChat'
 import { CodexChatView } from './chat/CodexChatView'
 import { ChatView, type ChatViewHandle } from './chat/ChatView'
 import {
@@ -214,6 +215,7 @@ export function Terminal(props: Props) {
   const blocked = leaseBlocks(owner, props.leaseHost)
   useCloseOnExitWhileLeased(props.session.id, blocked, props.onClose, props.leaseHost)
   if (blocked) return <LeasedPlaceholder host={props.leaseHost} owner={owner!} />
+  if (props.session.codexNative) return <CodexNativeChat key={props.session.id} {...props} />
   return <TerminalHost {...props} />
 }
 
@@ -321,7 +323,13 @@ function TerminalHost({
   // A leitura do chat é independente do suporte aos menus da TUI do Claude.
   const caps = providerSupports(session.provider)
   const mode: PaneMode = caps.chatView ? requestedMode : 'terminal'
-  const { exited, exitCode, error, write, resize, setDataHandler } = useSession(session.id)
+  const { exited, exitCode, error, write: writePty, resize, setDataHandler } = useSession(session.id)
+  const legacyChat = mode === 'chat' && session.provider === 'codex'
+  // A hidden Codex TUI may be asking for permission. Guard even callbacks
+  // installed once by xterm so a mode change cannot submit that prompt.
+  const write = useStableCallback((data: string) =>
+    legacyChat ? Promise.resolve() : writePty(data),
+  )
   const linkedChild = useIsLinkedChild(session.id)
   const hostRef = useRef<HTMLDivElement>(null)
   const xtermRef = useRef<Xterm | null>(null)
@@ -886,11 +894,15 @@ function TerminalHost({
   // Resolvem só quando o PTY aceitou as escritas: o Composer limpa o rascunho
   // durável depois disso, nunca antes.
   async function insertPrompt(text: string): Promise<void> {
+    if (legacyChat) throw new Error('Codex terminal hidden')
     const bracketed = xtermRef.current?.modes.bracketedPasteMode ?? true
     await write(buildPromptBytes(text, bracketed))
   }
   async function sendPrompt(text: string): Promise<void> {
     await insertPrompt(text)
+    if (session.provider === 'codex' && modeRef.current === 'chat') {
+      throw new Error('Codex terminal hidden')
+    }
     await write('\r')
     // Eco otimista: em modo chat, a bolha do usuário aparece na hora; o ChatView
     // a reconcilia quando o transcript de disco alcança (ver chat-logic).
@@ -945,7 +957,7 @@ function TerminalHost({
     setTitle(next)
     setTitleSource('manual')
     void sessionsApi.rename(session.id, next)
-    if (!canRename) return
+    if (!canRename || session.provider === 'codex') return
     const notice = terminalWriteBlockedNotice(readTuiMenu(), 'rename')
     if (notice) showToast({ title: 'Sessão renomeada', body: notice })
     else write('\x15/rename ' + next + '\r')
@@ -1796,10 +1808,12 @@ function TerminalHost({
           ccSessionId={ccSessionId}
           ref={composerRef}
           onSend={send}
-          onInsert={insert}
+          inputLabel={session.provider === 'codex' ? 'Escreva um prompt para o Codex' : undefined}
+          sendBlockedReason={legacyChat ? 'Abra o terminal para enviar' : undefined}
+          onInsert={legacyChat ? undefined : insert}
           // Modelo Warp: o composer encaminha teclas de controle/navegação direto pro
           // PTY (write escreve no pty, fora do xterm display-only).
-          onForwardKey={write}
+          onForwardKey={legacyChat ? undefined : write}
           readMenu={reparseMenu}
           readPicker={reparsePicker}
           readCliDraft={readDraft}
@@ -1808,7 +1822,7 @@ function TerminalHost({
           // Recolher o dock só faz sentido no modo terminal (em chat o dock é completo).
           collapsible={mode === 'terminal' && composer === 'full'}
           compact={composer === 'compact'}
-          toolbar={toolbar}
+          toolbar={legacyChat ? null : toolbar}
         />
       )}
 

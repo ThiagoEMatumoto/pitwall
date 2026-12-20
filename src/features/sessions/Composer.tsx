@@ -69,11 +69,12 @@ interface Props {
   // conversa. Sem nenhum dos dois o rascunho fica só em memória.
   paneId?: string | null
   ccSessionId?: string | null
-  // Injeta o texto no input do claude E submete (Enter). Resolve quando o PTY
-  // aceitou a escrita; rejeita se falhou — o rascunho só é limpo no resolve.
+  // Clear the draft only after the destination confirms the prompt.
   onSend: (text: string) => Promise<void>
+  sendBlockedReason?: string
+  inputLabel?: string
   // Injeta o texto SEM submeter (usuário revisa antes do Enter). Mesmo contrato.
-  onInsert: (text: string) => Promise<void>
+  onInsert?: (text: string) => Promise<void>
   // Encaminha uma sequência ANSI crua direto pro PTY (modelo Warp: o xterm é
   // display-only e o composer dirige a TUI do claude — setas, Ctrl+C, Esc, etc).
   onForwardKey?: (seq: string) => void
@@ -158,6 +159,8 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
     paneId = null,
     ccSessionId = null,
     onSend,
+    sendBlockedReason,
+    inputLabel,
     onInsert,
     onForwardKey,
     readMenu,
@@ -640,7 +643,7 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
 
   function submit() {
     const value = text
-    if (sending || value.trim().length === 0) return
+    if (sendBlockedReason || sending || value.trim().length === 0) return
     // @palavra que não é sessão viva (@Makefile, @src) é menção do próprio claude.
     if (parsed.kind === 'no-match') return void sendHere(value)
     if (parsed.kind === 'ambiguous') {
@@ -683,7 +686,7 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
 
   async function insertOnly() {
     const value = text
-    if (sending || value.trim().length === 0) return
+    if (!onInsert || sendBlockedReason || sending || value.trim().length === 0) return
     const blocked =
       insertBlockedNotice(readMenu?.() ?? null) ?? pickerBlockedNotice(readPicker?.() ?? null)
     if (blocked) return setRouteNotice(blocked)
@@ -845,7 +848,10 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 }}
                 rows={compact ? 1 : 2}
                 placeholder=""
-                aria-label="Escreva um prompt — vai pro mesmo claude. Vazio: setas/Esc/Ctrl+C dirigem a TUI."
+                aria-label={
+                  inputLabel ??
+                  'Escreva um prompt — vai pro mesmo claude. Vazio: setas/Esc/Ctrl+C dirigem a TUI.'
+                }
                 className={`max-h-g48 ${compact ? 'min-h-[22px]' : 'min-h-[44px]'} w-full resize-none overflow-auto border-0 bg-transparent p-0 font-ui text-body text-[var(--color-text)] outline-none`}
                 onKeyDown={(e) => {
                   // Não deixa atalhos globais/terminal interceptarem enquanto compõe.
@@ -921,13 +927,13 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
               <div className="flex shrink-0 items-center gap-g1">
               {/* Inserir é ação secundária: ícone com tooltip ao lado do Enviar,
                   não um rótulo solto embaixo dele. */}
-              {!compact && (
+              {!compact && onInsert && (
                 <IconButton
                   variant="ghost"
                   size="sm"
                   onClick={() => void insertOnly()}
                   label="Inserir sem enviar"
-                  title="Inserir sem enviar: põe o texto no prompt do claude para você revisar e apertar Enter"
+                  title="Inserir sem enviar: põe o texto no terminal para você revisar e apertar Enter"
                   icon={<Icon as={TextCursorInput} size={13} />}
                 />
               )}
@@ -936,8 +942,8 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
                 size="sm"
                 onClick={submit}
                 label={sending ? 'Enviando' : 'Enviar'}
-                title={hint}
-                disabled={sending || text.trim().length === 0}
+                title={sendBlockedReason ?? hint}
+                disabled={!!sendBlockedReason || sending || text.trim().length === 0}
                 aria-busy={sending}
                 icon={
                   <Icon

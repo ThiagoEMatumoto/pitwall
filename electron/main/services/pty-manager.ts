@@ -1,3 +1,4 @@
+import { nativeCodex, nativeSessions } from './codex-native'
 import { spawn, IPty } from 'node-pty'
 import { EventEmitter } from 'node:events'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -47,6 +48,7 @@ export interface PtySizeEvent {
 }
 
 interface PtyEvents {
+  'native-ready': (e: { sessionId: string; prior: string[] }) => void
   spawn: (e: PtySizeEvent) => void
   resize: (e: PtySizeEvent) => void
   data: (e: PtyDataEvent) => void
@@ -120,7 +122,7 @@ class PtyManager extends TypedEmitter {
   private pending = new Map<string, PendingSpawn>()
 
   spawn(opts: SpawnOptions): void {
-    if (this.ptys.has(opts.sessionId) || this.pending.has(opts.sessionId)) {
+    if (this.isRunning(opts.sessionId)) {
       throw new Error(`session ${opts.sessionId} already running`)
     }
 
@@ -302,7 +304,7 @@ class PtyManager extends TypedEmitter {
 
   // null = PTY desconhecida (nunca spawnada aqui ou já encerrada).
   getLastIoAt(sessionId: string): number | null {
-    return this.lastIoAt.get(sessionId) ?? null
+    return nativeCodex(sessionId)?.state.activityAt ?? this.lastIoAt.get(sessionId) ?? null
   }
 
   getBacklog(sessionId: string): string {
@@ -337,6 +339,7 @@ class PtyManager extends TypedEmitter {
   }
 
   kill(sessionId: string): void {
+    nativeCodex(sessionId)?.close()
     if (this.pending.delete(sessionId)) {
       // Como a saída de uma PTY morta, chega depois do kill.
       queueMicrotask(() => this.emit('exit', { sessionId, exitCode: 0, signal: null }))
@@ -355,6 +358,7 @@ class PtyManager extends TypedEmitter {
   }
 
   killAll(): void {
+    for (const { client } of nativeSessions.values()) client.close()
     for (const pty of this.ptys.values()) {
       this.killed.add(pty)
       pty.kill()
@@ -380,20 +384,21 @@ class PtyManager extends TypedEmitter {
   }
 
   isRunning(sessionId: string): boolean {
-    return this.ptys.has(sessionId) || this.pending.has(sessionId)
+    return nativeSessions.has(sessionId) || this.ptys.has(sessionId) || this.pending.has(sessionId)
   }
 
   runningIds(): string[] {
-    return [...this.ptys.keys(), ...this.pending.keys()]
+    return [...this.ptys.keys(), ...this.pending.keys(), ...nativeSessions.keys()]
   }
 
   // pid da PTY. No Linux é o próprio claude (o wrapper faz exec); no Windows é o
   // shell que o lançou, e por isso não casa com o pid de ~/.claude/sessions.
   getPid(sessionId: string): number | null {
-    return this.ptys.get(sessionId)?.pid ?? null
+    return nativeCodex(sessionId)?.pid ?? this.ptys.get(sessionId)?.pid ?? null
   }
 
   sessionIdByPid(pid: number): string | null {
+    for (const [id, { client }] of nativeSessions) if (client.pid === pid) return id
     for (const [sessionId, pty] of this.ptys) if (pty.pid === pid) return sessionId
     return null
   }

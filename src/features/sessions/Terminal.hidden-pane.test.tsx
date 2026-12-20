@@ -23,6 +23,7 @@ const h = vi.hoisted(() => {
     activityListeners: new Set<(a: unknown) => void>(),
     backlog: Promise.resolve('') as Promise<string>,
     intersect: null as ((entries: { isIntersecting: boolean }[]) => void) | null,
+    composer: null as React.ComponentProps<typeof import('./Composer').Composer> | null,
     chatProps: null as { tuiMenu: { kind: string } | null; paused?: boolean } | null,
     chatRenders: [] as { kind: string | null; paused: boolean }[],
     term: null as import('@xterm/headless').Terminal | null,
@@ -33,7 +34,7 @@ const h = vi.hoisted(() => {
       exited: false,
       exitCode: null,
       error: null,
-      write: () => {},
+      write: vi.fn(async (_data: string) => {}),
       kill: () => {},
       resize: () => {},
       setDataHandler: (handler: ((data: string) => void) | null) => {
@@ -43,6 +44,7 @@ const h = vi.hoisted(() => {
   }
   const sessions: Record<string, unknown> = {
     getBacklog: () => state.backlog,
+    codexMessages: async () => [],
     onActivity: (cb: (a: unknown) => void) => {
       state.activityListeners.add(cb)
       return () => state.activityListeners.delete(cb)
@@ -147,7 +149,8 @@ vi.mock('./voice/SummaryChip', () => ({ SummaryChip: () => null }))
 vi.mock('./Composer', async () => {
   const { forwardRef } = await import('react')
   return {
-    Composer: forwardRef(function Composer(p: { toolbar?: React.ReactNode }) {
+    Composer: forwardRef(function Composer(p: NonNullable<typeof h.composer>) {
+      h.composer = p
       return <>{p.toolbar}</>
     }),
   }
@@ -681,6 +684,39 @@ describe('Terminal: activity que só muda texto e hora', () => {
 
     emit({ status: 'idle', lastText: 'texto 9', lastActivityAt: 109 })
     expect(hostRenders()).toBeGreaterThan(before)
+  })
+
+  it('never sends keys to a hidden Codex TUI, even when switching during paste', async () => {
+    const codex = { id: 'cx1', repoId: 'r1', provider: 'codex' } as Session
+    const pane = (mode: 'terminal' | 'chat') => (
+      <Terminal
+        session={codex}
+        repoLabel="web"
+        repoPath="/tmp"
+        projectName="p"
+        mode={mode}
+        onClose={() => {}}
+      />
+    )
+    const view = render(pane('terminal'))
+    await settle(SETTLED_MS)
+    h.session.write.mockClear()
+    const forward = h.composer!.onForwardKey!
+    const sent = h.composer!.onSend('review')
+    view.rerender(pane('chat'))
+    await expect(sent).rejects.toThrow()
+    expect(h.session.write).toHaveBeenCalledTimes(1)
+    expect(h.session.write).toHaveBeenCalledWith(expect.stringContaining('review'))
+    expect(h.composer!.sendBlockedReason).toBeTruthy()
+    expect(h.composer!.onInsert).toBeUndefined()
+    expect(h.composer!.onForwardKey).toBeUndefined()
+    forward('\r')
+    await expect(h.composer!.onSend('hidden')).rejects.toThrow()
+    expect(h.session.write).toHaveBeenCalledTimes(1)
+    view.rerender(pane('terminal'))
+    expect(h.composer!.sendBlockedReason).toBeUndefined()
+    await h.composer!.onSend('visible')
+    expect(h.session.write).toHaveBeenLastCalledWith('\r')
   })
 
   it('Codex: o tick do liveSessions não re-renderiza o TerminalHost; o HUD segue o status', async () => {

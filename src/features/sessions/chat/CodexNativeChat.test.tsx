@@ -1,0 +1,225 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { CodexNativeState } from '../../../../shared/codex-native'
+import type { Session } from '../../../../shared/types/ipc'
+
+const api = vi.hoisted(() => {
+  const inert = new Proxy(
+    {},
+    {
+      get: (_, key: string) => (key.startsWith('on') ? () => () => {} : async () => null),
+    },
+  )
+  const listeners = new Set<(id: string) => void>()
+  const sessions = {
+    codexNativeState: vi.fn<() => Promise<CodexNativeState | null>>(),
+    onCodexNativeChanged: (listener: (id: string) => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    codexSend: vi.fn(async () => {}),
+    codexInterrupt: vi.fn(async () => {}),
+    codexAnswer: vi.fn(async () => {}),
+    write: vi.fn(),
+  }
+  Object.assign(window, {
+    api: new Proxy(
+      { sessions: Object.assign(Object.create(inert), sessions) },
+      {
+        get: (target, key) => Reflect.get(target, key) ?? inert,
+      },
+    ),
+  })
+  return { ...sessions, listeners }
+})
+vi.mock('@xterm/xterm', () => ({ Terminal: class {} }))
+vi.mock('@xterm/addon-webgl', () => ({ WebglAddon: class {} }))
+vi.mock('@/features/quick-composer/quick-composer-store', () => ({ useSendTargets: () => [] }))
+vi.mock('@/components/ui/MarkdownViewer', () => ({
+  MarkdownViewer: ({ content }: { content: string }) => <p>{content}</p>,
+}))
+vi.mock('../useSessionFeature', () => ({ useSessionFeature: () => null }))
+vi.mock('../useSession', () => ({
+  useSession: () => {
+    throw new Error('unexpected PTY')
+  },
+}))
+vi.mock('../BatonDialog', () => ({ BatonDialog: () => null }))
+vi.mock('../SessionHeader', () => ({
+  SessionHeader: ({ onToggleMode }: { onToggleMode?: () => void }) =>
+    onToggleMode ? <button>Terminal</button> : null,
+}))
+import { Terminal } from '../Terminal'
+
+const session: Session = {
+  id: 'native',
+  provider: 'codex',
+  codexNative: true,
+  title: null,
+  titleSource: null,
+  ccSessionId: null,
+  paneId: null,
+  repoId: null,
+  status: 'running',
+  startedAt: 0,
+  endedAt: null,
+}
+const idle: CodexNativeState = {
+  status: 'idle',
+  model: 'demo-model',
+  messages: [{ role: 'user', text: 'Olá' }],
+  approvals: [],
+  error: null,
+  activityAt: 1,
+}
+function pane(chrome: 'full' | 'bare' = 'full') {
+  return (
+    <Terminal
+      session={session}
+      mode="terminal"
+      chrome={chrome}
+      repoLabel="repo"
+      repoPath="/tmp"
+      projectName="demo"
+      onClose={vi.fn()}
+      onToggleMode={vi.fn()}
+    />
+  )
+}
+async function update(state: CodexNativeState, id = session.id) {
+  api.codexNativeState.mockResolvedValue(state)
+  await act(async () => {
+    for (const listener of api.listeners) listener(id)
+  })
+}
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.codexNativeState.mockResolvedValue(idle)
+})
+
+it('shows measured tokens and the actual Codex context window when reported', async () => {
+  render(pane())
+  await screen.findByText('Olá')
+  await update({ ...idle, usage: { total: 8020, output: 20, context: 420, limit: 10000 } })
+  expect(screen.getByText('8.0k tokens · 4% de contexto')).toBeVisible()
+})
+
+it('opens in chat even when the host requests a terminal, and sends a native turn', async () => {
+  const view = render(pane())
+  expect(await screen.findByText('Olá')).toBeVisible()
+  expect(screen.getByTestId('session-pane')).toHaveAttribute('data-pane-mode', 'chat')
+  expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Inserir sem enviar' })).toBeNull()
+  const box = screen.getByRole('textbox')
+  fireEvent.change(box, { target: { value: 'revisar alterações' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+  await waitFor(() => expect(box).toHaveValue(''))
+  expect(api.codexSend).toHaveBeenCalledWith('native', 'revisar alterações')
+  expect(api.write).not.toHaveBeenCalled()
+  view.unmount()
+  expect(api.listeners.size).toBe(0)
+})
+
+it.each(['accept', 'decline'] as const)(
+  'requires an explicit decision for a specific approval (%s)',
+  async (decision) => {
+    render(pane('bare'))
+    await screen.findByText('Olá')
+    expect(screen.getByText('demo-model')).toBeVisible()
+    await update({
+      ...idle,
+      status: 'waiting',
+      approvals: [
+        {
+          kind: decision === 'accept' ? 'command' : 'file',
+          id: 'request-1',
+          detail: 'demo action',
+          reason: 'Rodar a suíte',
+          cwd: '/tmp/demo',
+        },
+      ],
+    })
+    expect(screen.getByText('demo action')).toBeVisible()
+    expect(screen.getByText(/Rodar a suíte/)).toBeVisible()
+    expect(screen.getByText(/\/tmp\/demo/)).toBeVisible()
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'aguardar' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(api.codexSend).not.toHaveBeenCalled()
+    expect(api.codexAnswer).not.toHaveBeenCalled()
+    expect(box).toHaveValue('aguardar')
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: decision === 'accept' ? 'Permitir uma vez' : 'Recusar',
+        }),
+      )
+    })
+    expect(api.codexAnswer).toHaveBeenCalledWith('native', 'request-1', decision)
+    expect(api.write).not.toHaveBeenCalled()
+  },
+)
+
+it('ignores another session and interrupts a working turn without sending Ctrl+C', async () => {
+  render(pane('bare'))
+  await screen.findByText('Olá')
+  await update({ ...idle, status: 'working' }, 'other')
+  expect(screen.queryByRole('button', { name: 'Interromper' })).toBeNull()
+  await update({ ...idle, status: 'working' })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Interromper' }))
+  })
+  expect(api.codexInterrupt).toHaveBeenCalledWith('native')
+  expect(api.write).not.toHaveBeenCalled()
+})
+
+it('keeps an unsent draft and allows a retry after a rejected turn', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    api.codexSend.mockRejectedValueOnce(new Error('IPC error'))
+    render(pane())
+    await screen.findByText('Olá')
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'revisar' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    expect(await screen.findByText(/rascunho foi mantido/)).toBeVisible()
+    expect(box).toHaveValue('revisar')
+    expect(screen.queryByText(/IPC error/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+    await waitFor(() => expect(box).toHaveValue(''))
+    expect(api.codexSend).toHaveBeenCalledTimes(2)
+  } finally {
+    log.mockRestore()
+  }
+})
+
+it('disables stale approval actions on a read failure and keeps messages on exit', async () => {
+  render(pane())
+  await screen.findByText('Olá')
+  await update({
+    ...idle,
+    status: 'waiting',
+    approvals: [
+      {
+        kind: 'command',
+        id: 'request-2',
+        detail: 'ls',
+        reason: null,
+        cwd: null,
+      },
+    ],
+  })
+  api.codexNativeState.mockRejectedValueOnce(new Error('IPC error'))
+  await update(idle)
+  expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível atualizar')
+  expect(screen.getByRole('button', { name: 'Permitir uma vez' })).toBeDisabled()
+  const box = screen.getByRole('textbox')
+  fireEvent.change(box, { target: { value: 'draft' } })
+  api.codexNativeState.mockResolvedValueOnce(null)
+  await update(idle)
+  expect(screen.getByRole('alert')).toHaveTextContent('encerrada')
+  expect(box).toHaveValue('draft')
+  expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+  expect(screen.queryByTestId('codex-approval')).toBeNull()
+  expect(screen.getByRole('log')).toHaveTextContent('Olá')
+})
