@@ -110,3 +110,23 @@ it('retoma após meia-noite, mantém a política e impede duas instâncias da me
   ])
   expect(await codexResumeTarget(b, () => false)).toMatchObject({ threadId: thread, prior: [b, a] })
 })
+
+it('resolves a stale workspace ID only within its original Codex conversation', async () => {
+  const original = randomUUID()
+  const latest = randomUUID()
+  const other = randomUUID()
+  add(original)
+  add(latest, original)
+  add(other)
+  const { thread } = await write(original)
+  await write(other)
+  await expect(codexResumeTarget(original, () => false)).rejects.toThrow(/Atualize/)
+  expect(await codexResumeTarget(original, () => false, 'workspace')).toMatchObject({
+    threadId: thread,
+    row: { id: latest },
+    prior: [latest, original],
+  })
+  await expect(codexResumeTarget(original, (id) => id === latest, 'workspace')).rejects.toThrow(
+    /já está aberta/,
+  )
+})

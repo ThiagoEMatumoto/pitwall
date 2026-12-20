@@ -20,6 +20,9 @@ interface BootRow {
 // então zera no banco, para que getBootState (chamado pelo renderer já com o app
 // rodando) ainda enxergue o estado real do shutdown passado.
 let prevCleanShutdown = false
+// PTYs killed at shutdown can still trigger renderer saves after closeDb().
+// Keep the last user layout and avoid reopening the database for those events.
+let workspaceClosed = false
 
 function ensureRow(): void {
   getDb()
@@ -39,6 +42,7 @@ export function setWorkspaceRestoredHook(hook: (() => void) | null): void {
 }
 
 export function markWorkspaceRunning(): void {
+  workspaceClosed = false
   ensureRow()
   const row = getDb()
     .prepare('SELECT clean_shutdown FROM workspace_state WHERE id = 1')
@@ -53,6 +57,7 @@ export function previousShutdownWasClean(): boolean {
 }
 
 export function markWorkspaceCleanShutdown(): void {
+  workspaceClosed = true
   getDb().prepare('UPDATE workspace_state SET clean_shutdown = 1 WHERE id = 1').run()
 }
 
@@ -75,11 +80,11 @@ export function registerWorkspaceIpc(): void {
   })
 
   ipcMain.handle('workspace:save-panes', (_e, { panes }: { panes: PaneSnapshot[] }) => {
-    saveOpenPanes(getDb(), panes)
+    if (!workspaceClosed) saveOpenPanes(getDb(), panes)
   })
 
   ipcMain.handle('workspace:save-layout', (_e, { layout }: { layout: string | null }) => {
-    saveDockLayout(getDb(), layout)
+    if (!workspaceClosed) saveDockLayout(getDb(), layout)
   })
 
   // O restore spawna as sessões assim que recebe isto: esperar o probe do boot

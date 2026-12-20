@@ -1494,11 +1494,11 @@ export function registerSessionIpc(): void {
   ipcMain.handle('sessions:codex-messages', (_e, id: string) => readCodexMessages(id))
   ipcMain.handle('sessions:codex-history', () => codexHistory((id) => ptyManager.isRunning(id)))
   const resumingCodex = new Set<string>()
-  ipcMain.handle('sessions:resume-codex', async (_e, id: string) => {
+  ipcMain.handle('sessions:resume-codex', async (_e, id: string, source?: 'workspace') => {
     if (resumingCodex.has(id)) throw new Error('Retomada em andamento.')
     resumingCodex.add(id)
     try {
-      const target = await codexResumeTarget(id, (sid) => ptyManager.isRunning(sid))
+      const target = await codexResumeTarget(id, (sid) => ptyManager.isRunning(sid), source)
       const { row, args, cwd, prior } = target
       const session = spawnSession(
         {

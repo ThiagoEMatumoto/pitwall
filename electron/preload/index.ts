@@ -197,7 +197,7 @@ const api: Api = {
     listLiveGlobal: () => invoke('sessions:list-live-global'),
     codexMessages: (sessionId) => invoke('sessions:codex-messages', sessionId),
     codexHistory: () => invoke('sessions:codex-history'),
-    resumeCodex: (sessionId) => invoke('sessions:resume-codex', sessionId),
+    resumeCodex: (sessionId, source) => invoke('sessions:resume-codex', sessionId, source),
     listEndedGlobal: () => invoke('sessions:list-ended-global'),
     watchGlobalActivity: () => {
       void invoke('session:activity:watch-global')

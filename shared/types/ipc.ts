@@ -1401,8 +1401,11 @@ export interface SessionFeatureLink {
   ccSessionId: string | null
 }
 
-export interface PaneSnapshot {
-  ccSessionId: string
+// Legacy snapshots have no provider. Codex resumes by the last Pitwall session ID.
+export type PaneSnapshot = (
+  | { provider?: 'claude'; ccSessionId: string }
+  | { provider: 'codex'; ccSessionId: null; codexSessionId: string }
+) & {
   // null = sessão avulsa (sem repo/projeto).
   repo: Repo | null
   projectName: string | null
@@ -2472,7 +2475,7 @@ export interface Api {
     listLiveGlobal(): Promise<LiveSessionInfo[]>
     codexMessages(sessionId: string): Promise<import('../codex-chat').CodexMessage[]>
     codexHistory(): Promise<CodexHistoryItem[]>
-    resumeCodex(sessionId: string): Promise<Session>
+    resumeCodex(sessionId: string, source?: 'workspace'): Promise<Session>
     /** Sessões Claude encerradas com transcript no disco. */
     listEndedGlobal(): Promise<LiveSessionInfo[]>
     watchGlobalActivity(): void
