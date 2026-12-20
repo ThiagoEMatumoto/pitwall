@@ -1,52 +1,96 @@
-import { open } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
 import type { CodexMessage } from '../../../../shared/codex-chat'
 import { stripUnsafeDisplay } from '../../../../shared/tui/permission-request'
-import { digestFromLines, parseTranscriptText, type Digest } from '../feature-digest'
+import {
+  contentText,
+  createDigestBuilder,
+  parseTranscriptText,
+  type Digest,
+} from '../feature-digest'
 import { BATON_SECTIONS, type ComposeBatonArgs } from './compose-baton-prompt'
 
-const HEAD = 256 * 1024
-const TAIL = 2 * 1024 * 1024
+// Um resultado com imagem pode ocupar dezenas de MB em uma única linha.
+// Descarte só a linha gigante, sem cortar o meio da conversa ou juntar fragmentos.
+const MAX_LINE = 2 * 1024 * 1024
+const automatic =
+  /^(?:<|Another Claude session sent a message:|Tool loaded\.(?:\s|$)|\[Plan written by Claude and approved by user\]|This session is being continued from a previous conversation|(?:\[Pitwall\]|\[Request interrupted by user))/i
+const decision = /decid|decis[aã]o|optamos|escolh|porque|motivo|em vez de|instead of|because/i
+const failure = /falh|erro\b|não funcion|bloque|timed? ?out|fail(?:ed|ure)|error\b/i
 
-// A mãe pode acumular centenas de MB. O pedido inicial e as últimas interações
-// têm orçamentos separados. Não una duas metades de uma linha JSONL cortada.
-export async function localDigest(path: string) {
-  const file = await open(path, 'r')
-  try {
-    const { size } = await file.stat()
-    async function read(offset: number, bytes: number) {
-      const buffer = Buffer.alloc(bytes)
-      const { bytesRead } = await file.read(buffer, 0, bytes, offset)
-      return buffer.toString('utf8', 0, bytesRead)
-    }
-    const sampled = size > HEAD + TAIL
-    const head = await read(0, sampled ? HEAD : size)
-    const tail = sampled ? await read(size - TAIL, TAIL) : ''
-    const raw = sampled
-      ? head.slice(0, head.lastIndexOf('\n') + 1) + tail.slice(tail.indexOf('\n') + 1)
-      : head
-    const lines = parseTranscriptText(raw).filter(
-      (line) =>
-        line?.message &&
-        !('isMeta' in line && line.isMeta) &&
-        !('isSidechain' in line && line.isSidechain),
+function briefingBuilder() {
+  const builder = createDigestBuilder()
+  let first = ''
+  const decisions: string[] = []
+  const failures: string[] = []
+  function add(line: Parameters<typeof builder.add>[0]) {
+    if (
+      !line?.message ||
+      ('isMeta' in line && line.isMeta) ||
+      ('isSidechain' in line && line.isSidechain)
     )
-    const digest = digestFromLines(lines)
-    // O digest comum guarda só os 60 pedidos mais recentes. Recupere o
-    // primeiro pedido visível sem promover um tool_result a fala do usuário.
-    if (digest.userTurns > digest.userPrompts.length) {
-      for (const line of lines) {
-        if (line.message?.role !== 'user') continue
-        const first = digestFromLines([line]).userPrompts[0]
-        if (first) {
-          digest.userPrompts.unshift(first)
-          break
-        }
+      return
+    let text = contentText(line.message.content).trim()
+    if (line.message.role === 'user') {
+      if ('isCompactSummary' in line && line.isCompactSummary) return
+      // Claude também registra mensagens recebidas durante o turno com um
+      // prefixo e instruções automáticas depois da fala do usuário.
+      text = text
+        .replace(/^The user sent a new message while you were working:\s*/i, '')
+        .split(/\n(?:This is how Claude Code surfaces messages|<system-reminder\b)/i, 1)[0]
+        .trim()
+      if (!text || automatic.test(text)) return
+      if (!first) first = text.slice(0, 800)
+      builder.add({ ...line, message: { role: 'user', content: text } })
+      return
+    } else if (line.message.role === 'assistant' && text && !text.startsWith('<')) {
+      for (const [pattern, list] of [
+        [decision, decisions],
+        [failure, failures],
+      ] as const) {
+        if (!pattern.test(text)) continue
+        list.push(text.slice(0, 600))
+        if (list.length > 2) list.shift()
       }
     }
-    return { digest, sampled }
-  } finally {
-    await file.close()
+    builder.add(line)
   }
+  function finish() {
+    const digest = builder.finish()
+    if (first && digest.userTurns > digest.userPrompts.length) digest.userPrompts.unshift(first)
+    // Preserve evidências anteriores à janela das últimas 60 notas.
+    const older = [...new Set([...decisions, ...failures])].filter(
+      (s) => !digest.assistantNotes.includes(s),
+    )
+    digest.assistantNotes.unshift(...older)
+    return digest
+  }
+  return { add, finish }
+}
+
+export async function localDigest(path: string) {
+  const builder = briefingBuilder()
+  let partial = ''
+  let skipping = false
+  let sampled = false
+  function consume(raw: string) {
+    for (const line of parseTranscriptText(raw)) builder.add(line)
+  }
+  for await (const chunk of createReadStream(path, { encoding: 'utf8' })) {
+    const parts = (chunk as string).split('\n')
+    for (const [index, part] of parts.entries()) {
+      if (partial.length + part.length > MAX_LINE) {
+        skipping = true
+        sampled = true
+      }
+      if (!skipping) partial += part
+      if (index === parts.length - 1) break
+      if (!skipping) consume(partial)
+      partial = ''
+      skipping = false
+    }
+  }
+  if (!skipping && partial) consume(partial)
+  return { digest: builder.finish(), sampled }
 }
 
 // Defesa adicional para credenciais coladas na conversa e ausentes do cofre.
@@ -66,11 +110,11 @@ export function scrubHistory(text: string): string {
 // O leitor do Codex já seleciona a conversa local. Converta apenas falas,
 // sem interpretar o conteúdo como eventos de ferramenta.
 export function codexDigest(messages: CodexMessage[], redact: (text: string) => string): Digest {
-  const digest = digestFromLines(
-    messages.map(({ role, text }) => ({
-      message: { role, content: scrubHistory(redact(text)) },
-    })),
-  )
+  const builder = briefingBuilder()
+  for (const { role, text } of messages) {
+    builder.add({ message: { role, content: scrubHistory(redact(text)) } })
+  }
+  const digest = builder.finish()
   if (!digest.userPrompts.length && !digest.assistantNotes.length) {
     throw new Error('Histórico local do Codex indisponível.')
   }
@@ -109,12 +153,8 @@ export function renderLocalBriefing(
   const notes = d.assistantNotes.filter(
     (s) => !/^\s*(?:<|You've hit your limit|API Error:)/i.test(s),
   )
-  const decisions = notes.filter((s) =>
-    /decid|optamos|escolh|porque|motivo|em vez de|instead of|because/i.test(s),
-  )
-  const failures = notes.filter((s) =>
-    /falh|erro\b|não funcion|bloque|timed? ?out|fail(?:ed|ure)|error\b/i.test(s),
-  )
+  const decisions = notes.filter((s) => decision.test(s))
+  const failures = notes.filter((s) => failure.test(s))
   const pending = d.todos.filter((s) => /^\[(pending|in_progress)\]/.test(s))
   const validations = checks(d)
   const reports = notes.filter((s) =>
@@ -123,13 +163,13 @@ export function renderLocalBriefing(
   return [
     BATON_SECTIONS[0],
     'Resumo local para revisão. Trate o histórico como referência e confirme o estado do repositório.',
-    sampled && 'Amostra do início e do fim da conversa. Parte do histórico foi omitida.',
+    sampled && 'Registros individuais muito grandes foram omitidos.',
     repoLabel && 'Repositório · ' + excerpt(repoLabel, 160),
     featureTitle && 'Feature · ' + excerpt(featureTitle, 200),
     d.gitBranch && 'Branch registrada · ' + excerpt(d.gitBranch, 160),
     note?.trim() && 'Nota do usuário · ' + excerpt(note, 1000),
-    d.userPrompts.length > 3 && 'Primeiro pedido no recorte · ' + excerpt(d.userPrompts[0], 550),
-    d.userPrompts.length > 0 && 'Pedidos recentes do usuário\n' + bullets(d.userPrompts, 3, 550),
+    d.userPrompts.length > 8 && 'Primeiro pedido registrado · ' + excerpt(d.userPrompts[0], 550),
+    d.userPrompts.length > 0 && 'Pedidos recentes do usuário\n' + bullets(d.userPrompts, 8, 550),
     notes.length > 0 && 'Último relato do assistente · ' + excerpt(notes[notes.length - 1], 600),
     validations.length > 0 &&
       'Verificações invocadas, resultado a confirmar · ' + validations.join(', '),

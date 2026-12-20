@@ -80,7 +80,7 @@ export function parseTranscriptText(raw: string): TranscriptLine[] {
   return out
 }
 
-function contentText(content: ContentItem[] | string | undefined): string {
+export function contentText(content: ContentItem[] | string | undefined): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
   return content
@@ -91,6 +91,12 @@ function contentText(content: ContentItem[] | string | undefined): string {
 }
 
 export function digestFromLines(lines: TranscriptLine[]): Digest {
+  const builder = createDigestBuilder()
+  for (const line of lines) builder.add(line)
+  return builder.finish()
+}
+
+export function createDigestBuilder() {
   const userPrompts: string[] = []
   const assistantNotes: string[] = []
   const filesTouched = new Set<string>()
@@ -103,7 +109,7 @@ export function digestFromLines(lines: TranscriptLine[]): Digest {
   let userTurns = 0
   let editCount = 0
 
-  for (const l of lines) {
+  function add(l: TranscriptLine) {
     if (l.gitBranch && branchesSeen[branchesSeen.length - 1] !== l.gitBranch) {
       branchesSeen.push(l.gitBranch)
     }
@@ -117,12 +123,14 @@ export function digestFromLines(lines: TranscriptLine[]): Digest {
       if (text && !text.startsWith('<')) {
         userTurns++
         userPrompts.push(text.slice(0, MAX_USER_PROMPT_CHARS))
+        if (userPrompts.length > MAX_DIGEST_ENTRIES) userPrompts.shift()
         for (const m of text.match(PR_RE) ?? []) refs.add(m)
       }
     } else if (role === 'assistant') {
       const text = contentText(content)
       if (text) {
         assistantNotes.push(text.slice(0, MAX_ASSISTANT_TEXT_CHARS))
+        if (assistantNotes.length > MAX_DIGEST_ENTRIES) assistantNotes.shift()
         finalSummary = text.slice(0, MAX_FINAL_SUMMARY_CHARS)
         for (const m of text.match(PR_RE) ?? []) refs.add(m)
       }
@@ -136,6 +144,7 @@ export function digestFromLines(lines: TranscriptLine[]): Digest {
             if (fp) filesTouched.add(fp)
           } else if (c.name === 'Bash' && c.input?.command) {
             bashCommands.push(c.input.command.replace(/\s+/g, ' ').trim().slice(0, 120))
+            if (bashCommands.length > MAX_BASH_CMDS) bashCommands.shift()
           } else if (c.name === 'TodoWrite' && Array.isArray(c.input?.todos)) {
             // Mantém só o snapshot MAIS RECENTE (o TodoWrite é cumulativo).
             todos = c.input.todos
@@ -147,19 +156,22 @@ export function digestFromLines(lines: TranscriptLine[]): Digest {
     }
   }
 
-  return {
-    userPrompts: userPrompts.slice(-MAX_DIGEST_ENTRIES),
-    assistantNotes: assistantNotes.slice(-MAX_DIGEST_ENTRIES),
-    finalSummary,
-    todos: todos.slice(0, MAX_TODOS),
-    filesTouched: [...filesTouched],
-    toolRollup,
-    bashCommands: bashCommands.slice(-MAX_BASH_CMDS),
-    gitBranch: pickWorkBranch(branchesSeen),
-    refs: [...refs].slice(0, 20),
-    userTurns,
-    editCount,
+  function finish(): Digest {
+    return {
+      userPrompts,
+      assistantNotes,
+      finalSummary,
+      todos: todos.slice(0, MAX_TODOS),
+      filesTouched: [...filesTouched],
+      toolRollup,
+      bashCommands,
+      gitBranch: pickWorkBranch(branchesSeen),
+      refs: [...refs].slice(0, 20),
+      userTurns,
+      editCount,
+    }
   }
+  return { add, finish }
 }
 
 // Lê o JSONL inteiro UMA vez e produz um digest compacto mas RICO. NUNCA inclui o
