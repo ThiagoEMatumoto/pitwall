@@ -48,6 +48,8 @@ import * as handoffStore from '../handoff-store'
 import { tuiMenuWatch } from '../tui-menu-watch'
 import { onSessionLinkPulse } from '../session-link-pulse'
 import { setSpawnHandoffChild, setWakeHandoffChild } from '../handoff/spawn-child'
+import { sweepInFlightHandoffs } from '../handoff/boot-sweep'
+import * as transcript from '../transcript-path'
 import { setHandoffWakeQueue } from '../handoff/handoff-wake'
 import { clearConversationHibernated, markHibernated } from '../hibernate/hibernated-store'
 import type { SendPromptInput, SendPromptResult } from '../../../../shared/types/send-prompt'
@@ -289,6 +291,73 @@ describe('handoff_message para a filha concluída que dorme', () => {
       (await buildTools(makeNotify(), { motherSessionId: MOTHER })
         .find((t) => t.name === 'handoff_message')!
         .handler({ handoffId, text })) as ToolResult)().then((r) => r.structuredContent as Woken)
+
+  describe('retomada explícita depois de reinício', () => {
+    beforeEach(() => {
+      const db = getDb()
+      vi.spyOn(transcript, 'findTranscriptPath').mockReturnValue('/fake/transcript.jsonl')
+      db.prepare('UPDATE sessions SET cc_session_id = ?, hibernated_at = NULL WHERE id = ?')
+        .run('23456789-1234-4321-8432-123456789abc', ASLEEP)
+      handoffStore.markRunning(handoffId, ASLEEP)
+      sweepInFlightHandoffs(db)
+      wake.mockImplementation((id) => {
+        const session = wakeAsResumeDoes(id)
+        handoffStore.markRunning(id, session.id)
+        return session
+      })
+    })
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('só a mãe atual retoma e a mensagem vai para a nova PTY', async () => {
+      const args = { handoffId, resumeInterrupted: true, text: 'status?\x1b[201~' }
+      expect(callAs(MOTHER, 'handoff_result', { handoffId })).toMatchObject({
+        canResumeForMessage: true,
+      })
+      expect(() => callAs(null, 'handoff_message', args)).toThrow('recusada')
+      expect(() => callAs('anterior', 'handoff_message', args)).toThrow('recusada')
+      await expect(message()).rejects.toThrow('interrupted')
+      expect(wake).not.toHaveBeenCalled()
+      const result = await buildTools(makeNotify(), { motherSessionId: MOTHER })
+        .find(t => t.name === 'handoff_message')!.handler(args)
+      expect(result.structuredContent).toMatchObject({ resumed: true, delivered: true })
+      expect(handoffStore.get(handoffId)).toMatchObject({
+        status: 'running', childSessionId: WOKEN, error: null,
+      })
+      expect(queueSend).toHaveBeenCalledWith(expect.objectContaining({
+        sessionId: WOKEN, fromSessionId: MOTHER, when: 'on-idle',
+      }))
+      expect(queueSend.mock.calls[0][0].text).toContain('status?')
+      expect(queueSend.mock.calls[0][0].text).not.toMatch(/concluído|\x1b/)
+      expect(() => callAs(MOTHER, 'handoff_message', args)).toThrow('recusada')
+      expect(() => callAs('anterior', 'handoff_message', { handoffId, text: 'oi' }))
+        .toThrow('só a mãe')
+      expect(wake).toHaveBeenCalledOnce()
+    })
+
+    it('preserva perguntas abertas durante o reinício e indica como responder', async () => {
+      handoffStore.markRunning(handoffId, ASLEEP)
+      const { request } = handoffStore.ask(handoffId, 'Qual tema?', ASLEEP)
+      sweepInFlightHandoffs(getDb())
+      const result = await buildTools(makeNotify(), { motherSessionId: MOTHER })
+        .find((t) => t.name === 'handoff_message')!
+        .handler({ handoffId, resumeInterrupted: true, text: 'Acompanhar a revisão' })
+      expect(result.structuredContent).toMatchObject({
+        status: 'needs_input',
+        openRequestIds: [request!.id],
+        warning: expect.stringContaining('handoff_answer'),
+      })
+    })
+
+    it.each(['ended_by_user_at = 1', 'dismissed_at = 1', "error = 'substituída'"])(
+      'não retoma quando %s', (change) => {
+        getDb().prepare('UPDATE handoffs SET ' + change + ' WHERE id = ?').run(handoffId)
+        expect(() => callAs(MOTHER, 'handoff_message', {
+          handoffId, text: 'status?', resumeInterrupted: true,
+        })).toThrow('recusada')
+        expect(wake).not.toHaveBeenCalled()
+      },
+    )
+  })
 
   it('o seed é uma filha dormindo de verdade: done, vinculada, sem processo', () => {
     expect(handoffStore.get(handoffId)).toMatchObject({

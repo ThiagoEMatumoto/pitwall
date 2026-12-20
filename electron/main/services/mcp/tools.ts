@@ -48,7 +48,8 @@ import { inheritFeatureId } from '../feature-session-resolver'
 // Seam de injeção mãe→filha (guarded-inject → inject.ts, não ipc/sessions.ts —
 // evita arrastar electron/ipcMain pros handlers e permite mockar nos testes).
 import { injectIntoChildGuarded } from '../handoff/guarded-inject'
-import { messageAsleepChild } from '../handoff/message-asleep-child'
+import { messageAsleepChild, messageRestartedChild } from '../handoff/message-asleep-child'
+import { ORPHANED_AT_BOOT_ERROR } from '../handoff/boot-sweep'
 // Seam de spawn da filha (impl real em ipc/sessions.ts) — mesma motivação do
 // injectIntoChild acima: nada de electron/ipcMain nos handlers.
 import { spawnHandoffChild } from '../handoff/spawn-child'
@@ -617,6 +618,24 @@ function resolveRepo(ref: string): ResolvedRepo {
   }
 }
 
+// Somente a mãe identificada pode retomar uma órfã do reinício. Outras
+// interrupções (inclusive substituição por force) continuam sob controle humano.
+function canResumeForMessage(h: Handoff, ctx: McpRequestContext): boolean {
+  if (
+    h.status !== 'interrupted' ||
+    h.error !== ORPHANED_AT_BOOT_ERROR ||
+    !ctx.motherSessionId ||
+    h.motherSessionId !== ctx.motherSessionId ||
+    h.endedByUserAt != null ||
+    h.dismissedAt != null ||
+    !h.resumable ||
+    !h.childSessionId ||
+    ptyManager.isRunning(h.childSessionId)
+  ) return false
+  return !!getDb().prepare("SELECT 1 FROM sessions WHERE id = ? AND provider = 'claude'").get(h.childSessionId)
+    && !requestStore.listOpen({ handoffId: h.id }).some(r => r.resolver === 'human_only')
+}
+
 // Resolve a atividade ao vivo da sessão-filha de um handoff: childSessionId
 // (sessions.id) → cc_session_id → derivação do session-activity (status do PID +
 // tail do JSONL). Null se não há filha atrelada ou se ela não está mais no índice.
@@ -756,6 +775,7 @@ const handoffProgressSchema = z.object({
 // Mensagem da MÃE → filha (resposta a um needs_input, ou orientação no meio do
 // trabalho). text não-vazio, cap 4096 (uma colagem; prompts longos vão no kickoff).
 const handoffMessageSchema = z.object({
+  resumeInterrupted: z.boolean().optional(),
   handoffId: z.string().min(1),
   text: z.string().min(1).max(4096),
   // Com requestId a mensagem é a resposta àquele pedido (mesmo caminho de handoff_answer).
@@ -1235,6 +1255,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           pendingQuestion: handoff.pendingQuestion,
           summary: handoff.summary,
           error: handoff.error,
+          ...(handoff.status === 'interrupted' ? { canResumeForMessage: canResumeForMessage(handoff, ctx) } : {}),
           liveStatus: activity?.status ?? null,
           lastActivityAt: activity?.lastActivityAt ?? null,
           lastText: activity?.lastText ?? null,
@@ -1247,15 +1268,38 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_message',
       title: 'Message the child session',
       description:
-        'FALLBACK channel to the child. The primary way to talk to a running child is SendMessage({ to: <alias from handoff_list>, ... }) — real-time, no PTY involved. Use handoff_message only when that path is unavailable: the child never bound a cross-session socket, or your message came back held/undelivered. It pastes the text straight into the child’s REPL, so it requires the handoff in-flight (running or needs_input) AND the child PTY alive; after delivery the child resumes (status back to running). ONE exception: a child that delivered (done) and went to sleep has no process, so SendMessage cannot reach it — handoff_message wakes it in the background and delivers the text (woke: true). The handoff stays done and is NOT reopened: the child answers over SendMessage and you will not be woken by this handoff again; new work needs a new session_handoff. A child the user ended is never woken by you (the error says so). Read the pending blocker with handoff_result first. ANSWERING A REQUEST = handoff_answer(requestId) or handoff_message with requestId (also SendMessage to the child citing the requestId): that closes exactly that request and takes it off the queue. Without requestId the text only closes a request when exactly one non-human_only request is open; it is REFUSED when every open request is human_only (only the human resolves those — use handoff_escalate), and otherwise the return lists the requests still open.',
+        'FALLBACK channel to the child. The primary way to talk to a running child is SendMessage({ to: <alias from handoff_list>, ... }) — real-time, no PTY involved. Use handoff_message only when that path is unavailable: the child never bound a cross-session socket, or your message came back held/undelivered. It pastes the text straight into the child’s REPL, so it requires the handoff in-flight (running or needs_input) AND the child PTY alive; after delivery the child resumes (status back to running). For an interrupted child check handoff_result first. Only when canResumeForMessage is true, set resumeInterrupted: true with text and no requestId to resume the original Claude session after an app restart. Otherwise leave recovery to the user. A child that delivered (done) and went to sleep has no process, so SendMessage cannot reach it — handoff_message wakes it in the background and delivers the text (woke: true). The handoff stays done and is NOT reopened: the child answers over SendMessage and you will not be woken by this handoff again; new work needs a new session_handoff. A child the user ended is never woken by you (the error says so). Read the pending blocker with handoff_result first. ANSWERING A REQUEST = handoff_answer(requestId) or handoff_message with requestId (also SendMessage to the child citing the requestId): that closes exactly that request and takes it off the queue. Without requestId the text only closes a request when exactly one non-human_only request is open; it is REFUSED when every open request is human_only (only the human resolves those — use handoff_escalate), and otherwise the return lists the requests still open.',
       inputSchema: handoffMessageSchema,
       handler: (args) => {
-        const { handoffId, text, requestId } = handoffMessageSchema.parse(args)
+        const { handoffId, text, requestId, resumeInterrupted } = handoffMessageSchema.parse(args)
+        if (resumeInterrupted) {
+          const h = handoffStore.get(handoffId)
+          if (requestId || !h || !canResumeForMessage(h, ctx)) {
+            throw new Error('Retomada recusada. Confira canResumeForMessage em handoff_result e envie apenas texto, sem requestId.')
+          }
+          return messageRestartedChild(h, text).then((delivery) => {
+            const openRequestIds = requestStore.listOpen({ handoffId }).map((r) => r.id)
+            return ok({
+              status: handoffStore.get(handoffId)?.status,
+              resumed: true,
+              delivered: delivery.delivered,
+              queued: !delivery.delivered,
+              childAlias: delivery.childAlias,
+              openRequestIds,
+              ...(openRequestIds.length > 0 && {
+                warning: 'A retomada preservou as perguntas abertas. Responda com handoff_answer antes de aguardar a entrega.',
+              }),
+            })
+          })
+        }
         if (requestId) {
           return answerAsMother(notify, ctx, { handoffId, requestId, text }, 'handoff_message')
         }
         const handoff = handoffStore.get(handoffId)
         if (!handoff) throw new Error(`handoff não encontrado: ${handoffId}`)
+        if (handoff.motherSessionId) {
+          assertCurrentMother(handoff, ctx, 'handoff_message', { strict: false })
+        }
         if (handoff.status !== 'running' && handoff.status !== 'needs_input') {
           // Encerrada pelo usuário vem antes de tudo: a mãe não a traz de volta.
           if (handoff.endedByUserAt != null) {

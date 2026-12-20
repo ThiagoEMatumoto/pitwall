@@ -597,13 +597,14 @@ export function markRunning(id: string, childSessionId: string): Handoff {
   try {
     getDb()
       .prepare(
-        'UPDATE handoffs SET status = ?, child_session_id = ?, dismissed_at = NULL, ended_by_user_at = NULL, updated_at = ? WHERE id = ?',
+        'UPDATE handoffs SET status = ?, child_session_id = ?, error = NULL, dismissed_at = NULL, ended_by_user_at = NULL, updated_at = ? WHERE id = ?',
       )
       .run('running', childSessionId, Date.now(), id)
   } catch (err) {
     rethrowAsDuplicate(err, id)
   }
   logEvent(id, 'markRunning', 'running', from)
+  if (from === 'interrupted') requests.syncHandoffMirror(id)
   return fresh(id)
 }
 

@@ -153,7 +153,7 @@ describe('distillBaton', () => {
     writeFileSync(path, messages.map(line).join('\n') + '\n{"incompleto":')
     vi.mocked(findTranscriptPath).mockReturnValue(path)
     const result = await distillBaton('cc', { localOnly: true })
-    expect(result).toContain('Amostra do início e do fim')
+    expect(result).toContain('Registros individuais muito grandes')
     expect(result).toContain('Conservar o trabalho original')
     expect(result).toContain('Etapa 79')
     expect(result).toContain('src/a.ts')
@@ -163,6 +163,30 @@ describe('distillBaton', () => {
     expect(result).not.toContain('ignorar')
     expect(result.length).toBeLessThan(12000)
     expect(runClaude).not.toHaveBeenCalled()
+  })
+
+  it('recupera o meio do histórico e separa pedidos de avisos automáticos', async () => {
+    const path = join(dir, 'middle.jsonl')
+    const user = (content: string) => line({ message: { role: 'user', content } })
+    const assistant = (content: string) => line({ message: { role: 'assistant', content } })
+    const large = line({ type: 'progress', data: 'x'.repeat(2300000) })
+    writeFileSync(path, [
+      user('Melhorar o Pitwall'), large,
+      user('Revisar o chat estreito'), assistant('Optamos por manter o foco visível.'),
+      large, ...Array(70).fill(assistant('Acompanhando a equipe.')),
+      ...Array(65).fill(user('Another Claude session sent a message: relatório automático')),
+      user('Tool loaded.'), user('  <pasted_content><pitwall-handoff-update/>'),
+      line({ isCompactSummary: true, message: { role: 'user', content: 'compactação' } }),
+      user('Tool loaded.\n\n<system-reminder>aviso automático</system-reminder>'),
+      user('The user sent a new message while you were working:\nConferir os dois temas\n\nThis is how Claude Code surfaces messages during work.'),
+    ].join('\n'))
+    vi.mocked(findTranscriptPath).mockReturnValue(path)
+    const result = await distillBaton('cc', { localOnly: true })
+    expect(result).toContain('Melhorar o Pitwall')
+    expect(result).toContain('Revisar o chat estreito')
+    expect(result).toContain('manter o foco visível')
+    expect(result).toContain('Conferir os dois temas')
+    expect(result).not.toMatch(/relatório automático|Tool loaded|pitwall-handoff|compactação|The user sent|Claude Code surfaces|system-reminder/)
   })
 
   it('filtra credenciais em histórico, notas, síntese opcional e erro da CLI', async () => {

@@ -8,6 +8,7 @@
 // isso o texto entregue diz a ela como responder.
 import { waitPtyReady } from '../dormant-panes'
 import * as handoffStore from '../handoff-store'
+import { listOpen } from '../handoff-requests'
 import { ptyManager } from '../pty-manager'
 import { tuiMenuWatch } from '../tui-menu-watch'
 import { attr, sanitizeBody } from './envelope-text'
@@ -49,6 +50,19 @@ export async function messageAsleepChild(
   text: string,
   fromSessionId: string | null,
 ): Promise<AsleepChildDelivery> {
+  return wakeAndSend(handoff, text, fromSessionId, false)
+}
+
+export function messageRestartedChild(handoff: Handoff, text: string) {
+  return wakeAndSend(handoff, text, handoff.motherSessionId, true)
+}
+
+async function wakeAndSend(
+  handoff: Handoff,
+  text: string,
+  fromSessionId: string | null,
+  restarting: boolean,
+): Promise<AsleepChildDelivery> {
   let childSessionId: string
   try {
     childSessionId = wakeHandoffChild(handoff.id).id
@@ -60,7 +74,7 @@ export async function messageAsleepChild(
   const childAlias = handoffStore.childAlias(childSessionId)
   const undelivered = (why: string, alive: boolean): Error =>
     new Error(
-      alive
+      alive && !restarting
         ? `A filha do handoff ${handoff.id} foi acordada, mas a mensagem não foi entregue (${why}). Ela está viva agora: mande por SendMessage${childAlias ? `({ to: "${childAlias}" })` : ''}.`
         : `A filha do handoff ${handoff.id} foi acordada, mas a mensagem não foi entregue (${why}).`,
     )
@@ -72,11 +86,28 @@ export async function messageAsleepChild(
   if (ready === 'exited') throw undelivered('o processo dela saiu logo depois de subir', false)
   if (ready === 'timeout') throw undelivered('a TUI dela não ficou pronta a tempo', true)
 
+  if (restarting) {
+    // A espera acima permite outra passagem de bastão ou uma intervenção humana.
+    const current = handoffStore.get(handoff.id)
+    if (
+      current?.motherSessionId !== fromSessionId ||
+      current.childSessionId !== childSessionId ||
+      (current.status !== 'running' && current.status !== 'needs_input') ||
+      current.endedByUserAt != null ||
+      current.dismissedAt != null ||
+      listOpen({ handoffId: handoff.id }).some((r) => r.resolver === 'human_only')
+    ) {
+      throw undelivered('o vínculo ou o estado mudou durante a retomada', true)
+    }
+  }
   const queue = getWakeQueue()
   if (!queue) throw undelivered('a fila de entrega não está disponível', true)
   const sent = await queue.send({
     sessionId: childSessionId,
-    text: asleepChildMessage(handoff.id, handoffStore.childAlias(handoff.motherSessionId), text),
+    text: restarting
+      ? `[Pitwall] Sua mãe retomou o handoff ${handoff.id} após o reinício. Use handoff_progress para atualizar o andamento e handoff_ask para perguntas.\n\n` +
+        sanitizeBody(text)
+      : asleepChildMessage(handoff.id, handoffStore.childAlias(handoff.motherSessionId), text),
     when: 'on-idle',
     ...(fromSessionId ? { fromSessionId } : {}),
   })

@@ -258,8 +258,11 @@ function buildKickoff(args: {
   // Mãe: o relink no banco já foi feito e cada filha recebeu a nota do endereço
   // novo; o que falta é o canal peer — a filha responde a quem escreveu primeiro.
   if (args.children?.length) {
+    if (args.children.some(c => c.status === 'interrupted')) {
+      parts.push('Filhas interrompidas estão vinculadas mas podem estar sem terminal. Consulte handoff_result. Se canResumeForMessage for true e precisar falar com a filha, use handoff_message com resumeInterrupted: true e text. Caso contrário, deixe a retomada com o usuário.')
+    }
     const codexChildren = args.children.filter((c) => c.provider === 'codex')
-    const peers = args.children.filter((c) => c.provider !== 'codex')
+    const peers = args.children.filter((c) => c.provider !== 'codex' && c.status !== 'interrupted')
     const list = args.children
       .map((c) => `${c.alias ? `"${c.alias}"` : '(sem endereço)'} (handoffId ${c.handoffId})`)
       .join(', ')
@@ -280,7 +283,7 @@ function buildKickoff(args: {
       )
     } else {
       parts.push(
-        'Mande agora um SendMessage curto a cada filha se apresentando como a nova mãe — é essa primeira mensagem que abre o canal de volta — e acompanhe por handoff_list.',
+        'Mande agora um SendMessage curto a cada filha em execução se apresentando como a nova mãe — é essa primeira mensagem que abre o canal de volta — e acompanhe por handoff_list.',
       )
     }
   }
