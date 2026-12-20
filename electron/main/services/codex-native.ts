@@ -20,6 +20,9 @@ export function nativeActivity(sessionId: string) {
   return {
     status: state.status,
     lastActivityAt: state.activityAt,
+    ...(state.usage
+      ? { tokens: { output: state.usage.output, context: state.usage.context } }
+      : {}),
     lastText:
       state.messages
         .slice()

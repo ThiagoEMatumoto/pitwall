@@ -45,6 +45,9 @@ rl.on('line', line => {
     reply({turn:{id:turnId,status:'inProgress',items:[]}})
     event('turn/started',{turn:{id:turnId,status:'inProgress',items:[]}})
     item('userMessage','u1',{content:p.input})
+    const tokenUsage = {total:{totalTokens:8020,outputTokens:20},last:{totalTokens:420},modelContextWindow:10000}
+    event('thread/tokenUsage/updated',{tokenUsage})
+    event('thread/tokenUsage/updated',{turnId:'other',tokenUsage:{...tokenUsage,modelContextWindow:1}})
     event('item/agentMessage/delta',{itemId:'a1',delta:'foreign',threadId:'other'})
     event('item/agentMessage/delta',{itemId:'a1',delta:'stale',turnId:'past'})
     event('item/reasoning/textDelta',{itemId:'r',delta:'internal'})
@@ -148,6 +151,7 @@ it('initializes once, hydrates only visible history, streams the active turn and
     ]),
   )
   expect(client.state.status).toBe('working')
+  expect(client.state.usage).toEqual({ total: 8020, output: 20, context: 420, limit: 10000 })
   await expect(client.send('extra')).rejects.toThrow()
   await client.interrupt()
   await vi.waitFor(() => expect(client.state.status).toBe('idle'))
@@ -212,4 +216,22 @@ it.each(['wrong-cwd', 'unsafe'])('does not expose a thread with unexpected %s', 
   await expect(client.start({ ...options, model })).rejects.toThrow()
   expect(onThread).not.toHaveBeenCalled()
   await expect(client.send('new')).rejects.toThrow()
+})
+
+it('isolates approvals even when two app servers reuse every wire ID', async () => {
+  const a = setup().client
+  const b = setup().client
+  await Promise.all([a.start(options), b.start(options)])
+  await Promise.all([a.send('approval'), b.send('approval')])
+  await vi.waitFor(() => {
+    expect(a.state.approvals).toHaveLength(2)
+    expect(b.state.approvals).toHaveLength(2)
+  })
+  const [command, file] = a.state.approvals
+  expect(() => b.answer(command.id, 'accept')).toThrow()
+  a.answer(command.id, 'accept')
+  a.answer(file.id, 'decline')
+  await vi.waitFor(() => expect(a.state.status).toBe('idle'))
+  expect(b.state.status).toBe('waiting')
+  expect(b.state.approvals).toHaveLength(2)
 })

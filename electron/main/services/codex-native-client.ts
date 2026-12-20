@@ -51,6 +51,10 @@ function string(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
+function tokenCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
 function sameDirectory(a: unknown, b: string): boolean {
   if (a === b) return true
   if (typeof a !== 'string' || !a) return false
@@ -431,6 +435,15 @@ export class CodexNativeClient {
         const text = (previous + string(p.delta)).slice(0, MAX_TEXT)
         this.streams.set(id, text)
         this.append(turnId, { type: 'agentMessage', id, text })
+        break
+      }
+      case 'thread/tokenUsage/updated': {
+        const usage = object(p.tokenUsage)
+        const total = tokenCount(object(usage.total).totalTokens)
+        const output = tokenCount(object(usage.total).outputTokens)
+        const context = tokenCount(object(usage.last).totalTokens)
+        if (total === null || output === null || context === null) return
+        this.state.usage = { total, output, context, limit: tokenCount(usage.modelContextWindow) }
         break
       }
       case 'model/rerouted':

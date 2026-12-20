@@ -79,6 +79,7 @@ rl.on('line', line => {
     reply({turn:current})
     event('turn/started', {turn:current})
     event('item/started', {item:user})
+    event('thread/tokenUsage/updated',{tokenUsage:{total:{totalTokens:8020,outputTokens:20},last:{totalTokens:420},modelContextWindow:10000}})
     if (turns.length) return complete(turns.length === 1 ? 'Resumo da revisão.' : 'Conversa retomada.')
     const command = 'git diff --stat'
     const cwd = process.cwd()
@@ -214,6 +215,7 @@ try {
     const box = page.getByRole('textbox', { name: 'Escreva um prompt para o Codex' })
     assert.equal(await box.inputValue(), prompt)
     await page.getByRole('button', { name: 'Enviar', exact: true }).click()
+    await page.getByText('8.0k tokens · 4% de contexto').waitFor()
     const approval = page.getByTestId('codex-approval')
     await approval.getByText('git diff --stat', { exact: true }).waitFor()
     const queued = await page.evaluate(

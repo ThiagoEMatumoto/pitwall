@@ -3,6 +3,7 @@ import type { CodexMessage } from './codex-chat'
 export interface CodexNativeState {
   status: 'starting' | 'working' | 'waiting' | 'idle' | 'ended'
   model: string | null
+  usage?: { total: number; output: number; context: number; limit: number | null }
   messages: CodexMessage[]
   approvals: CodexApproval[]
   error: string | null

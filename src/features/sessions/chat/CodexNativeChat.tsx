@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { CodexNativeState } from '../../../../shared/codex-native'
 import { endSessionAsked, useIsLinkedChild } from '@/features/handoffs/end-child'
+import { fmtTokens, fmtInt } from '@/features/overview/usage-format'
 import { sessionsApi } from '@/lib/ipc'
 import { useAppStore } from '@/store/appStore'
 import { BatonDialog } from '../BatonDialog'
@@ -94,6 +95,7 @@ export function CodexNativeChat({
   const status = state?.status ?? 'starting'
   const view = statusDotView(status)
   const exited = status === 'ended'
+  const usage = state?.usage
   const approval = exited ? undefined : state?.approvals[0]
   const idle = status === 'idle' && !approval && !failed
   const alert = failed
@@ -261,6 +263,19 @@ export function CodexNativeChat({
               <span className="truncate text-text-dim" title={state?.model ?? undefined}>
                 {state?.model}
               </span>
+              {usage && (
+                <span
+                  className="truncate text-text-dim"
+                  title={`Total de ${fmtInt(usage.total)} tokens, com ${fmtInt(
+                    usage.output,
+                  )} de saída`}
+                >
+                  {fmtTokens(usage.total)} tokens
+                  {usage.limit
+                    ? ` · ${Math.round((100 * usage.context) / usage.limit)}% de contexto`
+                    : ''}
+                </span>
+              )}
               {(status === 'working' || status === 'waiting') && (
                 <button
                   type="button"
