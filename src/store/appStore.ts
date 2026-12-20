@@ -145,6 +145,15 @@ export function isDormantSessionId(id: string | null | undefined): boolean {
   return !!id && id.startsWith(DORMANT_ID_PREFIX)
 }
 
+function snapshotId(snap: PaneSnapshot): string {
+  return snap.provider === 'codex' ? snap.codexSessionId : snap.ccSessionId
+}
+
+function paneRestoreId(pane: ActivePane): string | null {
+  if (pane.session.provider !== 'codex') return pane.session.ccSessionId
+  return pane.dormant ? pane.session.id.slice(DORMANT_ID_PREFIX.length) : pane.session.id
+}
+
 function dormantPaneFromSnapshot(
   snap: PaneSnapshot,
   paneId: string,
@@ -153,7 +162,7 @@ function dormantPaneFromSnapshot(
   return {
     paneId,
     session: {
-      id: `${DORMANT_ID_PREFIX}${snap.ccSessionId}`,
+      id: `${DORMANT_ID_PREFIX}${snapshotId(snap)}`,
       repoId: snap.repo?.id ?? null,
       ccSessionId: snap.ccSessionId,
       title: null,
@@ -162,13 +171,13 @@ function dormantPaneFromSnapshot(
       status: 'exited',
       startedAt: Date.now(),
       endedAt: null,
-      provider: 'claude',
+      provider: snap.provider ?? 'claude',
     },
     repo: snap.repo,
     projectName: snap.projectName,
     projectIcon: snap.projectIcon,
     projectColor: snap.projectColor ?? null,
-    mode: readPaneMode(snap.ccSessionId),
+    mode: snap.provider === 'codex' ? 'terminal' : readPaneMode(snap.ccSessionId),
     dormant: true,
     ...(restoreError ? { restoreError } : {}),
   }
@@ -468,8 +477,8 @@ async function withPersistDeferred<T>(
     restorePending = snapshots
     restoreSavedKey = snapshotsKey(snapshots)
   } else {
-    const known = new Set(restorePending.map((s) => s.ccSessionId))
-    restorePending = [...restorePending, ...snapshots.filter((s) => !known.has(s.ccSessionId))]
+    const known = new Set(restorePending.map(snapshotId))
+    restorePending = [...restorePending, ...snapshots.filter((s) => !known.has(snapshotId(s)))]
   }
   // Uma aba aberta enquanto o boot lia o estado ficou segurada: grava já, completa.
   if (persistDeferred) persistDuringRestore(useAppStore.getState().panes)
@@ -482,14 +491,16 @@ async function withPersistDeferred<T>(
 }
 
 function snapshotsKey(snaps: PaneSnapshot[]): string {
+  // A second quit mid-restore must see the new ID returned by resumeCodex.
   return snaps
-    .map((s) => s.paneId ?? s.ccSessionId)
+    .map((s) =>
+      s.provider === 'codex' ? `${s.paneId}|${s.codexSessionId}` : s.paneId ?? s.ccSessionId,
+    )
     .sort()
     .join('\n')
 }
 
-// Grava só se o usuário mudou o conjunto (abriu ou fechou uma aba): uma pane que
-// o restore pôs tem o paneId do snapshot e deixa o conjunto igual.
+// Keep pending tabs when a user action or a Codex resume changes the saved set.
 function persistDuringRestore(panes: ActivePane[]): void {
   persistDeferred = true
   if (!restorePending) return
@@ -497,9 +508,9 @@ function persistDuringRestore(panes: ActivePane[]): void {
   const current = toPaneSnapshots(panes).filter(
     (s) => !(s.paneId && restoreClosedPanes.has(s.paneId)),
   )
-  const present = new Set(current.flatMap((s) => [s.ccSessionId, s.paneId ?? '']))
+  const present = new Set(current.flatMap((s) => [snapshotId(s), s.paneId ?? '']))
   restorePending = restorePending.filter(
-    (s) => !present.has(s.ccSessionId) && !(s.paneId && present.has(s.paneId)),
+    (s) => !present.has(snapshotId(s)) && !(s.paneId && present.has(s.paneId)),
   )
   const snaps = [...current, ...restorePending]
   const key = snapshotsKey(snaps)
@@ -521,31 +532,33 @@ function closeDuringRestore(paneId: string, ccSessionId: string | null): void {
 
 function closedDuringRestore(snap: PaneSnapshot): boolean {
   return (
-    restoreClosedCc.has(snap.ccSessionId) ||
+    restoreClosedCc.has(snapshotId(snap)) ||
     (snap.paneId ? restoreClosedPanes.has(snap.paneId) : false)
   )
 }
 
 function toPaneSnapshots(panes: ActivePane[]): PaneSnapshot[] {
-  // Dormant entra igual: o snapshot é o mesmo, e o próximo boot decide de novo.
-  return panes
-    .filter((p) => p.session.ccSessionId)
-    .map((p) => ({
-      ccSessionId: p.session.ccSessionId as string,
-      repo: p.repo,
-      projectName: p.projectName,
-      projectIcon: p.projectIcon,
-      projectColor: p.projectColor,
-      paneId: p.paneId,
-    }))
+  const snapshots: PaneSnapshot[] = []
+  for (const pane of panes) {
+    const id = paneRestoreId(pane)
+    if (!id) continue
+    const { repo, projectName, projectIcon, projectColor, paneId } = pane
+    const common = { repo, projectName, projectIcon, projectColor, paneId }
+    snapshots.push(
+      pane.session.provider === 'codex'
+        ? { ...common, provider: 'codex', codexSessionId: id, ccSessionId: null }
+        : { ...common, ccSessionId: id },
+    )
+  }
+  return snapshots
 }
 
-// O que muda o que o próximo boot reabre: quais conversas, em qual pane, e se
-// dormem. Mudou isto = estrutural, grava já; o resto (metadado) espera o debounce.
 function structuralKey(panes: ActivePane[]): string {
   return panes
-    .filter((p) => p.session.ccSessionId)
-    .map((p) => `${p.session.ccSessionId}|${p.paneId}|${p.dormant ? 'd' : 'l'}`)
+    .flatMap((p) => {
+      const id = paneRestoreId(p)
+      return id ? [`${id}|${p.paneId}|${p.dormant ? 'd' : 'l'}`] : []
+    })
     .join('\n')
 }
 
@@ -567,8 +580,8 @@ function flushPersist(): void {
   lastSavedKey = structuralKey(panes)
   const snaps = toPaneSnapshots(panes)
   if (blockedSnapshots) {
-    const open = new Set(snaps.map((s) => s.ccSessionId))
-    snaps.push(...blockedSnapshots.filter((s) => !open.has(s.ccSessionId)))
+    const open = new Set(snaps.map(snapshotId))
+    snaps.push(...blockedSnapshots.filter((s) => !open.has(snapshotId(s))))
   }
   void workspaceApi.savePanes(snaps)
 }
@@ -592,22 +605,37 @@ function schedulePersist(panes: ActivePane[]): void {
   savePanesTimer = setTimeout(flushPersist, 500)
 }
 
-// Restaura com paralelismo limitado: no máximo `limit` spawns de claude
-// simultâneos, pra não disparar dezenas de PTYs de uma vez. A falha de um
-// individual não aborta os demais: devolve os resumes que falharam, para a aba
-// voltar dormant com o erro em vez de sumir do layout e do open_panes.
-// Sessões com transcript retomam (--resume); as sem (spawn que nunca conversou)
-// viram sessão NOVA no mesmo repo, mantendo o paneId pra o layout do dockview bater.
 function keepPaneOfFailedResume(snap: PaneSnapshot, error: string | null): void {
-  const cc = snap.ccSessionId
+  const cc = snapshotId(snap)
   if (error === null || resuming.has(cc)) return
   const { panes } = useAppStore.getState()
-  if (panes.some((p) => p.session.ccSessionId === cc)) return
+  if (panes.some((p) => paneRestoreId(p) === cc)) return
   const pane = dormantPaneFromSnapshot(snap, snap.paneId ?? newPaneId(), error)
   useAppStore.setState((s) => ({ panes: [...s.panes, pane] }))
   schedulePersist(useAppStore.getState().panes)
 }
 
+async function restoreCodexPane(snap: Extract<PaneSnapshot, { provider: 'codex' }>): Promise<void> {
+  const session = await sessionsApi.resumeCodex(snap.codexSessionId, 'workspace')
+  const { repo, projectName, projectIcon, projectColor, paneId } = snap
+  const pane: ActivePane = {
+    paneId: paneId ?? newPaneId(),
+    repo,
+    projectName,
+    projectIcon,
+    projectColor: projectColor ?? null,
+    mode: 'terminal',
+    session,
+  }
+  useAppStore.setState((s) =>
+    s.panes.some((p) => p.session.id === session.id) ? s : { panes: [...s.panes, pane] },
+  )
+  schedulePersist(useAppStore.getState().panes)
+  void useAppStore.getState().refreshLiveSessions()
+}
+
+// Limit concurrent PTY starts. Failed resumes stay in the layout for retry.
+// Only Claude can start a fresh conversation when its transcript is missing.
 async function restoreFromSnapshots(
   snapshots: PaneSnapshot[],
   resume: AppState['resumeSession'],
@@ -626,8 +654,11 @@ async function restoreFromSnapshots(
         continue
       }
       try {
-        resumable = await sessionsApi.isResumable(current.ccSessionId)
-        if (resumable) {
+        if (current.provider === 'codex') {
+          resumable = true
+          await restoreCodexPane(current)
+        } else if (await sessionsApi.isResumable(current.ccSessionId)) {
+          resumable = true
           await resume(
             current.repo,
             current.projectName,
@@ -728,8 +759,17 @@ function splitLiveSnapshots(
 ): { attached: ActivePane[]; rest: PaneSnapshot[] } {
   const attached: ActivePane[] = []
   const rest: PaneSnapshot[] = []
+  const seenCodex = new Set<string>()
   for (const snap of snapshots) {
-    const item = live.find((l) => l.ccSessionId === snap.ccSessionId)
+    if (snap.provider === 'codex') {
+      if (seenCodex.has(snap.codexSessionId)) continue
+      seenCodex.add(snap.codexSessionId)
+    }
+    const item = live.find((l) =>
+      snap.provider === 'codex'
+        ? l.provider === 'codex' && l.id === snap.codexSessionId
+        : l.provider !== 'codex' && l.ccSessionId === snap.ccSessionId,
+    )
     if (item) attached.push(paneFromLiveSession(item, snap.paneId ?? newPaneId()))
     else rest.push(snap)
   }
@@ -747,14 +787,21 @@ async function splitDormantSnapshots(
 ): Promise<{ eager: PaneSnapshot[]; dormant: PaneSnapshot[] }> {
   if (!lazy) return { eager: snapshots, dormant: [] }
   if (snapshots.length === 0) return { eager: [], dormant: [] }
-  const plan = await sessionsApi.restorePlan(snapshots.map((s) => s.ccSessionId)).catch(() => null)
+  // The lazy plan and transcript check are keyed by Claude IDs only.
+  const claudeIds = snapshots.flatMap((s) => (s.provider === 'codex' ? [] : [s.ccSessionId]))
+  if (!claudeIds.length) return { eager: snapshots, dormant: [] }
+  const plan = await sessionsApi.restorePlan(claudeIds).catch(() => null)
   if (!plan || plan.mode === 'eager') return { eager: snapshots, dormant: [] }
   const eagerCc = new Set(plan.eagerCcSessionIds)
   const activePaneId = activePaneIdFromLayout(dockLayout)
   const eager: PaneSnapshot[] = []
-  const candidates: PaneSnapshot[] = []
+  const candidates: Exclude<PaneSnapshot, { provider: 'codex' }>[] = []
   for (const snap of snapshots) {
-    if (eagerCc.has(snap.ccSessionId) || (activePaneId && snap.paneId === activePaneId))
+    if (
+      snap.provider === 'codex' ||
+      eagerCc.has(snap.ccSessionId) ||
+      (activePaneId && snap.paneId === activePaneId)
+    )
       eager.push(snap)
     else candidates.push(snap)
   }
@@ -1005,17 +1052,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Resume/wake em voo da mesma conversa (switcher, wake do main) já vai pôr a
       // pane viva: a dormant seria uma segunda aba dela.
       const inflight = new Map(resuming)
-      const known = new Set([
-        ...get().panes.map((p) => p.session.ccSessionId),
-        ...inflight.keys(),
-        ...wakingCc,
-      ])
+      const known = new Set([...get().panes.map(paneRestoreId), ...inflight.keys(), ...wakingCc])
       const candidates = [
         ...failed,
         ...dormant.map((snap) => ({ snap, error: undefined as string | undefined })),
       ]
       const sleeping = candidates
-        .filter(({ snap }) => !known.has(snap.ccSessionId) && !closedDuringRestore(snap))
+        .filter(({ snap }) => !known.has(snapshotId(snap)) && !closedDuringRestore(snap))
         .map(({ snap, error }) => dormantPaneFromSnapshot(snap, snap.paneId ?? newPaneId(), error))
       if (sleeping.length) {
         set((s) => ({ panes: [...s.panes, ...sleeping] }))
@@ -1026,7 +1069,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // pref desligada também, como a eager que falha). Sem esperar aqui: um resume
       // lento não segura o restore nem o save do fim.
       for (const { snap } of candidates) {
-        const outcome = inflight.get(snap.ccSessionId)
+        const outcome = inflight.get(snapshotId(snap))
         if (outcome) void outcome.then((error) => keepPaneOfFailedResume(snap, error))
       }
       // paneIds gerados agora precisam chegar ao open_panes mesmo se nenhuma pane
@@ -1206,15 +1249,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (inflight) return inflight
     const pane = get().panes.find((p) => p.paneId === paneId)
     if (!pane?.dormant) return Promise.resolve(pane ? pane.session.id : null)
-    const ccSessionId = pane.session.ccSessionId as string
+    const restoreId = paneRestoreId(pane)
+    if (!restoreId) return Promise.resolve(null)
     const run = (async () => {
       try {
         // A guarda do main devolve a sessão existente se a PTY desse cc já vive.
-        const { session, reattached } = await sessionsApi.resume({
-          repoId: pane.repo?.id ?? null,
-          ccSessionId,
-          fromHibernation: pane.dormantReason === 'hibernated',
-        })
+        const { session, reattached } =
+          pane.session.provider === 'codex'
+            ? { session: await sessionsApi.resumeCodex(restoreId, 'workspace'), reattached: false }
+            : await sessionsApi.resume({
+                repoId: pane.repo?.id ?? null,
+                ccSessionId: restoreId,
+                fromHibernation: pane.dormantReason === 'hibernated',
+              })
         if (reattached) cancelPendingEnd(session.id)
         if (endedWhileWaking.delete(paneId)) {
           // Encerrada com o wake em voo: o processo que este wake subiu morre. Uma
@@ -1238,12 +1285,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         return null
       } finally {
         wakes.delete(paneId)
-        wakingCc.delete(ccSessionId)
+        wakingCc.delete(restoreId)
         endedWhileWaking.delete(paneId)
       }
     })()
     wakes.set(paneId, run)
-    wakingCc.add(ccSessionId)
+    wakingCc.add(restoreId)
     return run
   },
 
@@ -1275,7 +1322,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         restoreClosedPanes.delete(paneId)
         if (cc) restoreClosedCc.delete(cc)
         set((s) =>
-          s.panes.some((p) => p.paneId === paneId || (cc && p.session.ccSessionId === cc))
+          s.panes.some(
+            (p) =>
+              p.paneId === paneId ||
+              p.session.id === closed.session.id ||
+              (cc && p.session.ccSessionId === cc),
+          )
             ? s
             : { panes: [...s.panes, closed] },
         )

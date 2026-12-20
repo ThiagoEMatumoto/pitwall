@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Page } from 'playwright'
 import { goToArea } from '../driver/nav'
 import { launchApp, REPO_ROOT, writeCopyPrefs } from '../driver/launch'
 import { createFakeHome } from '../driver/fake-home'
@@ -14,6 +15,39 @@ const out = join(REPO_ROOT, '.cm-drive', 'screenshots', 'codex-resume')
 const cli = join(fake.root, 'codex-stub')
 for (const dir of [repo, userDataDir, out]) mkdirSync(dir, { recursive: true })
 const options = { userDataDir, env: { ...fake.env, CODEX_HOME: join(fake.home, '.codex') } }
+
+const errors: string[] = []
+async function launchProfile() {
+  const run = await launchApp(options)
+  run.page.setDefaultTimeout(10000)
+  run.page.on('pageerror', (e) => errors.push(e.message))
+  run.page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  return run
+}
+
+async function checkConversation(page: Page, resumes: number) {
+  await page.getByRole('button', { name: 'Mudar para Chat' }).last().click()
+  const chat = page.getByTestId('codex-chat')
+  await chat.getByText('Turno inicial', { exact: true }).waitFor()
+  const turns = chat.getByText('Turno retomado', { exact: true })
+  await turns.nth(resumes - 1).waitFor()
+  assert.equal(await turns.count(), resumes)
+
+  const live = await page.evaluate(() => window.api.sessions.listLiveGlobal())
+  assert.equal(live.length, 1)
+  assert.equal(live[0].provider, 'codex')
+  const { openPanes } = await page.evaluate(() => window.api.workspace.getBootState())
+  assert.equal(openPanes.length, 1)
+  const [pane] = openPanes
+  assert.equal(pane.provider, 'codex')
+  assert.equal(pane.ccSessionId, null)
+  assert.equal(pane.codexSessionId, live[0].id)
+  assert(pane.paneId)
+  return { id: live[0].id, paneId: pane.paneId }
+}
+
 try {
   writeFileSync(
     cli,
@@ -58,14 +92,10 @@ setInterval(()=>{},5000)
     codex_command: cli,
     'app.showIntroOnBoot': 'false',
   })
-  const { app, page } = await launchApp(options)
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text())
-  })
+  const { app, page } = await launchProfile()
+  const sessionIds = new Set<string>()
+  let originalPaneId: string
   try {
-    page.setDefaultTimeout(10000)
     await goToArea(page, 'projects')
     const first = await page.evaluate(() =>
       window.api.sessions.spawn({
@@ -97,14 +127,11 @@ setInterval(()=>{},5000)
     await page.waitForTimeout(300)
     await page.screenshot({ path: join(out, 'historico.png') })
     await button.click()
-    await page.getByRole('button', { name: 'Mudar para Chat' }).last().click()
-    const chat = page.getByTestId('codex-chat')
-    for (const text of ['Turno inicial', 'Turno retomado'])
-      await chat.getByText(text, { exact: true }).waitFor()
-    const next = (await page.evaluate(() => window.api.sessions.listLiveGlobal())).find(
-      (s) => s.provider === 'codex' && s.id !== first.id,
-    )
-    assert(next)
+    const next = await checkConversation(page, 1)
+    assert.notEqual(next.id, first.id)
+    originalPaneId = next.paneId
+    sessionIds.add(first.id)
+    sessionIds.add(next.id)
     assert.equal((await history()).length, 0)
     await assert.rejects(
       page.evaluate((s) => window.api.sessions.resumeCodex(s), first.id),
@@ -124,6 +151,24 @@ setInterval(()=>{},5000)
   } finally {
     await app.close()
   }
+  for (const restart of [1, 2]) {
+    const reopened = await launchProfile()
+    try {
+      await goToArea(reopened.page, 'projects')
+      const restored = await checkConversation(reopened.page, restart + 1)
+      assert.equal(restored.paneId, originalPaneId)
+      assert(!sessionIds.has(restored.id))
+      sessionIds.add(restored.id)
+      await reopened.page.screenshot({ path: join(out, `restart-${restart}.png`) })
+      assert.deepEqual(errors, [])
+    } catch (e) {
+      await reopened.page.screenshot({ path: join(out, 'error.png') }).catch(() => {})
+      throw e
+    } finally {
+      await reopened.app.close()
+    }
+  }
+  console.log('PASS dois reinícios com uma aba Codex, mesma conversa e novos processos')
 } finally {
   fake.cleanup()
 }

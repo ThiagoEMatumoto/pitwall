@@ -184,12 +184,24 @@ export async function codexHistory(running: (id: string) => boolean): Promise<Co
   return history
 }
 
-export async function codexResumeTarget(id: string, running: (id: string) => boolean) {
-  const item = lookup(id)
+export async function codexResumeTarget(
+  id: string,
+  running: (id: string) => boolean,
+  source?: 'workspace',
+) {
+  const saved = lookup(id)
+  // A crash or failed spawn can leave open_panes one launch behind. Keep the
+  // history picker strict, but recover saved tabs by their original marker.
+  const latest =
+    source === 'workspace' && saved
+      ? rows().find((r) => origin(r)?.session === saved.o.session)
+      : null
+  const item = latest && latest.id !== id ? lookup(latest.id) : saved
   const thread = item && (await findCodexThread(item.o, item.cwd))
   if (!thread || !item) throw new Error('Conversa do Codex indisponível neste perfil.')
   const prior = rows().filter((r) => origin(r)?.session === item.o.session)
   if (prior.some((r) => running(r.id))) throw new Error('Esta conversa já está aberta no Pitwall.')
-  if (prior[0]?.id !== id) throw new Error('Atualize a lista antes de retomar esta conversa.')
+  if (prior[0]?.id !== item.row.id)
+    throw new Error('Atualize a lista antes de retomar esta conversa.')
   return { ...item, threadId: thread.id, prior: prior.map((r) => r.id) }
 }
