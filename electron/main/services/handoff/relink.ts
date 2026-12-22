@@ -65,14 +65,15 @@ export function childLink(sessionId: string): ChildLinkInfo {
 // em silêncio. O sinal é o arquivo do exec, não sessions.spawn_args — o resume
 // comum copia o spawn_args (handoffChild incluso) da linha anterior.
 // No Codex a identidade de filha é o app-server com a denylist, e o spawn_args é
-// gravado a cada exec (nada o copia da linha anterior).
+// gravado a cada exec (nada o copia da linha anterior). A que subiu supervisionada
+// (bastão) já é endereçável como está: a mensagem não depende de flag do exec.
 function needsRelaunch(sessionId: string): boolean {
   if (!ptyManager.isRunning(sessionId)) return false
   const row = getDb()
     .prepare('SELECT provider, spawn_args FROM sessions WHERE id = ?')
     .get(sessionId) as { provider: string | null; spawn_args: string | null } | undefined
   if (row?.provider === 'codex') {
-    return !nativeCodex(sessionId) || !parseSpawnArgs(row.spawn_args)?.handoffChild
+    return !!parseSpawnArgs(row.spawn_args)?.handoffChild && !nativeCodex(sessionId)
   }
   return !acceptsCrossSessionInbound(sessionId)
 }
@@ -113,7 +114,7 @@ async function relaunchAsChild(
       sessionId,
     )
   }
-  if (codex) return (await resumeCodexHandoffChild(handoff.id)).handoff
+  if (codex) return (await resumeCodexHandoffChild(handoff.id, { asChild: true })).handoff
   return resumeHandoffChild(handoff.id).handoff
 }
 

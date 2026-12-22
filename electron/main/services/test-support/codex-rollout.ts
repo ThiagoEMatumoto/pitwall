@@ -56,7 +56,8 @@ export function createRollout(codexHome: string, at: number) {
     two(d.getDate()),
   )
   mkdirSync(dir, { recursive: true })
-  const path = join(dir, `rollout-x-${threadId}.jsonl`)
+  const stamp = new Date(at).toISOString().slice(0, 19).replaceAll(':', '-')
+  const path = join(dir, `rollout-${stamp}-${threadId}.jsonl`)
   writeFileSync(path, contextLine(at))
   return { threadId, path, append: (lines: string) => appendFileSync(path, lines) }
 }

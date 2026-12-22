@@ -1199,11 +1199,14 @@ export function resumeChild(
     : resumeHandoffChild(id, opts)
 }
 
-// A filha Codex volta sempre no modo nativo, mesmo a que nasceu no terminal, com o
+// A filha autônoma volta sempre no modo nativo, mesmo a que nasceu no terminal, com o
 // apelido, o diretório e a permissão do handoff. A trava de edição é a do spawn.
+// A que nasceu supervisionada (o bastão a abre sem handoffChild) volta como sessão
+// comum e vinculada: o usuário responde às aprovações dela, e nenhum turno sai sozinho.
+// `asChild` = a adoção e o re-vínculo, que transformam a conversa em filha autônoma.
 export async function resumeCodexHandoffChild(
   id: string,
-  opts: { kickoff?: string; origin?: ResumeOrigin } = {},
+  opts: { kickoff?: string; origin?: ResumeOrigin; asChild?: true } = {},
 ): Promise<ResumeHandoffChildResult> {
   const linked = () => {
     const handoff = handoffStore.get(id)
@@ -1234,22 +1237,30 @@ export async function resumeCodexHandoffChild(
     return { handoff: relinked, session, alreadyRunning: true }
   }
 
+  const permissionMode = permissionModeForHandoffMode(handoff.mode)
+  const autonomous = opts.asChild || target.args.handoffChild
+  const readOnly = permissionMode === 'plan' || target.args.permissionMode === 'plan'
   const session = spawnSession(
     {
       provider: 'codex',
-      codexNative: true,
       codexEffort: target.args.codexEffort,
       model: target.args.model ?? undefined,
       name: handoffStore.childAlias(childId) ?? target.row.title ?? undefined,
       repoId: handoff.targetRepoId,
       featureId: handoff.featureId ?? undefined,
-      permissionMode: permissionModeForHandoffMode(
-        handoff.mode,
-      ) as SpawnSessionInput['permissionMode'],
-      systemPromptText: handoff.composedPrompt,
-      handoffChild: true,
       handoffId: id,
-      initialPrompt: delivered ? undefined : opts.kickoff,
+      ...(autonomous
+        ? {
+            codexNative: true,
+            permissionMode: permissionMode as SpawnSessionInput['permissionMode'],
+            systemPromptText: handoff.composedPrompt,
+            handoffChild: true,
+            initialPrompt: delivered ? undefined : opts.kickoff,
+          }
+        : {
+            codexNative: target.args.codexNative,
+            permissionMode: readOnly ? 'plan' : 'default',
+          }),
     },
     canonicalDir(target.cwd),
     target,

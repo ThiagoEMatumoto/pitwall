@@ -185,6 +185,7 @@ export async function adoptSession(input: AdoptSessionInput): Promise<AdoptedSes
     const about = { alias, handoffId: created.id, task: input.task }
     const { handoff, session } = codex
       ? await resumeCodexHandoffChild(created.id, {
+          asChild: true,
           kickoff: codexAdoptionKickoff({ ...about, mode }),
         })
       : resumeHandoffChild(created.id, { 

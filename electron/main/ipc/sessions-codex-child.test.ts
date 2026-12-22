@@ -2,12 +2,14 @@
 // Filha Codex no modo nativo, contra os produtores reais: SQLite com as migrations,
 // handoff-store, pty-manager, git worktree e um app-server simulado por stdio.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { migrations } from '../services/migrations/index'
+import { codexOriginator } from '../services/codex-thread'
+import { createRollout } from '../services/test-support/codex-rollout'
 import { installCodexStub } from '../services/test-support/codex-app-server'
 
 const seam = vi.hoisted(() => ({
@@ -15,6 +17,7 @@ const seam = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: never[]) => unknown>(),
   wakes: [] as unknown[][],
   sent: [] as unknown[],
+  mcp: null as null | { url: string; token: string; port: number },
 }))
 vi.mock('../services/db', () => ({ getDb: () => seam.db, handoffsInterruptedAtOpen: () => [] }))
 vi.mock('../services/handoff/claude-trust', () => ({ preTrustClaudeDirs: () => true }))
@@ -32,7 +35,7 @@ vi.mock('../services/custom-env', () => ({
   createSecretRedactor: () => (text: string) => text,
 }))
 vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: () => {} } }))
-vi.mock('../services/mcp/server', () => ({ getMcpRuntime: () => null }))
+vi.mock('../services/mcp/server', () => ({ getMcpRuntime: () => seam.mcp }))
 vi.mock('../services/notify', () => ({ broadcast: () => {} }))
 vi.mock('../services/handoff/handoff-wake', () => ({
   getWakeQueue: () => ({
@@ -47,6 +50,7 @@ vi.mock('../services/handoff/handoff-wake', () => ({
   },
 }))
 
+import { passBaton } from './baton'
 import { registerSessionIpc, resumeChild, spawnSession } from './sessions'
 import * as handoffStore from '../services/handoff-store'
 import { nativeSessions, nativeCodex } from '../services/codex-native'
@@ -91,6 +95,8 @@ beforeEach(() => {
   db.prepare("INSERT INTO app_prefs (key,value) VALUES ('codex_command',?)").run(stub.command)
   seam.wakes.length = 0
   seam.sent.length = 0
+  seam.mcp = null
+  vi.stubEnv('CODEX_HOME', join(root, 'codex-home'))
   registerSessionIpc()
 })
 
@@ -240,6 +246,13 @@ const threadOf = (sessionId: string) =>
     ).launch_json,
   ).codexThreadId as string
 
+// O rollout que a CLI publica no primeiro turno de uma sessão no terminal.
+function firstTurn(sessionId: string) {
+  const { threadId: id, path } = createRollout(process.env.CODEX_HOME!, Date.now())
+  const payload = { id, originator: codexOriginator(sessionId), cwd: repoDir, source: 'cli' }
+  writeFileSync(path, JSON.stringify({ type: 'session_meta', payload }) + '\n')
+}
+
 describe('retomada da filha Codex', () => {
   it('volta na mesma conversa com apelido, diretório, briefing e permissão', async () => {
     const { id, childId } = await interruptedChild('auto-edits')
@@ -324,22 +337,121 @@ describe('retomada da filha Codex', () => {
     expect(handoffStore.get(h.id)?.status).toBe('done')
   })
 
-  it('re-vincular reinicia só a viva que subiu sem a trava de filha', async () => {
+  it('re-vincular não reinicia a viva que já tem a trava de filha', async () => {
     const h = createHandoff('plan')
     const child = dispatch(h.id, 'plan')
     await nativeSessions.get(child.id)!.ready
     handoffStore.failIfRunning(h.id, 'x')
     expect(childLink(child.id)).toMatchObject({ state: 'relinkable', relinkRestarts: false })
+  })
 
-    seam.db
-      .prepare("UPDATE sessions SET spawn_args = json_remove(spawn_args, '$.handoffChild')")
-      .run()
+  it('re-vincular passa a filha de leitura do terminal para o modo nativo', async () => {
+    const h = createHandoff('plan')
+    const child = spawnSession({
+      repoId: 'r1',
+      provider: 'codex',
+      name: 'impl-x',
+      permissionMode: 'plan',
+      handoffChild: true,
+      handoffId: h.id,
+    })
+    handoffStore.markRunning(h.id, child.id)
+    firstTurn(child.id)
+    handoffStore.failIfRunning(h.id, 'x')
     expect(childLink(child.id).relinkRestarts).toBe(true)
     const relinked = await relinkChild({ sessionId: child.id })
     expect(relinked.status).toBe('running')
     expect(relinked.childSessionId).not.toBe(child.id)
+    expect(nativeCodex(relinked.childSessionId!)).toBeTruthy()
     expect(handoffStore.childAlias(relinked.childSessionId)).toBe('impl-x')
     expect(stub.calls('thread/resume')).toHaveLength(1)
+  })
+})
+
+// Bastão de verdade: filha Claude que edita o checkout compartilhado, sucessora Codex
+// no terminal, com o usuário respondendo às aprovações.
+describe('filha Claude que passou o bastão para o Codex', () => {
+  async function baton(mode: 'auto-edits' | 'plan' = 'auto-edits') {
+    seam.mcp = { url: 'http://127.0.0.1:1/mcp', token: 't', port: 1 }
+    const permissionMode = mode === 'plan' ? 'plan' : 'acceptEdits'
+    seam.db
+      .prepare(
+        "INSERT INTO sessions (id,cc_session_id,repo_id,title,status,started_at,spawn_args) VALUES ('filha','cc-filha','r1','impl-x','exited',1,?)",
+      )
+      .run(JSON.stringify({ cwd: repoDir, permissionMode, handoffChild: true }))
+    const h = createHandoff(mode, false)
+    handoffStore.markRunning(h.id, 'filha')
+    const passed = await passBaton(
+      { ccSessionId: 'cc-filha', briefing: 'contexto', task: 'seguir', provider: 'codex' } as never,
+      (session) => markBatonReady(session.id),
+    )
+    const childId = passed.session.id
+    expect(handoffStore.get(h.id)).toMatchObject({ status: 'running', childSessionId: childId })
+    firstTurn(childId)
+    await stop(childId)
+    return { id: h.id, childId, alias: handoffStore.childAlias(childId) }
+  }
+  const argsOf = (id: string) =>
+    JSON.parse(
+      (seam.db.prepare('SELECT spawn_args FROM sessions WHERE id=?').get(id) as { spawn_args: string })
+        .spawn_args,
+    ) as Record<string, unknown>
+
+  it.each([
+    ['aba restaurada', (_h: string, child: string) => invoke('sessions:resume-codex', child, 'workspace')],
+    ['Retomar no handoff', (h: string) => invoke('handoffs:resume', h)],
+  ] as const)('volta supervisionada e vinculada: %s', async (_name, resume) => {
+    const { id, childId, alias } = await baton()
+    expect(handoffStore.get(id)?.status).toBe('interrupted')
+    await resume(id, childId)
+    await vi.waitFor(() => expect(handoffStore.get(id)?.status).toBe('running'))
+    const next = handoffStore.get(id)!.childSessionId!
+    expect(next).not.toBe(childId)
+    expect(ptyManager.isRunning(next)).toBe(true)
+    expect(nativeCodex(next)).toBeFalsy()
+    expect(argsOf(next)).toMatchObject({ handoffChild: false, permissionMode: 'default', cwd: repoDir })
+    expect(handoffStore.childAlias(next)).toBe(alias)
+    await stop(next)
+  })
+
+  it('a de leitura volta só leitura', async () => {
+    const { id } = await baton('plan')
+    await invoke('handoffs:resume', id)
+    const next = handoffStore.get(id)!.childSessionId!
+    expect(argsOf(next)).toMatchObject({ handoffChild: false, permissionMode: 'plan' })
+    await stop(next)
+  })
+
+  it('a que já entregou volta sem reabrir o handoff', async () => {
+    const { id, childId } = await baton()
+    handoffStore.markRunning(id, childId)
+    handoffStore.report(id, 'feito')
+    const session = (await invoke('sessions:resume-codex', childId)) as { id: string }
+    expect(ptyManager.isRunning(session.id)).toBe(true)
+    expect(handoffStore.get(id)?.status).toBe('done')
+    await stop(session.id)
+  })
+
+  it('re-vincular a viva não a reinicia como filha autônoma', async () => {
+    const { id } = await baton()
+    await invoke('handoffs:resume', id)
+    const next = handoffStore.get(id)!.childSessionId!
+    handoffStore.failIfRunning(id, 'x')
+    expect(childLink(next)).toMatchObject({ state: 'relinkable', relinkRestarts: false })
+    await expect(relinkChild({ sessionId: next })).resolves.toMatchObject({
+      status: 'running',
+      childSessionId: next,
+    })
+    await stop(next)
+  })
+
+  it('uma filha que nasceu autônoma continua presa à trava', async () => {
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan')
+    await nativeSessions.get(child.id)!.ready
+    await stop(child.id)
+    seam.db.prepare("UPDATE handoffs SET mode = 'auto-edits' WHERE id = ?").run(h.id)
+    await expect(invoke('handoffs:resume', h.id)).rejects.toThrow(/worktree próprio/)
   })
 })
 
