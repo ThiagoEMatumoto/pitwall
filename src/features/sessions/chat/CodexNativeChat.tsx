@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { CodexNativeState } from '../../../../shared/codex-native'
 import { AdoptSessionDialog } from '@/features/handoffs/AdoptSessionDialog'
 import { endSessionAsked, useIsLinkedChild } from '@/features/handoffs/end-child'
@@ -110,6 +110,14 @@ export function CodexNativeChat({
   }, [background, paneId])
   useEffect(() => setTitle(session.title), [session.title])
 
+  // O nome da aba. Ref: o wrapper recria onTitleChange a cada render.
+  const displayTitle = title || repoLabel
+  const onTitleChangeRef = useRef(onTitleChange)
+  onTitleChangeRef.current = onTitleChange
+  useEffect(() => {
+    onTitleChangeRef.current?.(displayTitle)
+  }, [displayTitle])
+
   async function run(action: () => Promise<void>, failure: string) {
     if (pending || failed) return
     setError(null)
@@ -145,17 +153,14 @@ export function CodexNativeChat({
           projectColor={projectColor}
           repoLabel={repoLabel}
           repoPath={repoPath}
-          displayTitle={title || repoLabel}
+          displayTitle={displayTitle}
           nameValue={title ?? ''}
           isNamed={!!title}
           canRename={!exited}
           onCommitRename={(next) => {
             void sessionsApi
               .rename(id, next)
-              .then(() => {
-                setTitle(next)
-                onTitleChange?.(next)
-              })
+              .then(() => setTitle(next))
               .catch(() => setError('Não foi possível renomear a sessão.'))
           }}
           activity={{
@@ -186,7 +191,7 @@ export function CodexNativeChat({
         open={adoptOpen}
         onClose={() => setAdoptOpen(false)}
         sessionId={id}
-        displayTitle={title || repoLabel}
+        displayTitle={displayTitle}
         codex
         onAdopted={() => onClose()}
       />

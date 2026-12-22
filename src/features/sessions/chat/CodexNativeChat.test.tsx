@@ -112,6 +112,26 @@ it('shows measured tokens and the actual Codex context window when reported', as
   expect(screen.getByText('8.0k tokens · 4% de contexto')).toBeVisible()
 })
 
+it('gives the tab the session name on open, without repeating it when the host re-renders', async () => {
+  const onTitleChange = vi.fn()
+  const named = (title: string) => (
+    <Terminal
+      session={{ ...session, title }}
+      repoLabel="repo"
+      repoPath="/tmp"
+      projectName="demo"
+      onClose={vi.fn()}
+      onTitleChange={(next) => onTitleChange(next)}
+    />
+  )
+  const view = render(named('otavio-revise-entrega'))
+  await screen.findByText('Olá')
+  view.rerender(named('otavio-revise-entrega'))
+  expect(onTitleChange.mock.calls).toEqual([['otavio-revise-entrega']])
+  view.rerender(named('marina-revise-entrega'))
+  expect(onTitleChange).toHaveBeenLastCalledWith('marina-revise-entrega')
+})
+
 it('opens in chat even when the host requests a terminal, and sends a native turn', async () => {
   const view = render(pane())
   expect(await screen.findByText('Olá')).toBeVisible()
