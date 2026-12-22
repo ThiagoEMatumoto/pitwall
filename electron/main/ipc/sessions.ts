@@ -5,6 +5,7 @@ import {
   codexHistory,
   codexOriginator,
   codexResumeTarget,
+  saveCodexSessionTitle,
   type CodexOrigin,
 } from '../services/codex-thread'
 import { scrubHistory } from '../services/baton/local-briefing'
@@ -922,8 +923,11 @@ export function spawnSession(
   // Sem `-n` na CLI (Codex): o nome só existe aqui, e é dele que a lista viva
   // e o mapa tiram o rótulo.
   if (!provider.supports.nativeTranscript && !input.handoffChild) {
-    db.prepare('UPDATE sessions SET title = ? WHERE id = ?').run(name, session.id)
-    return { ...session, title: name }
+    const titleSource = saveCodexSessionTitle(session.id, name, {
+      manual: Boolean(input.name?.trim()),
+      previousId: input.handoffId ? undefined : codexResume?.prior?.[0],
+    })
+    return { ...session, title: name, titleSource }
   }
 
   // O alias da filha é o ENDEREÇO do peer (SendMessage.to == o `-n <name>`).

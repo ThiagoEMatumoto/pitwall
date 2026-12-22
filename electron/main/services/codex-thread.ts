@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { openCodexFiles, type OpenCodexFiles } from './codex-open-rollouts'
 import { getDb } from './db'
 import { parseSpawnArgs } from './spawn-args'
-import type { CodexHistoryItem } from '../../../shared/types/ipc'
+import { preferredSessionTitle } from '../../../shared/session-title'
+import type { CodexHistoryItem, Session } from '../../../shared/types/ipc'
 
 export interface CodexOrigin {
   session: string
@@ -16,13 +17,16 @@ type Row = {
   repo_id: string | null
   feature_id: string | null
   title: string | null
+  title_source: Session['titleSource']
+  auto_title: string | null
   project: string | null
   started_at: number
   launch_json: string | null
   spawn_args: string | null
 }
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
-const select = `SELECT s.id,s.repo_id,s.feature_id,s.title,s.started_at,s.launch_json,s.spawn_args,
+const select = `SELECT s.id,s.repo_id,s.feature_id,s.title,s.title_source,s.auto_title,
+  s.started_at,s.launch_json,s.spawn_args,
   r.label AS project FROM sessions s LEFT JOIN repos r ON r.id=s.repo_id WHERE s.provider='codex'`
 
 // O originator é gravado pela CLI no cabeçalho, fora do texto da conversa.
@@ -346,6 +350,40 @@ export function codexPriorSessions(sessionId: string): string[] {
     .map((r) => r.id)
 }
 
+// On resume the name is prefilled even if it was only the repository label.
+// Preserve the source so the label never becomes a manual override.
+export function saveCodexSessionTitle(
+  sessionId: string,
+  name: string,
+  { manual, previousId }: { manual?: boolean; previousId?: string },
+): Session['titleSource'] {
+  const db = getDb()
+  if (previousId) {
+    const row = db
+      .prepare(
+        `UPDATE sessions SET title = ?,
+           (title_source, auto_title, auto_title_source, auto_title_at) = (
+             SELECT CASE WHEN s.title_source IS NULL AND s.auto_title IS NULL
+                              AND trim(s.title) <> '' AND s.title <> coalesce(r.label, 'Sessão rápida')
+                         THEN 'manual' ELSE s.title_source END,
+                    s.auto_title, s.auto_title_source, s.auto_title_at
+             FROM sessions s LEFT JOIN repos r ON r.id = s.repo_id
+             WHERE s.id = ? AND s.provider = 'codex'
+           )
+         WHERE id = ? RETURNING title_source`,
+      )
+      .get(name, previousId, sessionId) as Pick<Row, 'title_source'>
+    return row.title_source
+  }
+  const source = manual ? 'manual' : null
+  db.prepare('UPDATE sessions SET title = ?, title_source = ? WHERE id = ?').run(
+    name,
+    source,
+    sessionId,
+  )
+  return source
+}
+
 export async function codexHistory(running: (id: string) => boolean): Promise<CodexHistoryItem[]> {
   // Uma sessão recém-encerrada já pode ter publicado o primeiro turno.
   days.clear()
@@ -359,7 +397,13 @@ export async function codexHistory(running: (id: string) => boolean): Promise<Co
     const args = parseSpawnArgs(row.spawn_args)
     history.push({
       sessionId: row.id,
-      title: row.title || row.project || 'Sessão rápida',
+      title:
+        preferredSessionTitle({
+          manualTitle: row.title_source === 'manual' ? row.title : null,
+          autoTitle: row.auto_title,
+          isChild: args?.handoffChild,
+        }) ??
+        (row.title || row.project || 'Sessão rápida'),
       project: row.project,
       startedAt: row.started_at,
       available:

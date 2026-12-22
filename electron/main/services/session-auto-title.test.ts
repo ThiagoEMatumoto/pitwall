@@ -44,6 +44,7 @@ function harness(opts: { prompt?: (cc: string) => string | null; now?: () => num
   const save = vi.fn((_sessionId: string, _title: string) => true)
   const onSaved = vi.fn()
   const titler = createAutoTitler({
+    readCodexTitle: vi.fn(async () => null),
     readPrompt: opts.prompt ?? (() => 'Corrigir o login'),
     summarize,
     save,
@@ -65,13 +66,13 @@ describe('isAutoTitleCandidate — régua de elegibilidade', () => {
     expect(isAutoTitleCandidate(mother('m'))).toBe(true)
   })
 
-  it('filha (hierarquia ou vínculo vivo), manual, com auto, encerrada ou codex não', () => {
+  it('filha (hierarquia ou vínculo vivo), manual, com auto, encerrada ou Claude sem conversa não', () => {
     expect(isAutoTitleCandidate(mother('k', { hierarchyMotherId: 'mae' }))).toBe(false)
     expect(isAutoTitleCandidate(mother('k', { childOfHandoffId: 'h1' }))).toBe(false)
     expect(isAutoTitleCandidate(mother('m', { titleSource: 'manual' }))).toBe(false)
     expect(isAutoTitleCandidate(mother('m', { autoTitle: 'Já tem' }))).toBe(false)
     expect(isAutoTitleCandidate(mother('m', { status: 'ended' }))).toBe(false)
-    expect(isAutoTitleCandidate(mother('m', { provider: 'codex', ccSessionId: null }))).toBe(false)
+    expect(isAutoTitleCandidate(mother('m', { ccSessionId: null }))).toBe(false)
   })
 
   it('hierarchyMotherId apontando pra si mesma (dado sujo) não é filha', () => {
@@ -99,8 +100,8 @@ describe('createAutoTitler — gatilho idempotente', () => {
     h.titler.consider([mother('live')])
     expect(h.summarize).toHaveBeenCalledWith('cc-live')
     await h.settle('cc-live', { ok: true, title: 'Corrige login no Safari' })
-    expect(h.save).toHaveBeenCalledWith('live', 'Corrige login no Safari')
-    expect(h.onSaved).toHaveBeenCalledWith('live', 'cc-live', 'Corrige login no Safari')
+    expect(h.save).toHaveBeenCalledWith('live', 'Corrige login no Safari', 'llm')
+    expect(h.onSaved).toHaveBeenCalledWith('live', 'cc-live', 'Corrige login no Safari', 'llm')
     expect(h.titler.stats()).toMatchObject({ attempts: 1, succeeded: 1, failed: 0 })
     forgetFirstPrompt('cc-live')
   })
@@ -157,4 +158,61 @@ describe('createAutoTitler — gatilho idempotente', () => {
     expect(h.summarize).toHaveBeenCalledTimes(1)
     expect(h.titler.stats()).toMatchObject({ discarded: 1 })
   })
+})
+
+it('titles live Codex sessions locally, retries missing prompts and skips aliases and manual titles', async () => {
+  const codex = mother('codex-id', { provider: 'codex', ccSessionId: null })
+  const readCodexTitle = vi.fn().mockResolvedValueOnce(null).mockResolvedValue('Revisão do login')
+  const save = vi.fn(() => true)
+  const onSaved = vi.fn()
+  const summarize = vi.fn()
+  let now = 0
+  const titler = createAutoTitler({
+    readPrompt: () => {
+      throw new Error('Claude transcript requested')
+    },
+    readCodexTitle,
+    summarize,
+    save,
+    onSaved,
+    now: () => now,
+    log: () => {},
+  })
+  titler.consider([
+    { ...codex, sessionId: 'child', childOfHandoffId: 'h' },
+    { ...codex, sessionId: 'manual', titleSource: 'manual' },
+    { ...codex, sessionId: 'ended', status: 'ended' },
+    { ...codex, sessionId: 'named', autoTitle: 'Via MCP' },
+    codex,
+    codex,
+  ])
+  await titler.idle()
+  expect(readCodexTitle.mock.calls).toEqual([['codex-id']])
+  expect(save).not.toHaveBeenCalled()
+  now += 6000
+  titler.consider([codex])
+  await titler.idle()
+  titler.consider([codex])
+  await titler.idle()
+  expect(readCodexTitle).toHaveBeenCalledTimes(2)
+  expect(summarize).not.toHaveBeenCalled()
+  expect(save).toHaveBeenCalledWith('codex-id', 'Revisão do login', 'prompt')
+  expect(onSaved).toHaveBeenCalledWith('codex-id', null, 'Revisão do login', 'prompt')
+})
+
+it('empty Codex terminals do not starve other sessions', async () => {
+  const save = vi.fn(() => true)
+  const titler = createAutoTitler({
+    readPrompt: () => null,
+    readCodexTitle: async (id) => (id === 'ready' ? 'Corrigir o login' : null),
+    summarize: vi.fn(),
+    save,
+    onSaved: vi.fn(),
+    log: () => {},
+  })
+  titler.consider(
+    ['empty1', 'empty2', 'ready'].map((id) => mother(id, { provider: 'codex', ccSessionId: null })),
+  )
+  await titler.idle()
+  expect(save).toHaveBeenCalledWith('ready', 'Corrigir o login', 'prompt')
 })

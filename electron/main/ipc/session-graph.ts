@@ -17,6 +17,9 @@ import {
   summarizeSessionTitle,
   withColdReadBudget,
 } from '../services/session-purpose'
+import { codexPromptTitle, readCodexMessages } from '../services/codex-chat'
+import { ptyManager } from '../services/pty-manager'
+import { nativeCodex } from '../services/codex-native'
 import { createAutoTitler } from '../services/session-auto-title'
 import { setSessionAutoTitle } from '../services/canvas-store'
 import { transcriptIndex } from '../services/transcript-index'
@@ -123,27 +126,45 @@ export function watchSessionGraph(push: () => void, delayMs = GRAPH_PUSH_DELAY_M
 // Auto-título das sessões não-filhas: cada grafo novo é a chance de achar o 1º
 // prompt de uma sessão viva. Gravou → canvas:updated refaz o grafo e
 // session:auto-titled atualiza a lista viva do renderer sem refetch.
-const autoTitler = createAutoTitler({
-  readPrompt: (cc) => readFirstPrompt(cc, true),
-  summarize: (cc) => summarizeSessionTitle(cc),
-  save: (sessionId, title) => setSessionAutoTitle(sessionId, title, 'llm', Date.now()),
-  onSaved: (sessionId, ccSessionId, title) => {
-    broadcast('session:auto-titled', {
-      sessionId,
-      ccSessionId,
-      autoTitle: title,
-      autoTitleSource: 'llm',
-    })
-    broadcast('canvas:updated', { scope: null })
-  },
-})
-
-function considerAutoTitles(graph: SessionGraph): void {
-  try {
-    autoTitler.consider(graph.nodes)
-  } catch (err) {
-    console.error('[auto-title] falhou ao avaliar o grafo:', err)
-  }
+function createGraphTitler(refresh: () => void) {
+  const misses = new Map<string, { activity: number | null; retryAt: number }>()
+  ptyManager.on('exit', ({ sessionId }) => misses.delete(sessionId))
+  return createAutoTitler({
+    readCodexTitle: async (id) => {
+      const native = nativeCodex(id)
+      if (native) return codexPromptTitle(native.state.messages)
+      // A PTY can go quiet before the five-second Codex file index cache expires.
+      // Recheck once after the last activity, then wait for actual new bytes.
+      const activity = ptyManager.getActivitySample(id)?.lastByteAt ?? null
+      const miss = misses.get(id)
+      if (miss && miss.activity === activity && Date.now() < miss.retryAt) return null
+      const title = codexPromptTitle(await readCodexMessages(id))
+      if (title) {
+        misses.delete(id)
+        return title
+      }
+      if (miss?.activity !== activity) {
+        const retryAt = Date.now() + 5500
+        misses.set(id, { activity, retryAt })
+        setTimeout(() => {
+          if (misses.get(id)?.retryAt === retryAt) refresh()
+        }, 5500).unref()
+      } else misses.set(id, { activity, retryAt: Infinity })
+      return null
+    },
+    readPrompt: (cc) => readFirstPrompt(cc, true),
+    summarize: (cc) => summarizeSessionTitle(cc),
+    save: (sessionId, title, source) => setSessionAutoTitle(sessionId, title, source, Date.now()),
+    onSaved: (sessionId, ccSessionId, title, autoTitleSource) => {
+      broadcast('session:auto-titled', {
+        sessionId,
+        ccSessionId,
+        autoTitle: title,
+        autoTitleSource,
+      })
+      broadcast('canvas:updated', { scope: null })
+    },
+  })
 }
 
 const handoffEventsSchema = z.object({ handoffId: z.string().min(1) })
@@ -158,6 +179,7 @@ export function registerSessionGraphIpc(): void {
     },
     (update) => broadcast('session-graph:updated', update),
   )
+  const autoTitler = createGraphTitler(stream.requestPush)
   ipcMain.handle('session-graph:get', stream.get)
   // Bolinha no fio do mapa: evento efêmero, direto pra janela (sem grafo novo).
   onSessionLinkPulse((pulse) => broadcast('session-link:pulse', pulse))
@@ -176,7 +198,11 @@ export function registerSessionGraphIpc(): void {
     // volta na construção seguinte, que o watchSessionGraph agenda.
     return withColdReadBudget(() => {
       const built = loadSessionGraph(index)
-      considerAutoTitles(built)
+      try {
+        autoTitler.consider(built.nodes)
+      } catch (err) {
+        console.error('[auto-title] falhou ao avaliar o grafo:', err)
+      }
       return built
     }).value
   }

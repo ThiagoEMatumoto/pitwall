@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { CodexNativeState } from '../../../../shared/codex-native'
+import { preferredSessionTitle } from '../../../../shared/session-title'
 import { AdoptSessionDialog } from '@/features/handoffs/AdoptSessionDialog'
 import { endSessionAsked, useIsLinkedChild } from '@/features/handoffs/end-child'
 import { fmtTokens, fmtInt } from '@/features/overview/usage-format'
@@ -87,7 +88,8 @@ export function CodexNativeChat({
 }: ComponentProps<typeof Terminal>) {
   const { id } = session
   const { state, failed } = useCodexState(id)
-  const [title, setTitle] = useState(session.title)
+  const [renamed, setRenamed] = useState<string | null>(null)
+  const autoTitle = useAppStore((s) => s.liveSessions.find((live) => live.id === id)?.autoTitle)
   const [batonOpen, setBatonOpen] = useState(false)
   const [adoptOpen, setAdoptOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -108,9 +110,12 @@ export function CodexNativeChat({
   useEffect(() => {
     if (background && paneId) useAppStore.getState().clearPaneBackground(paneId)
   }, [background, paneId])
-  useEffect(() => setTitle(session.title), [session.title])
+  useEffect(() => setRenamed(null), [session.title, session.titleSource])
 
   // O nome da aba. Ref: o wrapper recria onTitleChange a cada render.
+  const manualTitle = renamed ?? (session.titleSource === 'manual' ? session.title : null)
+  const ownTitle = preferredSessionTitle({ manualTitle, autoTitle, isChild: linkedChild })
+  const title = ownTitle ?? session.title
   const displayTitle = title || repoLabel
   const onTitleChangeRef = useRef(onTitleChange)
   onTitleChangeRef.current = onTitleChange
@@ -156,11 +161,12 @@ export function CodexNativeChat({
           displayTitle={displayTitle}
           nameValue={title ?? ''}
           isNamed={!!title}
+          titleHint={ownTitle && !manualTitle ? 'Título automático — clique para renomear' : null}
           canRename={!exited}
           onCommitRename={(next) => {
             void sessionsApi
               .rename(id, next)
-              .then(() => setTitle(next))
+              .then(() => setRenamed(next))
               .catch(() => setError('Não foi possível renomear a sessão.'))
           }}
           activity={{

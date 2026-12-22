@@ -15,6 +15,7 @@ import {
   codexRolloutPath,
   codexTerminalThread,
   codexTranscriptPath,
+  saveCodexSessionTitle,
 } from './codex-thread'
 
 // Sem /proc (macOS): vale a marca da sessão no cabeçalho.
@@ -26,7 +27,10 @@ const started = new Date(2026, 4, 19, 23, 59).getTime()
 vi.mock('./db', () => ({ getDb: () => db }))
 
 function add(id: string, original?: string) {
-  db.prepare("INSERT INTO sessions VALUES (?, 'codex', 'r', null, 'Dev', ?, ?, ?)").run(
+  db.prepare(
+    `INSERT INTO sessions (id,provider,repo_id,feature_id,title,started_at,launch_json,spawn_args)
+      VALUES (?, 'codex', 'r', null, 'Dev', ?, ?, ?)`,
+  ).run(
     id,
     started + (original ? 1000 : 0),
     original ? JSON.stringify({ codexOrigin: { session: original, started } }) : null,
@@ -49,7 +53,8 @@ async function write(id: string, overrides = {}, folder = day) {
 
 beforeEach(async () => {
   db = new Database(':memory:')
-  db.exec(`CREATE TABLE sessions(id,provider,repo_id,feature_id,title,started_at,launch_json,spawn_args);
+  db.exec(`CREATE TABLE sessions(id,provider,repo_id,feature_id,title,started_at,launch_json,spawn_args,
+    title_source,auto_title,auto_title_source,auto_title_at);
     CREATE TABLE repos(id,label);
     INSERT INTO repos VALUES ('r','App');`)
   home = await mkdtemp(join(tmpdir(), 'pitwall-thread-'))
@@ -116,6 +121,70 @@ it('retoma após meia-noite, mantém a política e impede duas instâncias da me
     { sessionId: b, project: 'App', title: 'Dev', available: true, startedAt: started + 1000 },
   ])
   expect(await codexResumeTarget(b, () => false)).toMatchObject({ threadId: thread, prior: [b, a] })
+})
+
+it.each([
+  ['Dev', 'manual'],
+  ['App', null],
+])('preserves legacy Codex name %s without locking the default', (name, source) => {
+  const original = randomUUID()
+  const resumed = randomUUID()
+  add(original)
+  db.prepare('UPDATE sessions SET title=? WHERE id=?').run(name, original)
+  add(resumed, original)
+  expect(saveCodexSessionTitle(resumed, name, { previousId: original })).toBe(source)
+})
+
+it('keeps the title and its source when resuming the same conversation', async () => {
+  const original = randomUUID()
+  const resumed = randomUUID()
+  add(original)
+  await write(original)
+  expect(saveCodexSessionTitle(original, 'Dev', {})).toBeNull()
+  db.prepare(
+    "UPDATE sessions SET auto_title='Fix login', auto_title_source='self', auto_title_at=42 WHERE id=?",
+  ).run(original)
+  const target = await codexResumeTarget(original, () => false)
+  add(resumed, original)
+  expect(
+    saveCodexSessionTitle(resumed, target.row.title!, {
+      manual: true,
+      previousId: target.prior[0],
+    }),
+  ).toBeNull()
+  expect(db.prepare('SELECT * FROM sessions WHERE id=?').get(resumed)).toMatchObject({
+    title: 'Dev',
+    title_source: null,
+    auto_title: 'Fix login',
+    auto_title_source: 'self',
+    auto_title_at: 42,
+  })
+  expect(await codexHistory(() => false)).toMatchObject([
+    { sessionId: resumed, title: 'Fix login' },
+  ])
+})
+
+it('explicit names remain manual on resume and take priority over generated titles', async () => {
+  const original = randomUUID()
+  const resumed = randomUUID()
+  add(original)
+  expect(saveCodexSessionTitle(original, 'User name', { manual: true })).toBe('manual')
+  db.prepare("UPDATE sessions SET auto_title='Generated' WHERE id=?").run(original)
+  add(resumed, original)
+  expect(saveCodexSessionTitle(resumed, 'User name', { previousId: original })).toBe('manual')
+  expect(await codexHistory(() => false)).toMatchObject([
+    { sessionId: resumed, title: 'User name' },
+  ])
+})
+
+it('keeps the handoff alias in Codex history', async () => {
+  const id = randomUUID()
+  add(id)
+  db.prepare("UPDATE sessions SET auto_title='Generated', spawn_args=? WHERE id=?").run(
+    JSON.stringify({ cwd: home, handoffChild: true }),
+    id,
+  )
+  expect(await codexHistory(() => false)).toMatchObject([{ title: 'Dev' }])
 })
 
 it('lista as outras sessões da mesma conversa, e nada para outro provedor', () => {
