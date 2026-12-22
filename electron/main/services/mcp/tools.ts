@@ -711,8 +711,8 @@ const repoConnectionsGetSchema = z.object({ repo: z.string().min(1) })
 
 const handoffMode = z.enum(['plan', 'auto-edits', 'interactive'])
 
-// Sem mode explícito a filha implementa (auto-edits). Codex só sobe autônomo em
-// read-only (assertAutonomousSpawnGuarded): o default dele continua 'plan'.
+// Sem mode explícito a filha implementa (auto-edits). No Codex, editar é escolha
+// explícita: o default dele continua 'plan'.
 export function defaultHandoffMode(
   mode: HandoffMode | undefined,
   provider: AgentProviderId,
@@ -737,8 +737,8 @@ const sessionHandoffSchema = z.object({
   // (índice da migration 057).
   force: z.boolean().optional(),
   forceReason: z.string().trim().min(1).max(500).optional(),
-  // CLI da filha. Default 'claude'. 'codex' (experimental) só sobe em mode
-  // 'plan': sem denylist destrutivo, auto-edits autônomo é recusado no spawn.
+  // CLI da filha. Default 'claude'. 'codex' (experimental) sobe em 'plan' ou, com
+  // worktree sempre próprio, em 'auto-edits'.
   provider: z.enum(['claude', 'codex']).optional(),
 })
 
@@ -1069,18 +1069,16 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'session_handoff',
       title: 'Hand off work to another repo',
       description:
-        'Delegate end-to-end work to any other registered repo. Repo dependencies, when they exist, only add context to the child briefing. Spawns the child session immediately — no human approval step. Pass fromRepo = the repo you are working in (orients the context). Choose mode (default "auto-edits"; "plan" only when passed explicitly): "plan" (for investigation: starts in plan mode with Edit/Write/commit/push denied, but it is NOT a sandbox — if the user approves ExitPlanMode in the child, Bash can still write files via cp, sed -i, redirection, etc.; it does not hold the directory lock), "auto-edits" (default — child edits files, runs installs/builds/tests and commits autonomously, destructive commands blocked; if the target checkout is on a protected branch (main/master/staging/develop) the child gets its own worktree at <repo>/.worktrees/child-<alias> on branch child/<alias>-<id> and may push it and open a PR), or "interactive" (asks for everything). Ownership is per WORKING DIRECTORY (the feature worktree of the target repo, else the repo root), and only children that WRITE count: several children may share a repo in different worktrees, and a "plan" child may share the same checkout with a writer. If another writing child is already active in the same directory the call is REFUSED with an error — either because you already dispatched it, or because it belongs to another mother session and you do not inherit it. force=true together with forceReason (required, recorded in the handoff trail) REPLACES that writer (it becomes interrupted; its child session is not killed). Returns { handoffId, alias, status }. `alias` is the child session name. When both sessions are Claude it is also the SendMessage ADDRESS: send it the first SendMessage({ to: alias, message: ... }) right after this call — that message establishes the channel back to you (the child answers whoever wrote first). With Codex on either side there is no SendMessage: talk through handoff_message and answer requests with handoff_answer. Durable state stays in handoff_list / handoff_result. Optional provider: "claude" (default) or "codex" (experimental, only with mode "plan" — Codex has no destructive-command denylist, so editing modes are refused).',
+        'Delegate end-to-end work to any other registered repo. Repo dependencies, when they exist, only add context to the child briefing. Spawns the child session immediately — no human approval step. Pass fromRepo = the repo you are working in (orients the context). Choose mode (default "auto-edits"; "plan" only when passed explicitly): "plan" (for investigation: starts in plan mode with Edit/Write/commit/push denied, but it is NOT a sandbox — if the user approves ExitPlanMode in the child, Bash can still write files via cp, sed -i, redirection, etc.; it does not hold the directory lock), "auto-edits" (default — child edits files, runs installs/builds/tests and commits autonomously, destructive commands blocked; if the target checkout is on a protected branch (main/master/staging/develop) the child gets its own worktree at <repo>/.worktrees/child-<alias> on branch child/<alias>-<id> and may push it and open a PR), or "interactive" (asks for everything; Claude only). Ownership is per WORKING DIRECTORY (the feature worktree of the target repo, else the repo root), and only children that WRITE count: several children may share a repo in different worktrees, and a "plan" child may share the same checkout with a writer. If another writing child is already active in the same directory the call is REFUSED with an error — either because you already dispatched it, or because it belongs to another mother session and you do not inherit it. force=true together with forceReason (required, recorded in the handoff trail) REPLACES that writer (it becomes interrupted; its child session is not killed). Returns { handoffId, alias, status }. `alias` is the child session name. When both sessions are Claude it is also the SendMessage ADDRESS: send it the first SendMessage({ to: alias, message: ... }) right after this call — that message establishes the channel back to you (the child answers whoever wrote first). With Codex on either side there is no SendMessage: talk through handoff_message and answer requests with handoff_answer. Durable state stays in handoff_list / handoff_result. Optional provider: "claude" (default) or "codex" (experimental). A Codex child defaults to mode "plan" (read-only). With mode "auto-edits" it edits, commits, pushes its branch and opens a PR, always in its own new worktree on a child/* branch, even when the target checkout is not on a protected branch: it starts from the last commit there, so commit anything it needs first. The call is refused when that worktree cannot be created. Commands outside the Codex sandbox may wait for the user\'s approval. Mode "interactive" is refused for Codex.',
       inputSchema: sessionHandoffSchema,
       handler: (args) => {
         const input = sessionHandoffSchema.parse(args)
         const provider = input.provider ?? 'claude'
-        // Recusa ANTES de criar o handoff: filha Codex que editaria sem trava
-        // nunca vira linha no inbox. O spawnSession repete a checagem (autoridade).
-        assertAutonomousSpawnGuarded(
-          provider,
-          resolvePermissionMode(permissionModeForHandoffMode(defaultHandoffMode(input.mode, provider))),
-          true,
-        )
+        if (provider === 'codex' && input.mode === 'interactive') {
+          throw new Error(
+            'mode "interactive" não existe para uma filha Codex. Use "auto-edits" (edita num worktree próprio; o que sai da sandbox pede aprovação) ou "plan" (somente leitura).',
+          )
+        }
         // O gate humano spawna pelo renderer, que não sabe o provider (o handoff
         // não o guarda): a filha subiria como claude em silêncio.
         if (provider !== 'claude' && getPref('handoffs.requireApproval', false)) {
@@ -1156,12 +1154,32 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           taken: handoffStore.activeSessionNames(),
         })
         // Filha que escreve não cai numa branch protegida: ganha worktree próprio
-        // (child-worktree.ts). plan e codex (só sobe em plan) ficam onde estão.
+        // (child-worktree.ts). A do Codex, sempre: é o que libera a edição. plan fica
+        // onde está.
         const baseWorkDir = resolveHandoffWorkDir(target.id, featureId)
         const workspace =
-          mode !== 'plan' && provider === 'claude' && baseWorkDir
-            ? ensureChildWorkspace({ workDir: baseWorkDir, alias, handoffId })
+          mode !== 'plan' && baseWorkDir
+            ? ensureChildWorkspace({
+                workDir: baseWorkDir,
+                alias,
+                handoffId,
+                always: provider === 'codex',
+              })
             : undefined
+        // Recusa ANTES de criar o handoff: filha Codex que editaria sem trava nunca
+        // vira linha no inbox. O spawnSession repete a checagem (autoridade).
+        try {
+          assertAutonomousSpawnGuarded(
+            provider,
+            resolvePermissionMode(permissionModeForHandoffMode(mode)),
+            true,
+            { native: true, ownWorktree: workspace?.created ?? false },
+          )
+        } catch (err) {
+          discardChildWorkspace(workspace)
+          const why = workspace?.warning ? ` ${workspace.warning}` : ''
+          throw new Error((err instanceof Error ? err.message : String(err)) + why)
+        }
         const composed = composeHandoffPrompt({
           targetRepoLabel: target.label,
           targetRepoPath: target.path,

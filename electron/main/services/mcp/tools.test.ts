@@ -24,6 +24,7 @@ import { existsSync } from 'node:fs'
 import { app } from 'electron'
 import { closeDb, getDb } from '../db'
 import { buildTools, type McpNotify, type ToolDef, type ToolResult } from './tools'
+import * as handoffStore from '../handoff-store'
 import { setSpawnHandoffChild, type SpawnHandoffChildInput } from '../handoff/spawn-child'
 import { setPref } from '../prefs-store'
 import type {
@@ -1022,7 +1023,46 @@ describe('mcp tools — session_handoff sem gate', () => {
       expect(result.liveStatus).toBe('ended')
     })
 
-    it('codex com auto-edits é recusado ANTES de criar o handoff', () => {
+    it('codex com auto-edits ganha worktree próprio mesmo fora de branch protegida', () => {
+      const base = realpathSync(mkdtempSync(join(tmpdir(), 'tools-codex-wt-')))
+      try {
+        const repo = join(base, 'svc')
+        const id = ['-c', 'user.email=t@t', '-c', 'user.name=t']
+        execFileSync('git', ['init', '-q', '-b', 'feat/x', repo])
+        execFileSync('git', ['-C', repo, ...id, 'commit', '-q', '--allow-empty', '-m', 'i'])
+        seedRepo('codex-wt', repo)
+        const dispatch = () =>
+          call<HandoffResult>('session_handoff', {
+            targetRepo: 'codex-wt',
+            task: 'Refatorar',
+            mode: 'auto-edits',
+            provider: 'codex',
+          })
+        const first = handoffStore.workDirOf(dispatch().handoffId)!
+        expect(first.startsWith(join(repo, '.worktrees', 'child-'))).toBe(true)
+        expect(spawned[0]).toMatchObject({ provider: 'codex', permissionMode: 'acceptEdits' })
+        expect(spawned[0].systemPromptText).toContain(first)
+        // Duas filhas Codex no mesmo repo não disputam a pasta.
+        expect(handoffStore.workDirOf(dispatch().handoffId)).not.toBe(first)
+      } finally {
+        rmSync(base, { recursive: true, force: true })
+      }
+    })
+
+    it('codex com mode interactive é recusado com o caminho', () => {
+      seedRepo('prov-codex-int', '/repos/prov-codex-int')
+      expect(() =>
+        call<HandoffResult>('session_handoff', {
+          targetRepo: 'prov-codex-int',
+          task: 'Refatorar',
+          mode: 'interactive',
+          provider: 'codex',
+        }),
+      ).toThrow(/interactive.*auto-edits/s)
+      expect(spawned).toHaveLength(0)
+    })
+
+    it('codex com auto-edits sem worktree possível é recusado ANTES de criar o handoff', () => {
       seedRepo('prov-codex-edit', '/repos/prov-codex-edit')
       expect(() =>
         call<HandoffResult>('session_handoff', {
