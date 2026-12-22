@@ -151,19 +151,25 @@ export function QueueChips({
             className="flex max-w-full items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] py-0.5 pl-2 pr-1 text-[11px]"
             title={q.text}
           >
-            <span className="text-[var(--color-text-dim)]">@{t?.alias ?? 'sessão'}</span>
-            <span className="max-w-48 truncate text-[var(--color-text)]">{q.text}</span>
+            <span className="max-w-40 shrink-0 truncate text-[var(--color-text-dim)]">
+              @{t?.alias ?? 'sessão'}
+            </span>
+            <span className="min-w-0 max-w-48 truncate text-[var(--color-text)]">{q.text}</span>
             {q.heldReason && (
-              <span className="text-[var(--color-warning)]">{HELD_LABEL[q.heldReason]}</span>
+              <span className="shrink-0 whitespace-nowrap text-[var(--color-warning)]">
+                {HELD_LABEL[q.heldReason]}
+              </span>
             )}
             {q.accepted ? (
-              <span className="pr-1 text-[var(--color-text-dim)]">Codex já recebeu</span>
+              <span className="shrink-0 whitespace-nowrap pr-1 text-[var(--color-text-dim)]">
+                Codex já recebeu
+              </span>
             ) : (
               <button
                 type="button"
                 aria-label="Cancelar mensagem na fila"
                 onClick={() => void sendToApi.cancel(q.id)}
-                className="rounded-full p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
+                className="shrink-0 rounded-full p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
               >
                 <Icon as={X} size={10} />
               </button>
