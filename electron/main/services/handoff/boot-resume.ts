@@ -5,7 +5,14 @@
 // como a retomada da aba): viva, ligada à mãe e retomável.
 import * as store from '../handoff-store'
 
+// A filha Codex volta de forma assíncrona: a falha dela chega como rejeição.
 type ResumeChild = (handoffId: string, opts: { origin: 'main' }) => unknown
+
+function logFailure(id: string, err: unknown): void {
+  console.warn(
+    JSON.stringify({ event: 'boot_child_resume_failed', handoffId: id, error: String(err) }),
+  )
+}
 
 export function resumeSweptChildren(sweptIds: readonly string[], resume: ResumeChild): string[] {
   const resumed: string[] = []
@@ -15,12 +22,10 @@ export function resumeSweptChildren(sweptIds: readonly string[], resume: ResumeC
     // Encerrada pelo usuário: segue vinculada e retomável, mas só volta por ação dele.
     if (h.endedByUserAt != null) continue
     try {
-      resume(id, { origin: 'main' })
+      void Promise.resolve(resume(id, { origin: 'main' })).catch((err) => logFailure(id, err))
       resumed.push(id)
     } catch (err) {
-      console.warn(
-        JSON.stringify({ event: 'boot_child_resume_failed', handoffId: id, error: String(err) }),
-      )
+      logFailure(id, err)
     }
   }
   return resumed

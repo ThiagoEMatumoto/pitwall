@@ -1447,7 +1447,8 @@ function TerminalHost({
   }, [session.ccSessionId])
 
   const adoptDisabledReason =
-    linkState !== 'none' || endedLink
+    // No Codex quem confere a conversa é o main, antes de encerrar a sessão.
+    linkState !== 'none' || endedLink || session.provider === 'codex'
       ? null
       : !session.ccSessionId || !hasTranscript
         ? 'Sem transcript no disco ainda — relançar como filha perderia o histórico'
@@ -1627,6 +1628,7 @@ function TerminalHost({
         onClose={() => setAdoptOpen(false)}
         sessionId={session.id}
         displayTitle={displayTitle}
+        codex={session.provider === 'codex'}
         onAdopted={() => onClose()}
       />
 

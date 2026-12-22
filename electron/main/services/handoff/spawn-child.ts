@@ -44,8 +44,8 @@ export function spawnHandoffChild(input: SpawnHandoffChildInput): Session {
 }
 
 // Mesmo seam, para acordar a filha concluída que dorme (handoff_message da mãe):
-// a impl é o resumeHandoffChild, sem kickoff. Devolve a sessão acordada.
-type WakeHandoffChildFn = (handoffId: string) => Session
+// a impl é o resumeChild, sem kickoff. Devolve a sessão acordada; promessa no Codex.
+type WakeHandoffChildFn = (handoffId: string) => Session | Promise<Session>
 
 let wakeImpl: WakeHandoffChildFn | null = null
 
@@ -53,7 +53,7 @@ export function setWakeHandoffChild(fn: WakeHandoffChildFn): void {
   wakeImpl = fn
 }
 
-export function wakeHandoffChild(handoffId: string): Session {
+export function wakeHandoffChild(handoffId: string): Session | Promise<Session> {
   if (!wakeImpl) {
     throw new Error('acordar a sessão-filha indisponível: o IPC de sessões não foi inicializado')
   }

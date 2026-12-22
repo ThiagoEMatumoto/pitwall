@@ -15,10 +15,13 @@ import { killAndWaitExit } from './kill-and-wait'
 import { findTranscriptPath } from '../transcript-path'
 import * as store from '../handoff-store'
 import { wakeMotherFor } from './handoff-wake'
+import { hasSendMessage } from './peer-channel'
 import { prepareHandoff } from './prepare'
-import { resumeHandoffChild } from '../../ipc/sessions'
+import { sessionProvider } from '../session-provider'
+import { resumeCodexHandoffChild, resumeHandoffChild } from '../../ipc/sessions'
+import { codexAdoptionTarget } from './codex-adoption'
 import { childLinkState } from '../../../../shared/handoff-lead'
-import type { AdoptedSession, AdoptSessionInput } from '../../../../shared/types/ipc'
+import type { AdoptedSession, AdoptSessionInput, HandoffMode } from '../../../../shared/types/ipc'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -31,20 +34,54 @@ interface SessionRow {
   // EXATAMENTE como estava (inclusive a origem 'auto'/'manual', que decide se o
   // título volta a ser derivado sozinho).
   title_source: string | null
+  provider: string | null
 }
+
+const MCP_CHANNEL =
+  'As mensagens da mãe chegam aqui como novas mensagens. Para perguntar algo a ela, use handoff_ask; para avisar o andamento, handoff_progress.'
 
 // O 1º turno da sessão adotada, entregue como kickoff do relance (turno ÚNICO —
 // nada de segunda mensagem enfileirada, cuja ordem dependeria de timing). Função
 // PURA (testável): a sessão adotada NUNCA viu o briefing — ela nasceu como sessão
 // comum —, então este texto é o único lugar onde ela descobre o próprio endereço
 // e o canal de volta.
-export function adoptionKickoff(args: { alias: string; handoffId: string; task: string }): string {
+export function adoptionKickoff(args: {
+  alias: string
+  handoffId: string
+  task: string
+  // false = mãe Codex: sem SendMessage entre as duas (peer-channel.ts).
+  peer?: boolean
+}): string {
+  const peer = args.peer ?? true
   return [
     `Você acabou de ser ADOTADA como sessão-filha de um orquestrador (por isso o reinício: seu histórico voltou por --resume).`,
-    `- Seu apelido (e endereço do SendMessage): ${args.alias}`,
+    `- Seu apelido${peer ? ' (e endereço do SendMessage)' : ''}: ${args.alias}`,
     `- handoffId: ${args.handoffId}`,
     `- Escopo combinado: ${args.task}`,
-    'Seu interlocutor é o remetente da primeira <cross-session-message> que chegar; responda copiando o `from` dela para o `to` do SendMessage.',
+    peer
+      ? 'Seu interlocutor é o remetente da primeira <cross-session-message> que chegar; responda copiando o `from` dela para o `to` do SendMessage.'
+      : MCP_CHANNEL,
+    `Ao terminar, chame a MCP tool handoff_report com handoffId="${args.handoffId}" e um summary com evidência positiva.`,
+  ].join('\n')
+}
+
+// O par do adoptionKickoff no Codex, que não tem SendMessage: a conversa com a mãe
+// passa pelas ferramentas MCP do Pitwall.
+export function codexAdoptionKickoff(args: {
+  alias: string
+  handoffId: string
+  task: string
+  mode: HandoffMode
+}): string {
+  return [
+    'Você acabou de ser adotada no Pitwall como sessão-filha de um orquestrador. Por isso o reinício; o histórico desta conversa foi mantido.',
+    `- Seu apelido: ${args.alias}`,
+    `- handoffId: ${args.handoffId}`,
+    `- Escopo combinado: ${args.task}`,
+    args.mode === 'plan'
+      ? '- Modo: somente leitura. Investigue e reporte, sem alterar arquivos.'
+      : '- Modo: edição, só dentro desta pasta.',
+    MCP_CHANNEL,
     `Ao terminar, chame a MCP tool handoff_report com handoffId="${args.handoffId}" e um summary com evidência positiva.`,
   ].join('\n')
 }
@@ -71,7 +108,9 @@ export function adoptionKickoff(args: { alias: string; handoffId: string; task: 
 export async function adoptSession(input: AdoptSessionInput): Promise<AdoptedSession> {
   const db = getDb()
   const row = db
-    .prepare('SELECT id, repo_id, cc_session_id, title, title_source FROM sessions WHERE id = ?')
+    .prepare(
+      'SELECT id, repo_id, cc_session_id, title, title_source, provider FROM sessions WHERE id = ?',
+    )
     .get(input.sessionId) as SessionRow | undefined
   if (!row) throw new Error(`Sessão não encontrada: ${input.sessionId}`)
   if (input.motherSessionId === input.sessionId) {
@@ -82,6 +121,12 @@ export async function adoptSession(input: AdoptSessionInput): Promise<AdoptedSes
       'Sessão sem repo vinculado não vira filha — o handoff é sempre contra um repo.',
     )
   }
+
+  // A sessão comum do Codex trabalha num checkout que é de todos: sem escolha
+  // explícita, vira filha de leitura.
+  const mode = input.mode ?? (row.provider === 'codex' ? 'plan' : 'interactive')
+  const codex =
+    row.provider === 'codex' ? await codexAdoptionTarget(input.sessionId, mode, null) : null
 
   // Mesma régua do botão na UI (childLinkState): adotar de novo criaria um 2º
   // handoff apontando pra mesma sessão (dois cards, um só processo).
@@ -99,18 +144,22 @@ export async function adoptSession(input: AdoptSessionInput): Promise<AdoptedSes
   // não tem de onde reconstruir o histórico — matar a PTY jogaria a conversa
   // fora. Falha ANTES de qualquer efeito colateral.
   const ccSessionId = row.cc_session_id
-  if (!ccSessionId || !UUID_RE.test(ccSessionId)) {
+  if (!codex && (!ccSessionId || !UUID_RE.test(ccSessionId))) {
     throw new Error(
       'Sessão ainda sem id do Claude Code — não há o que retomar (espere o 1º turno).',
     )
   }
-  if (!findTranscriptPath(ccSessionId)) {
+  if (!codex && !findTranscriptPath(ccSessionId!)) {
     throw new Error(
       'Transcript da sessão não foi encontrado no disco — relançar perderia o histórico.',
     )
   }
 
-  const { handoff: created, alias } = prepareHandoffForAdoption(input, row)
+  const { handoff: created, alias } = prepareHandoffForAdoption(
+    { ...input, mode },
+    row,
+    codex?.workDir,
+  )
 
   // Alias em sessions.title ANTES do relance: é daí que resumeHandoffChild tira o
   // `-n <name>`, e o `-n` é literalmente o endereço do peer.
@@ -133,9 +182,18 @@ export async function adoptSession(input: AdoptSessionInput): Promise<AdoptedSes
     linkedToChild = true
     broadcast('handoff:updated', linked)
 
-    const { handoff, session } = resumeHandoffChild(created.id, {
-      kickoff: adoptionKickoff({ alias, handoffId: created.id, task: input.task }),
-    })
+    const about = { alias, handoffId: created.id, task: input.task }
+    const { handoff, session } = codex
+      ? await resumeCodexHandoffChild(created.id, {
+          asChild: true,
+          kickoff: codexAdoptionKickoff({ ...about, mode }),
+        })
+      : resumeHandoffChild(created.id, { 
+          kickoff: adoptionKickoff({
+            ...about,
+            peer: hasSendMessage(sessionProvider(input.motherSessionId), 'claude'),
+          }),
+        })
     return { handoff, alias, childSessionId: session.id }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -196,7 +254,11 @@ function rollbackAdoption(args: {
 // Criação do registro pelo caminho compartilhado com handoffs:create-manual. O
 // contexto guarda a origem: depois do relance, child_session_id aponta pra sessão
 // NOVA, então sem isto se perderia de onde a filha veio.
-function prepareHandoffForAdoption(input: AdoptSessionInput, row: SessionRow) {
+function prepareHandoffForAdoption(
+  input: AdoptSessionInput,
+  row: SessionRow,
+  workDir: string | undefined,
+) {
   return prepareHandoff({
     targetRepoId: row.repo_id!,
     motherSessionId: input.motherSessionId,
@@ -204,7 +266,9 @@ function prepareHandoffForAdoption(input: AdoptSessionInput, row: SessionRow) {
     featureId: input.featureId ?? null,
     // Sessão já aberta relançada: sem escolha explícita, não ganha permissão nova
     // em silêncio (o default 'auto-edits' do prepare é para filha NOVA).
-    mode: input.mode ?? 'interactive',
+    mode: input.mode,
+    provider: row.provider === 'codex' ? 'codex' : 'claude',
+    workDir,
     context: {
       adopted: true,
       adoptedAt: Date.now(),

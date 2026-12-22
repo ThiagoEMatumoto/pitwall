@@ -4,11 +4,13 @@ import { z } from 'zod'
 import { getDb } from '../services/db'
 import { ptyManager } from '../services/pty-manager'
 import { injectIntoSession } from '../services/handoff/inject'
-import { getByChildSession } from '../services/handoff-store'
+import { get as getHandoff, getByChildSession } from '../services/handoff-store'
 import { broadcast } from '../services/notify'
 import { notify } from '../services/notifications'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
 import { PromptQueue } from '../services/prompt-queue'
+import { codexCliQueue } from '../services/codex-queue'
+import { codexPriorSessions } from '../services/codex-thread'
 import { createPromptQueueStore, deliveryProof } from '../services/prompt-queue-store'
 import { getDormantPanes, setDormantSyncHook } from '../services/dormant-panes'
 import { liveConversationOf } from '../services/conversation-holder'
@@ -35,7 +37,7 @@ import { recordChildDirectMessage } from '../services/handoff/direct-message-tra
 import { answerCitedRequests } from '../services/handoff/cited-answer'
 import { isHandoffWakeEnvelope } from '../../../shared/handoff-wake-envelope'
 import { isHandoffAnswerEnvelope } from '../../../shared/handoff-answer-envelope'
-import { onAnswerQueueSnapshot } from '../services/handoff/answer-delivery'
+import { onAnswerQueueSnapshot, setMessageLossHook } from '../services/handoff/answer-delivery'
 import { restoreQueueWithLedger } from '../services/handoff/boot-ledger'
 import {
   onQueueSnapshot,
@@ -83,8 +85,8 @@ function statusOf(ptyId: string): LiveStatus | null {
 }
 
 // Sem espelho headless (Codex) não há tela: o Codex abre overlay de aprovação e a
-// tela parada parece 'idle' — um \r ali aprovaria. null + status não nativo recusa
-// os dois modos; quem quer falar com o Codex usa o terminal dele.
+// tela parada parece 'idle' — um \r ali aprovaria. null + status não nativo nunca
+// digita: 'on-idle' sai pela fila da CLI (codex-queue) e 'now' é recusado.
 export function screenOf(id: string): Promise<ScreenScan | null> {
   return tuiMenuWatch.has(id) ? tuiMenuWatch.rescan(id) : Promise.resolve(null)
 }
@@ -149,7 +151,7 @@ function noticeLostMessage(snapshot: PromptQueueSnapshot): void {
     title: 'Mensagem não entregue',
     body:
       ev.kind === 'expired'
-        ? `Passou 30 min na fila sem a sessão terminar: "${ev.text.slice(0, 80)}"`
+        ? `Passou 30 min na fila sem poder ser entregue: "${ev.text.slice(0, 80)}"`
         : `A sessão encerrou antes de terminar o turno: "${ev.text.slice(0, 80)}"`,
   })
 }
@@ -158,6 +160,7 @@ export const promptQueue = new PromptQueue({
   isRunning: (id) => ptyManager.isRunning(id),
   status: statusOf,
   nativeChat: nativeCodex,
+  cliQueue: (id) => codexCliQueue(id, ptyManager.getPid(id)),
   screen: screenOf,
   nativeStatus: (id) => !sessionActivityService.isPtyTracked(id),
   handoffAsking: (id) => {
@@ -226,10 +229,11 @@ export function wakeParkedTargets(): void {
 
 // A PTY que acabou de subir é de uma conversa com itens de antes do kill/reboot?
 // É o mesmo ponto em que o espelho da tela nasce (spawn): resume e wake passam por ele.
-// A fila resolve a conversa pela mesma fonte do enqueue (liveCcOf + linha sessions).
+// A fila resolve a conversa pela mesma fonte do enqueue (liveCcOf + linha sessions). O
+// Codex não tem cc: são as sessões anteriores da conversa que ligam os itens a esta.
 function onPtySpawn(sessionId: string, prior?: string[]): void {
   try {
-    promptQueue.onSessionLive(sessionId, prior)
+    promptQueue.onSessionLive(sessionId, prior ?? codexPriorSessions(sessionId))
   } catch (err) {
     console.error('[prompt-queue] reentrega no spawn falhou:', err)
   }
@@ -262,6 +266,10 @@ export function registerSendPromptIpc(): void {
     send: (input) => promptQueue.send(input),
     replaceText: (id, text) => promptQueue.replaceText(id, text),
     cancel: (id) => promptQueue.cancel(id),
+  })
+  setMessageLossHook((id) => {
+    const handoff = getHandoff(id)
+    if (handoff) broadcast('handoff:updated', handoff)
   })
   // Antes de qualquer PTY: as que subirem já acham os itens.
   restoreQueueWithLedger(promptQueue)

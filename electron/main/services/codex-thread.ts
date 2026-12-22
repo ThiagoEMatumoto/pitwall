@@ -1,7 +1,8 @@
-import { constants } from 'node:fs'
+import { constants, readdirSync } from 'node:fs'
 import { open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { openCodexFiles, type OpenCodexFiles } from './codex-open-rollouts'
 import { getDb } from './db'
 import { parseSpawnArgs } from './spawn-args'
 import type { CodexHistoryItem } from '../../../shared/types/ipc'
@@ -53,32 +54,61 @@ function nativeThread(row: Row) {
   }
 }
 
-type Thread = { path: string; id: string; cwd: string; marker: string; source: string }
-async function header(path: string): Promise<Thread | null> {
+interface Meta {
+  id: string
+  cwd: string
+  originator: unknown
+  source: unknown
+  parent: boolean
+  forked: boolean
+}
+type Thread = {
+  path: string
+  id: string
+  cwd: string
+  marker: string
+  source: string
+  forked: boolean
+}
+// undefined = a primeira linha ainda não está completa no disco.
+async function meta(path: string): Promise<Meta | null | undefined> {
   if ((await realpath(path)) !== path) return null
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     if (!(await file.stat()).isFile()) return null
     const { buffer, bytesRead } = await file.read(Buffer.alloc(128 * 1024), 0, 128 * 1024, 0)
     const end = buffer.subarray(0, bytesRead).indexOf(10)
-    if (end < 0) return null
+    if (end < 0) return undefined
     const { type, payload: p } = JSON.parse(buffer.toString('utf8', 0, end))
     if (
       type !== 'session_meta' ||
-      (p.source !== 'cli' && p.source !== 'vscode') ||
-      p.parent_thread_id ||
-      p.forked_from_id ||
       typeof p.id !== 'string' ||
       !uuid.test(p.id) ||
       !path.endsWith('-' + p.id + '.jsonl') ||
-      typeof p.cwd !== 'string' ||
-      !p.originator?.startsWith('pitwall_')
+      typeof p.cwd !== 'string'
     )
       return null
-    return { path, id: p.id, cwd: p.cwd, marker: p.originator, source: p.source }
+    return {
+      id: p.id,
+      cwd: p.cwd,
+      originator: p.originator,
+      source: p.source,
+      parent: !!p.parent_thread_id,
+      forked: !!p.forked_from_id,
+    }
   } finally {
     await file.close()
   }
+}
+
+// Só as conversas abertas pelo Pitwall, fora as dos subagentes.
+async function header(path: string): Promise<Thread | null | undefined> {
+  const read = await meta(path)
+  if (!read) return read
+  const { id, cwd, originator, source, parent, forked } = read
+  if (parent || (source !== 'cli' && source !== 'vscode')) return null
+  if (typeof originator !== 'string' || !originator.startsWith('pitwall_')) return null
+  return { path, id, cwd, marker: originator, source, forked }
 }
 
 // Uma leitura compartilhada por dia de abertura, inclusive com várias abas.
@@ -108,6 +138,22 @@ async function indexDay(dir: string): Promise<Thread[]> {
   return index
 }
 
+function codexDir(name: string): string {
+  return join(process.env.CODEX_HOME || join(homedir(), '.codex'), name)
+}
+const sessionsDir = (): string => codexDir('sessions')
+
+function dayDir(root: string, at: number, offset: number): string {
+  const d = new Date(at)
+  d.setDate(d.getDate() + offset)
+  return join(
+    root,
+    String(d.getFullYear()),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  )
+}
+
 const found = new Map<string, Thread>()
 export async function findCodexThread(
   o: CodexOrigin,
@@ -115,12 +161,12 @@ export async function findCodexThread(
   nativeThreadId?: string,
 ): Promise<Thread | null> {
   try {
-    const root = await realpath(
-      join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
-    )
+    const root = await realpath(sessionsDir())
     const marker = codexOriginator(o.session)
     const matches = (t: Thread) =>
-      t.marker === marker && (nativeThreadId ? t.id === nativeThreadId : t.source === 'cli')
+      !t.forked &&
+      t.marker === marker &&
+      (nativeThreadId ? t.id === nativeThreadId : t.source === 'cli')
     const key = join(root, marker, nativeThreadId ?? 'cli')
     const expected = await realpath(cwd)
     const prior = found.get(key)
@@ -135,15 +181,7 @@ export async function findCodexThread(
     }
     const candidates: Thread[] = []
     for (const offset of [0, 1]) {
-      const d = new Date(o.started)
-      d.setDate(d.getDate() + offset)
-      const dir = join(
-        root,
-        String(d.getFullYear()),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0'),
-      )
-      candidates.push(...(await indexDay(dir)).filter(matches))
+      candidates.push(...(await indexDay(dayDir(root, o.started, offset))).filter(matches))
     }
     if (candidates.length !== 1) return null
     const match = await header(candidates[0].path)
@@ -175,10 +213,137 @@ export async function codexTranscriptPath(sessionId: string): Promise<string | n
   return (await findCodexThread(item.o, item.cwd, threadId))?.path ?? null
 }
 
+// Os cabeçalhos já lidos: a CLI grava o dela uma vez, na criação do arquivo.
+const headers = new Map<string, Thread | null>()
+async function threadsSince(started: number): Promise<Thread[]> {
+  const root = await realpath(sessionsDir())
+  const first = dayDir(root, started, 0)
+  const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(
+    (e) => e.isFile() && e.name.endsWith('.jsonl') && e.parentPath >= first,
+  )
+  const threads: Thread[] = []
+  for (let i = 0; i < files.length; i += 6) {
+    const batch = files.slice(i, i + 6).map(async (file) => {
+      const path = join(file.parentPath, file.name)
+      const known = headers.get(path)
+      if (known !== undefined) return known
+      const read = await header(path).catch(() => undefined)
+      if (read !== undefined) headers.set(path, read)
+      return read
+    })
+    for (const thread of await Promise.all(batch)) if (thread) threads.push(thread)
+  }
+  return threads
+}
+
+// Subagente tem pai, ou a origem dele no lugar de um nome ('cli', 'vscode').
+// `codex exec` e `codex mcp-server` rodam sem tela, dentro de uma conversa.
+const isNested = ({ parent, source }: Meta) =>
+  parent ||
+  source === 'exec' ||
+  source === 'mcp' ||
+  (typeof source === 'object' && source !== null && 'subagent' in source)
+
+// A conversa principal entre os rollouts abertos. Um que não dá para ler pode ser ela.
+// Depois de um /new só a trava da conversa nova abre: o rollout dela vem no primeiro
+// turno, e até lá o único aberto é o da anterior, que já saiu da tela.
+async function mainThread({
+  rollouts: paths,
+  locks,
+}: OpenCodexFiles): Promise<string | 'ambiguous' | null> {
+  if (locks.some((id) => !paths.some((path) => path.includes(`-${id}.jsonl`)))) return 'ambiguous'
+  const read = await Promise.all(paths.map((path) => meta(path).catch(() => null)))
+  if (read.some((m) => !m)) return 'ambiguous'
+  const mains = (read as Meta[]).filter((m) => !isNested(m))
+  if (mains.length > 1) return 'ambiguous'
+  return mains[0]?.id ?? null
+}
+
+// Sem o processo para perguntar: o /new, o /fork e a edição de uma mensagem antiga abrem
+// outra conversa com a marca da mesma sessão, em qualquer dia, e nada diz qual está na
+// tela.
+async function markedThread(
+  sessionId: string,
+  { o, cwd }: { o: CodexOrigin; cwd: string },
+): Promise<string | 'undecidable' | null> {
+  // Retomada, a sessão tem marca própria; a conversa retomada guarda a da origem.
+  const markers = [codexOriginator(o.session), codexOriginator(sessionId)]
+  const mine = (await threadsSince(o.started)).filter(
+    (t) => t.source === 'cli' && markers.includes(t.marker),
+  )
+  if (mine.length > 1) return 'undecidable'
+  const [thread] = mine
+  if (!thread || thread.forked) return null
+  return (await realpath(thread.cwd)) === (await realpath(cwd)) ? thread.id : null
+}
+
+// A conversa aberta num Terminal do Pitwall, para ENTREGAR uma mensagem. Quem diz é o
+// processo do Codex (`ptyPid` = o da PTY), com ou sem a marca da sessão: o /resume abre uma
+// conversa de outra origem.
+// 'ambiguous' = passageiro: o Codex está abrindo ou trocando de conversa, e segundos ou um
+// primeiro turno resolvem. 'undecidable' = sem o processo para perguntar, e as marcas no
+// disco não desempatam mais. null = outro provedor, Chat nativo, processo encerrado, ou
+// nenhum turno ainda numa CLI sem travas.
+export async function codexTerminalThread(
+  sessionId: string,
+  ptyPid: number | null,
+  procRoot = '/proc',
+): Promise<{ threadId: string; cwd: string } | 'ambiguous' | 'undecidable' | null> {
+  const item = lookup(sessionId)
+  if (!item || item.args.codexNative || ptyPid === null) return null
+  try {
+    const [sessions, locks] = await Promise.all(
+      ['sessions', 'thread-writer-locks'].map(codexDir).map((d) => realpath(d).catch(() => d)),
+    )
+    const open = openCodexFiles(ptyPid, { sessions, locks }, procRoot)
+    const thread = open ? await mainThread(open) : await markedThread(sessionId, item)
+    if (thread === null || thread === 'ambiguous' || thread === 'undecidable') return thread
+    return { threadId: thread, cwd: item.cwd }
+  } catch {
+    return null
+  }
+}
+
+const uuidV7 = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[a-f0-9]{4}-[a-f0-9]{12}$/
+const rollouts = new Map<string, string>()
+
+// O rollout de uma conversa cujo id já é conhecido. Síncrono porque a prova de entrega
+// roda no tick da fila e no boot. O UUIDv7 leva o instante de criação, que é a pasta
+// do arquivo; ids v4 (claude) nunca são procurados.
+export function codexRolloutPath(threadId: string): string | null {
+  if (!uuidV7.test(threadId)) return null
+  const known = rollouts.get(threadId)
+  if (known) return known
+  const at = parseInt(threadId.slice(0, 8) + threadId.slice(9, 13), 16)
+  for (const offset of [0, -1, 1]) {
+    const dir = dayDir(sessionsDir(), at, offset)
+    try {
+      const file = readdirSync(dir, { withFileTypes: true }).find(
+        (e) => e.isFile() && e.name.endsWith(`-${threadId}.jsonl`),
+      )
+      if (!file) continue
+      rollouts.set(threadId, join(dir, file.name))
+      return join(dir, file.name)
+    } catch {
+      // Sem a pasta do dia não há rollout nela.
+    }
+  }
+  return null
+}
+
 function rows(): Row[] {
   return getDb()
     .prepare(select + ' ORDER BY s.started_at DESC')
     .all() as Row[]
+}
+
+// As outras sessões do Pitwall que abriram esta mesma conversa (cada retomada cria uma).
+export function codexPriorSessions(sessionId: string): string[] {
+  const item = lookup(sessionId)
+  if (!item) return []
+  return rows()
+    .filter((r) => r.id !== sessionId && origin(r)?.session === item.o.session)
+    .map((r) => r.id)
 }
 
 export async function codexHistory(running: (id: string) => boolean): Promise<CodexHistoryItem[]> {

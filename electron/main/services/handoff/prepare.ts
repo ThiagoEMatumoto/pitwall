@@ -19,7 +19,7 @@ import { composeHandoffPrompt, type HandoffEdge } from './compose-prompt'
 import { inheritFeatureId } from '../feature-session-resolver'
 import { resolveHandoffWorkDir } from '../work-dir'
 import { discardChildWorkspace, ensureChildWorkspace } from './child-worktree'
-import type { Handoff, HandoffMode } from '../../../../shared/types/ipc'
+import type { AgentProviderId, Handoff, HandoffMode } from '../../../../shared/types/ipc'
 
 export interface PrepareHandoffInput {
   targetRepoId: string
@@ -29,6 +29,8 @@ export interface PrepareHandoffInput {
   task: string
   featureId?: string | null
   mode?: HandoffMode
+  // CLI da filha: decide os canais e as regras do briefing. Ausente = claude.
+  provider?: AgentProviderId
   // Contexto livre persistido em handoffs.context_json. A adoção usa pra
   // registrar de qual sessão veio a filha (a origem some do resto do modelo:
   // child_session_id passa a apontar pra sessão RELANÇADA).
@@ -39,6 +41,8 @@ export interface PrepareHandoffInput {
   // branch protegida (child-worktree.ts). Só a criação manual liga: a adoção
   // relança a sessão no cwd que ela já tinha.
   autoWorktree?: boolean
+  // Pasta em que a filha já trabalha (adoção). Ausente = a do repo ou da feature.
+  workDir?: string
 }
 
 export interface PreparedHandoff {
@@ -62,9 +66,11 @@ export function prepareHandoff(input: PrepareHandoffInput): PreparedHandoff {
   // Repo da mãe: orienta o briefing ("de onde vem o trabalho") e a
   // instrumentação cross-repo. Sessão avulsa (sem repo) ou mãe no MESMO repo →
   // null, e o compose cai no rótulo genérico 'origem'.
-  const motherRow = db.prepare('SELECT repo_id, feature_id FROM sessions WHERE id = ?').get(
+  const motherRow = db.prepare('SELECT repo_id, feature_id, provider FROM sessions WHERE id = ?').get(
     input.motherSessionId,
-  ) as { repo_id: string | null; feature_id: string | null } | undefined
+  ) as
+    | { repo_id: string | null; feature_id: string | null; provider: AgentProviderId }
+    | undefined
   // A filha trabalha na frente da mãe, salvo escolha explícita de quem a cria.
   const featureId = inheritFeatureId(input.featureId, motherRow?.feature_id)
   const fromRepoId = motherRow?.repo_id ?? null
@@ -127,6 +133,8 @@ export function prepareHandoff(input: PrepareHandoffInput): PreparedHandoff {
     handoffId: id,
     alias,
     mode,
+    provider: input.provider,
+    motherProvider: motherRow?.provider,
     workspace,
   })
 
@@ -143,7 +151,7 @@ export function prepareHandoff(input: PrepareHandoffInput): PreparedHandoff {
         contextJson: input.context ? JSON.stringify(input.context) : null,
         composedPrompt,
         mode,
-        workDir: workspace?.workDir,
+        workDir: input.workDir ?? workspace?.workDir,
         // Quem chama já spawna a filha (dispatchHandoffChild / relance da adoção).
         // Nascer 'pending' fazia o useHandoffs (gate desligado) aprovar e spawnar
         // OUTRA filha em paralelo: "Nova filha" no mapa subia duas sessões.

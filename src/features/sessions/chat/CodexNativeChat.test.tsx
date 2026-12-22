@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { CodexNativeState } from '../../../../shared/codex-native'
 import type { Session } from '../../../../shared/types/ipc'
@@ -45,9 +45,17 @@ vi.mock('../useSession', () => ({
   },
 }))
 vi.mock('../BatonDialog', () => ({ BatonDialog: () => null }))
+vi.mock('@/features/handoffs/AdoptSessionDialog', () => ({
+  AdoptSessionDialog: ({ open, codex }: { open: boolean; codex?: boolean }) =>
+    open ? <p>adotar {codex ? 'codex' : 'claude'}</p> : null,
+}))
 vi.mock('../SessionHeader', () => ({
-  SessionHeader: ({ onToggleMode }: { onToggleMode?: () => void }) =>
-    onToggleMode ? <button>Terminal</button> : null,
+  SessionHeader: (props: { onToggleMode?: () => void; onAdopt?: () => void }) => (
+    <>
+      {props.onToggleMode && <button>Terminal</button>}
+      {props.onAdopt && <button onClick={props.onAdopt}>Tornar sessão filha</button>}
+    </>
+  ),
 }))
 import { Terminal } from '../Terminal'
 
@@ -102,6 +110,26 @@ it('shows measured tokens and the actual Codex context window when reported', as
   await screen.findByText('Olá')
   await update({ ...idle, usage: { total: 8020, output: 20, context: 420, limit: 10000 } })
   expect(screen.getByText('8.0k tokens · 4% de contexto')).toBeVisible()
+})
+
+it('gives the tab the session name on open, without repeating it when the host re-renders', async () => {
+  const onTitleChange = vi.fn()
+  const named = (title: string) => (
+    <Terminal
+      session={{ ...session, title }}
+      repoLabel="repo"
+      repoPath="/tmp"
+      projectName="demo"
+      onClose={vi.fn()}
+      onTitleChange={(next) => onTitleChange(next)}
+    />
+  )
+  const view = render(named('otavio-revise-entrega'))
+  await screen.findByText('Olá')
+  view.rerender(named('otavio-revise-entrega'))
+  expect(onTitleChange.mock.calls).toEqual([['otavio-revise-entrega']])
+  view.rerender(named('marina-revise-entrega'))
+  expect(onTitleChange).toHaveBeenLastCalledWith('marina-revise-entrega')
 })
 
 it('opens in chat even when the host requests a terminal, and sends a native turn', async () => {
@@ -222,4 +250,48 @@ it('disables stale approval actions on a read failure and keeps messages on exit
   expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
   expect(screen.queryByTestId('codex-approval')).toBeNull()
   expect(screen.getByRole('log')).toHaveTextContent('Olá')
+})
+
+it('offers to turn an idle session into a child', async () => {
+  render(pane())
+  await screen.findByText('Olá')
+  fireEvent.click(screen.getByText('Tornar sessão filha'))
+  expect(screen.getByText('adotar codex')).toBeInTheDocument()
+})
+
+it('records in the conversation what Pitwall decided by itself', async () => {
+  render(pane())
+  await screen.findByText('Olá')
+  await update({
+    ...idle,
+    messages: [...idle.messages, { role: 'notice', text: 'Permitido automaticamente: git add a' }],
+  })
+  expect(within(screen.getByRole('log')).getByTestId('codex-notice')).toHaveTextContent('git add a')
+})
+
+it('names the host and protocol of a network request before the user decides', async () => {
+  render(pane())
+  await screen.findByText('Olá')
+  await update({
+    ...idle,
+    status: 'waiting',
+    approvals: [
+      {
+        kind: 'command',
+        id: 'request-net',
+        detail: 'git push origin feat/x',
+        reason: null,
+        cwd: null,
+        network: { host: 'github.com', protocol: 'https' },
+      },
+    ],
+  })
+  const approval = screen.getByTestId('codex-approval')
+  expect(approval).toHaveTextContent('Permitir acesso à rede?')
+  expect(approval).toHaveTextContent('github.com')
+  expect(approval).toHaveTextContent('https')
+  fireEvent.click(screen.getByRole('button', { name: 'Permitir uma vez' }))
+  await waitFor(() =>
+    expect(api.codexAnswer).toHaveBeenCalledWith(expect.any(String), 'request-net', 'accept'),
+  )
 })

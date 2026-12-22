@@ -175,11 +175,11 @@ describe('handoff_message (mãe → filha)', () => {
   it('entrega a mensagem, retoma a filha (needs_input → running) e espia inject', async () => {
     const id = seedRunningHandoff()
     handoffStore.ask(id, 'pergunta')
-    const res = await callAsync<{ status: string; delivered: boolean }>('handoff_message', {
-      handoffId: id,
-      text: 'use zod',
-    })
-    expect(res.delivered).toBe(true)
+    const res = await callAsync<{ status: string; delivered: boolean; delivery: string }>(
+      'handoff_message',
+      { handoffId: id, text: 'use zod' },
+    )
+    expect(res).toMatchObject({ delivered: true, delivery: 'delivered' })
     expect(res.status).toBe('running')
     expect(injectIntoChild).toHaveBeenCalledWith('s-child', 'use zod')
   })
@@ -359,6 +359,15 @@ describe('handoff_message para a filha concluída que dorme', () => {
     )
   })
 
+  it('filha Codex concluída sem processo acorda mesmo sem marca de hibernação', async () => {
+    getDb()
+      .prepare("UPDATE sessions SET provider = 'codex', hibernated_at = NULL WHERE id = ?")
+      .run(ASLEEP)
+    expect(handoffStore.get(handoffId)?.childAsleep).toBe(false)
+    expect(await message()).toMatchObject({ woke: true, delivered: true, status: 'done' })
+    expect(wake).toHaveBeenCalledOnce()
+  })
+
   it('o seed é uma filha dormindo de verdade: done, vinculada, sem processo', () => {
     expect(handoffStore.get(handoffId)).toMatchObject({
       status: 'done',
@@ -402,6 +411,18 @@ describe('handoff_message para a filha concluída que dorme', () => {
     expect(text).toContain('"mae"')
     expect(text).toMatch(/handoff_report/)
     expect(text).toContain(handoffId)
+  })
+
+  // Handoff done não registra progresso, pedido nem report novo: sem SendMessage, a
+  // mãe só lê a resposta no lastText do handoff_result.
+  it('mãe Codex: a filha responde na própria conversa e a mãe lê por handoff_result', async () => {
+    getDb().prepare(`UPDATE sessions SET provider = 'codex' WHERE id = ?`).run(MOTHER)
+    const { note } = await message()
+    const { text } = queueSend.mock.calls[0][0]
+    for (const t of [note, text]) {
+      expect(t).not.toContain('SendMessage')
+      expect(t).toContain('handoff_result')
+    }
   })
 
   // A fila escreve o texto dentro de um bracketed-paste: um ESC[201~ vindo da mãe
@@ -584,6 +605,14 @@ describe('posse do handoff (antecessora do bastão não fala pelo handoff)', () 
         summary: 'terminei',
       }),
     ).toThrow(/bastão[\s\S]*SendMessage/)
+  })
+
+  it('sucessora Codex: a recusa não manda usar SendMessage', () => {
+    const id = seedRunningHandoff('s-sucessora')
+    getDb().prepare(`UPDATE sessions SET provider = 'codex' WHERE id = 's-sucessora'`).run()
+    expect(() =>
+      callAs('s-antecessora', 'handoff_report', { handoffId: id, summary: 'terminei' }),
+    ).toThrow(/bastão(?![\s\S]*SendMessage)/)
   })
 
   it('handoff_progress e handoff_ask da antecessora também são recusados', () => {

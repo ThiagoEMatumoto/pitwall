@@ -41,6 +41,8 @@ const EVENT_VERB: Record<string, string> = {
   request_reject: 'pedido rejeitado',
   request_escalate: 'pedido escalado ao humano',
   request_cancel: 'pedido cancelado',
+  request_reopen: 'pedido reaberto',
+  message_undelivered: 'não recebeu a mensagem',
 }
 
 // Ruído e rejeições: escritos pelo store, mas não contam a história da feature.
@@ -54,6 +56,8 @@ export const HIDDEN_TIMELINE_EVENTS: ReadonlySet<string> = new Set([
   'reject',
   // Duplica o 'ask' (perguntou) que o store grava junto.
   'request_open',
+  // Só liga o item da fila ao texto; o desfecho ruim tem evento próprio.
+  'message_queued',
 ])
 
 const PROGRESS_DETAIL_MAX = 80

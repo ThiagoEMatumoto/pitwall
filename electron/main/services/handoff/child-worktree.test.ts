@@ -104,6 +104,35 @@ describe('ensureChildWorkspace', () => {
     expect(existsSync(join(repo, '.worktrees', 'child-c'))).toBe(false)
   })
 
+  it('always: fora de branch protegida também cria, a partir do commit do work_dir', () => {
+    sh(repo, 'checkout', '-q', '-b', 'feat/x')
+    writeFileSync(join(repo, 'novo.txt'), 'x')
+    sh(repo, 'add', 'novo.txt')
+    sh(repo, 'commit', '-q', '-m', 'x')
+    const args = { workDir: repo, alias: 'codex', handoffId: 'h5' }
+    expect(ensureChildWorkspace(args).created).toBe(false)
+    const ws = ensureChildWorkspace({ ...args, always: true })
+    expect(ws).toMatchObject({ created: true, branch: 'child/codex-h5' })
+    expect(sh(ws.workDir, 'rev-parse', 'HEAD')).toBe(sh(repo, 'rev-parse', 'feat/x'))
+    expect(ws.warning).toMatch(/feat\/x/)
+  })
+
+  it('always parte do worktree da feature, não do HEAD do checkout principal', () => {
+    const feature = join(repo, '.worktrees', 'feature')
+    sh(repo, 'worktree', 'add', '-q', '-b', 'feat/y', feature)
+    writeFileSync(join(feature, 'y.txt'), 'y')
+    sh(feature, 'add', 'y.txt')
+    sh(feature, 'commit', '-q', '-m', 'y')
+    const ws = ensureChildWorkspace({ workDir: feature, alias: 'c', handoffId: 'h6', always: true })
+    expect(existsSync(join(ws.workDir, 'y.txt'))).toBe(true)
+  })
+
+  it('always fora de um repositório git não cria nem lança', () => {
+    const plain = mkdtempSync(join(base, 'plain-'))
+    const ws = ensureChildWorkspace({ workDir: plain, alias: 'c', handoffId: 'h7', always: true })
+    expect(ws).toMatchObject({ workDir: plain, created: false })
+  })
+
   it('briefing com o workspace real diz a branch, o worktree e libera push/PR', () => {
     const ws = ensureChildWorkspace({ workDir: repo, alias: 'd', handoffId: 'h4' })
     const prompt = composeHandoffPrompt({

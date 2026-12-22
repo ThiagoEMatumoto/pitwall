@@ -23,7 +23,9 @@ import * as handoffStore from '../handoff-store'
 import { waitForUpdates, wakeMotherFor } from '../handoff/handoff-wake'
 import * as requestStore from '../handoff-requests'
 import { HumanOnlyError } from '../handoff-requests'
-import { deliverAnswer } from '../handoff/answer-delivery'
+import { deliverAnswer, trackQueued } from '../handoff/answer-delivery'
+import { UNCONFIRMED_DETAIL, type DeliveryReport } from '../handoff/delivery-report'
+import { nativeActivity } from '../codex-native'
 import type { HandoffRequest } from '../../../../shared/types/handoff-request'
 import { MAX_WAIT_SECONDS } from '../handoff/envelope-text'
 import * as repoPullStore from '../repo-pull-store'
@@ -44,10 +46,18 @@ import { applyPatch, skeletonToElements } from '../diagram-layout'
 import { requireDiagramTemplate, templateScene } from '../diagram-template-scene'
 import { DIAGRAM_TEMPLATES } from '../../../../shared/diagram-templates'
 import { composeHandoffPrompt, type HandoffEdge } from '../handoff/compose-prompt'
+import { hasSendMessage } from '../handoff/peer-channel'
+import { sessionProvider, sessionsHaveSendMessage } from '../session-provider'
 import { inheritFeatureId } from '../feature-session-resolver'
 // Seam de injeção mãe→filha (guarded-inject → inject.ts, não ipc/sessions.ts —
 // evita arrastar electron/ipcMain pros handlers e permite mockar nos testes).
-import { injectIntoChildGuarded } from '../handoff/guarded-inject'
+import {
+  ChildWriteRefusedError,
+  injectIntoChildGuarded,
+  type ChildWriteReport,
+} from '../handoff/guarded-inject'
+import { lostMessages } from '../handoff/message-loss'
+import type { QueuedPrompt } from '../../../../shared/types/send-prompt'
 import { messageAsleepChild, messageRestartedChild } from '../handoff/message-asleep-child'
 import { ORPHANED_AT_BOOT_ERROR } from '../handoff/boot-sweep'
 // Seam de spawn da filha (impl real em ipc/sessions.ts) — mesma motivação do
@@ -640,9 +650,12 @@ function canResumeForMessage(h: Handoff, ctx: McpRequestContext): boolean {
 // (sessions.id) → cc_session_id → derivação do session-activity (status do PID +
 // tail do JSONL). Null se não há filha atrelada ou se ela não está mais no índice.
 // Reusa getActivityFor (mesma derivação do watcher) — sem duplicar a lógica de
-// status/enrichment. Filha sem id nativo (Codex): status pela PTY.
+// status/enrichment. Filha Codex: no Chat, o estado do app-server (aprovação aberta =
+// waiting); no Terminal, o status da PTY, que nunca diz waiting.
 function childActivity(childSessionId: string | null): ReturnType<typeof getActivityFor> {
   if (!childSessionId) return null
+  const native = nativeActivity(childSessionId)
+  if (native) return { tokens: undefined, ...native }
   const row = getDb()
     .prepare('SELECT cc_session_id, provider FROM sessions WHERE id = ?')
     .get(childSessionId) as { cc_session_id: string | null; provider: string | null } | undefined
@@ -657,13 +670,9 @@ function childActivity(childSessionId: string | null): ReturnType<typeof getActi
   }
 }
 
-function handoffDispatchMessage(
-  alias: string,
-  repoLabel: string,
-  provider: AgentProviderId | undefined,
-): string {
-  if (provider && provider !== 'claude') {
-    return `Filha "${alias}" despachada para ${repoLabel}. Ela é ${provider}, sem canal cross-session e sem espelho da tela: acompanhe por handoff_result. Não há canal seguro para escrever nela (handoff_message é recusado — o Enter poderia aprovar um overlay de aprovação); se ela travar, avise o humano.`
+function handoffDispatchMessage(alias: string, repoLabel: string, peer: boolean): string {
+  if (!peer) {
+    return `Filha "${alias}" despachada para ${repoLabel}. Ela já começou, não precisa de uma primeira mensagem. Fale com ela por handoff_message e responda aos pedidos dela por handoff_answer; as novidades chegam a você em <pitwall-handoff-update>, e o estado completo está em handoff_result.`
   }
   return `Filha "${alias}" despachada para ${repoLabel}. Mande AGORA a primeira SendMessage({ to: "${alias}", ... }) — é ela que abre o canal de volta (a filha responde a quem escreveu primeiro).`
 }
@@ -682,7 +691,10 @@ function duplicateMessage(
   const tail =
     'Para trabalhar em paralelo no mesmo repo, use outro worktree (featureId com worktree registrado) ou mode "plan" se a filha só lê. Se este trabalho precisa substituir a atual, chame de novo com force: true e forceReason explicando o motivo (a atual vira interrupted); senão aguarde a atual concluir.'
   if (mother && existing.motherSessionId === mother) {
-    return `Você JÁ despachou ${who} para ${targetLabel} ${status} — ela é sua. Fale com ela por SendMessage({ to: "${alias ?? ''}" }) ou acompanhe por handoff_result em vez de despachar outra. ${tail}`
+    const channel = sessionsHaveSendMessage(mother, existing.childSessionId)
+      ? `SendMessage({ to: "${alias ?? ''}" })`
+      : 'handoff_message (o handoffId está em handoff_list)'
+    return `Você JÁ despachou ${who} para ${targetLabel} ${status} — ela é sua. Fale com ela por ${channel} ou acompanhe por handoff_result em vez de despachar outra. ${tail}`
   }
   if (mother) {
     return `${targetLabel} já tem ${who} ativa ${status} e ela NÃO é sua — foi despachada por outra sessão-mãe. Não assuma o controle de uma filha que você não despachou. ${tail}`
@@ -705,8 +717,8 @@ const repoConnectionsGetSchema = z.object({ repo: z.string().min(1) })
 
 const handoffMode = z.enum(['plan', 'auto-edits', 'interactive'])
 
-// Sem mode explícito a filha implementa (auto-edits). Codex só sobe autônomo em
-// read-only (assertAutonomousSpawnGuarded): o default dele continua 'plan'.
+// Sem mode explícito a filha implementa (auto-edits). No Codex, editar é escolha
+// explícita: o default dele continua 'plan'.
 export function defaultHandoffMode(
   mode: HandoffMode | undefined,
   provider: AgentProviderId,
@@ -731,8 +743,8 @@ const sessionHandoffSchema = z.object({
   // (índice da migration 057).
   force: z.boolean().optional(),
   forceReason: z.string().trim().min(1).max(500).optional(),
-  // CLI da filha. Default 'claude'. 'codex' (experimental) só sobe em mode
-  // 'plan': sem denylist destrutivo, auto-edits autônomo é recusado no spawn.
+  // CLI da filha. Default 'claude'. 'codex' (experimental) sobe em 'plan' ou, com
+  // worktree sempre próprio, em 'auto-edits'.
   provider: z.enum(['claude', 'codex']).optional(),
 })
 
@@ -872,6 +884,12 @@ function requestView(r: HandoffRequest) {
   }
 }
 
+// Só quando há o que dizer: a lista vazia custaria contexto em toda leitura.
+function undeliveredView(handoffId: string, textCap?: number) {
+  const undelivered = lostMessages(handoffId, textCap)
+  return undelivered.length > 0 ? { undelivered } : {}
+}
+
 // GUARD DE POSSE das tools de filha (report/progress/ask). O carimbo de sessão do
 // MCP identifica QUEM chamou — para a filha, é o mesmo `sessions.id` que mora em
 // handoffs.child_session_id.
@@ -897,7 +915,7 @@ function assertCurrentChild(
   if (handoff.childSessionId === caller) return
   const nowAlias = handoffStore.childAlias(handoff.childSessionId)
   throw new Error(
-    `${action} recusado: este handoff (${handoff.id}) já não é seu. Você passou o bastão — quem responde por ele agora é ${nowAlias ? `a sessão "${nowAlias}"` : 'a sessão sucessora'}, e fechar/atualizar o card daqui apagaria o trabalho dela. Se tem algo a dizer sobre esse trabalho, mande por SendMessage; encerre o SEU turno sem tocar no handoff.`,
+    `${action} recusado: este handoff (${handoff.id}) já não é seu. Você passou o bastão — quem responde por ele agora é ${nowAlias ? `a sessão "${nowAlias}"` : 'a sessão sucessora'}, e fechar/atualizar o card daqui apagaria o trabalho dela. Se tem algo a dizer sobre esse trabalho, ${sessionsHaveSendMessage(caller, handoff.childSessionId) ? 'mande por SendMessage' : 'diga ao usuário'}; encerre o SEU turno sem tocar no handoff.`,
   )
 }
 
@@ -975,7 +993,8 @@ function answerAsMother(
   }
   // Retry da mesma resposta: devolve o gravado sem entregar de novo à filha.
   const answered = resolved.request
-  if (!resolved.replayed) void deliverAnswer(answered)
+  let reads = true
+  const delivery = resolved.replayed ? null : deliverAnswer(answered, () => reads)
   const updated = handoffStore.get(args.handoffId)!
   notify.broadcast('handoff:updated', updated)
   if (updated.childSessionId) {
@@ -985,11 +1004,57 @@ function answerAsMother(
       kind: 'answer',
     })
   }
-  return ok({
+  const result = {
     status: updated.status,
     requestStatus: answered.status,
     openRequestIds: requestStore.listOpen({ handoffId: args.handoffId }).map((r) => r.id),
+  }
+  if (!delivery) {
+    return ok({
+      ...result,
+      deliveryDetail: 'Este pedido já estava respondido: a resposta gravada não foi reenviada.',
+    })
+  }
+  return withinReportWindow(delivery, () => (reads = false)).then((report) => {
+    if (report.delivery !== 'undelivered') return ok({ ...result, ...report })
+    // A recusa reabriu o pedido (answer-delivery): o estado de antes da entrega mentiria.
+    const requestStatus = requestStore.get(args.requestId)?.status ?? answered.status
+    const why =
+      requestStatus === 'open'
+        ? 'A resposta não chegou à filha e o pedido voltou a ficar aberto: responda de novo quando houver canal.'
+        : 'A resposta está gravada no pedido, mas a entrega à filha não se confirmou.'
+    return ok({
+      status: handoffStore.get(args.handoffId)?.status,
+      requestStatus,
+      openRequestIds: requestStore.listOpen({ handoffId: args.handoffId }).map((r) => r.id),
+      ...report,
+      deliveryDetail: `${why} ${report.deliveryDetail}`,
+    })
   })
+}
+
+// Acordar uma pane dormindo leva até 2 min, mais que o prazo de uma chamada MCP.
+const DELIVERY_REPORT_MS = 20_000
+
+function withinReportWindow(
+  delivery: Promise<DeliveryReport>,
+  onTimeout: () => void,
+): Promise<DeliveryReport> {
+  let timer: NodeJS.Timeout
+  const pending = new Promise<DeliveryReport>((resolve) => {
+    timer = setTimeout(
+      () => {
+        onTimeout()
+        resolve({
+          delivery: 'queued',
+          deliveryDetail:
+            'A entrega ainda está em andamento. Não reenvie: você será avisada se ela falhar.',
+        })
+      },
+      DELIVERY_REPORT_MS,
+    )
+  })
+  return Promise.race([delivery, pending]).finally(() => clearTimeout(timer))
 }
 
 function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
@@ -1030,18 +1095,16 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'session_handoff',
       title: 'Hand off work to another repo',
       description:
-        'Delegate end-to-end work to any other registered repo. Repo dependencies, when they exist, only add context to the child briefing. Spawns the child session immediately — no human approval step. Pass fromRepo = the repo you are working in (orients the context). Choose mode (default "auto-edits"; "plan" only when passed explicitly): "plan" (for investigation: starts in plan mode with Edit/Write/commit/push denied, but it is NOT a sandbox — if the user approves ExitPlanMode in the child, Bash can still write files via cp, sed -i, redirection, etc.; it does not hold the directory lock), "auto-edits" (default — child edits files, runs installs/builds/tests and commits autonomously, destructive commands blocked; if the target checkout is on a protected branch (main/master/staging/develop) the child gets its own worktree at <repo>/.worktrees/child-<alias> on branch child/<alias>-<id> and may push it and open a PR), or "interactive" (asks for everything). Ownership is per WORKING DIRECTORY (the feature worktree of the target repo, else the repo root), and only children that WRITE count: several children may share a repo in different worktrees, and a "plan" child may share the same checkout with a writer. If another writing child is already active in the same directory the call is REFUSED with an error — either because you already dispatched it, or because it belongs to another mother session and you do not inherit it. force=true together with forceReason (required, recorded in the handoff trail) REPLACES that writer (it becomes interrupted; its child session is not killed). Returns { handoffId, alias, status }. `alias` is the child session name and the ADDRESS for cross-session messaging: send it the first SendMessage({ to: alias, message: ... }) right after this call — that message establishes the channel back to you (the child answers whoever wrote first). Durable state stays in handoff_list / handoff_result. Optional provider: "claude" (default) or "codex" (experimental, only with mode "plan" — Codex has no destructive-command denylist, so editing modes are refused).',
+        'Delegate end-to-end work to any other registered repo. Repo dependencies, when they exist, only add context to the child briefing. Spawns the child session immediately — no human approval step. Pass fromRepo = the repo you are working in (orients the context). Choose mode (default "auto-edits"; "plan" only when passed explicitly): "plan" (for investigation: starts in plan mode with Edit/Write/commit/push denied, but it is NOT a sandbox — if the user approves ExitPlanMode in the child, Bash can still write files via cp, sed -i, redirection, etc.; it does not hold the directory lock), "auto-edits" (default — child edits files, runs installs/builds/tests and commits autonomously, destructive commands blocked; if the target checkout is on a protected branch (main/master/staging/develop) the child gets its own worktree at <repo>/.worktrees/child-<alias> on branch child/<alias>-<id> and may push it and open a PR), or "interactive" (asks for everything; Claude only). Ownership is per WORKING DIRECTORY (the feature worktree of the target repo, else the repo root), and only children that WRITE count: several children may share a repo in different worktrees, and a "plan" child may share the same checkout with a writer. If another writing child is already active in the same directory the call is REFUSED with an error — either because you already dispatched it, or because it belongs to another mother session and you do not inherit it. force=true together with forceReason (required, recorded in the handoff trail) REPLACES that writer (it becomes interrupted; its child session is not killed). Returns { handoffId, alias, status }. `alias` is the child session name. When both sessions are Claude it is also the SendMessage ADDRESS: send it the first SendMessage({ to: alias, message: ... }) right after this call — that message establishes the channel back to you (the child answers whoever wrote first). With Codex on either side there is no SendMessage: talk through handoff_message and answer requests with handoff_answer. Durable state stays in handoff_list / handoff_result. Optional provider: "claude" (default) or "codex" (experimental). A Codex child defaults to mode "plan" (read-only). With mode "auto-edits" it edits, commits, pushes its branch and opens a PR, always in its own new worktree on a child/* branch, even when the target checkout is not on a protected branch: it starts from the last commit there, so commit anything it needs first. The call is refused when that worktree cannot be created. Commands outside the Codex sandbox may wait for the user\'s approval. Mode "interactive" is refused for Codex.',
       inputSchema: sessionHandoffSchema,
       handler: (args) => {
         const input = sessionHandoffSchema.parse(args)
         const provider = input.provider ?? 'claude'
-        // Recusa ANTES de criar o handoff: filha Codex que editaria sem trava
-        // nunca vira linha no inbox. O spawnSession repete a checagem (autoridade).
-        assertAutonomousSpawnGuarded(
-          provider,
-          resolvePermissionMode(permissionModeForHandoffMode(defaultHandoffMode(input.mode, provider))),
-          true,
-        )
+        if (provider === 'codex' && input.mode === 'interactive') {
+          throw new Error(
+            'mode "interactive" não existe para uma filha Codex. Use "auto-edits" (edita num worktree próprio; o que sai da sandbox pede aprovação) ou "plan" (somente leitura).',
+          )
+        }
         // O gate humano spawna pelo renderer, que não sabe o provider (o handoff
         // não o guarda): a filha subiria como claude em silêncio.
         if (provider !== 'claude' && getPref('handoffs.requireApproval', false)) {
@@ -1117,12 +1180,32 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           taken: handoffStore.activeSessionNames(),
         })
         // Filha que escreve não cai numa branch protegida: ganha worktree próprio
-        // (child-worktree.ts). plan e codex (só sobe em plan) ficam onde estão.
+        // (child-worktree.ts). A do Codex, sempre: é o que libera a edição. plan fica
+        // onde está.
         const baseWorkDir = resolveHandoffWorkDir(target.id, featureId)
         const workspace =
-          mode !== 'plan' && provider === 'claude' && baseWorkDir
-            ? ensureChildWorkspace({ workDir: baseWorkDir, alias, handoffId })
+          mode !== 'plan' && baseWorkDir
+            ? ensureChildWorkspace({
+                workDir: baseWorkDir,
+                alias,
+                handoffId,
+                always: provider === 'codex',
+              })
             : undefined
+        // Recusa ANTES de criar o handoff: filha Codex que editaria sem trava nunca
+        // vira linha no inbox. O spawnSession repete a checagem (autoridade).
+        try {
+          assertAutonomousSpawnGuarded(
+            provider,
+            resolvePermissionMode(permissionModeForHandoffMode(mode)),
+            true,
+            { native: true, ownWorktree: workspace?.created ?? false },
+          )
+        } catch (err) {
+          discardChildWorkspace(workspace)
+          const why = workspace?.warning ? ` ${workspace.warning}` : ''
+          throw new Error((err instanceof Error ? err.message : String(err)) + why)
+        }
         const composed = composeHandoffPrompt({
           targetRepoLabel: target.label,
           targetRepoPath: target.path,
@@ -1135,6 +1218,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           alias,
           mode,
           provider: input.provider,
+          motherProvider: sessionProvider(ctx.motherSessionId),
           workspace,
         })
 
@@ -1208,7 +1292,11 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
             handoffId,
             alias,
             status: running.status,
-            message: handoffDispatchMessage(alias, target.label, input.provider),
+            message: handoffDispatchMessage(
+              alias,
+              target.label,
+              hasSendMessage(sessionProvider(ctx.motherSessionId), input.provider),
+            ),
           })
         } catch (err) {
           // Spawn falhou (repo sumiu do disco, PTY não subiu): o handoff não pode
@@ -1232,7 +1320,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_result',
       title: 'Poll handoff result',
       description:
-        'Read the durable state and live TELEMETRY of one handoff — not the conversation channel (that is SendMessage to the child alias). Returns { status, currentStep, stepUpdatedAt, pendingQuestion, summary, error } plus { liveStatus, lastActivityAt, lastText, tokens }, which cross-session messaging does NOT give you: liveStatus (working|waiting|idle|ended) reflects the child PTY in real time, so it is how you tell genuine progress from a stall. status=needs_input means the child raised a blocker (pendingQuestion) — answer it over SendMessage, or with handoff_message as fallback. needs_input only clears when the answer goes through handoff_message or the app inbox; the child reporting progress does NOT clear it, so a needs_input whose currentStep keeps advancing means the child already got your answer off-band and resumed. Read this when a <pitwall-handoff-update> arrives or you need detail; do not busy-poll in place of talking to the child.',
+        'Read the durable state and live TELEMETRY of one handoff — not the conversation channel (that is SendMessage to the child alias when both sessions are Claude, handoff_message otherwise). Returns { status, currentStep, stepUpdatedAt, pendingQuestion, summary, error } plus { liveStatus, lastActivityAt, lastText, tokens }, which cross-session messaging does NOT give you: liveStatus (working|waiting|idle|ended) reflects the child PTY in real time, so it is how you tell genuine progress from a stall. status=needs_input means the child raised a blocker (pendingQuestion) — answer it with handoff_answer, or over SendMessage when both sessions are Claude. needs_input only clears when the answer goes through handoff_answer, handoff_message or the app inbox; the child reporting progress does NOT clear it, so a needs_input whose currentStep keeps advancing means the child already got your answer off-band and resumed. undelivered (only when non-empty) lists your messages and answers that did not reach the child: text, requestId, reason, at, and resend (true = it will never arrive, send it again; false = it may still go through, do not resend). Read this when a <pitwall-handoff-update> arrives or you need detail; do not busy-poll in place of talking to the child.',
       inputSchema: handoffResultSchema,
       handler: (args) => {
         const { handoffId } = handoffResultSchema.parse(args)
@@ -1261,6 +1349,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           lastText: activity?.lastText ?? null,
           tokens: activity?.tokens ?? null,
           requests: requestStore.listFor(handoffId).map(requestView),
+          ...undeliveredView(handoffId),
         })
       },
     },
@@ -1268,7 +1357,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_message',
       title: 'Message the child session',
       description:
-        'FALLBACK channel to the child. The primary way to talk to a running child is SendMessage({ to: <alias from handoff_list>, ... }) — real-time, no PTY involved. Use handoff_message only when that path is unavailable: the child never bound a cross-session socket, or your message came back held/undelivered. It pastes the text straight into the child’s REPL, so it requires the handoff in-flight (running or needs_input) AND the child PTY alive; after delivery the child resumes (status back to running). For an interrupted child check handoff_result first. Only when canResumeForMessage is true, set resumeInterrupted: true with text and no requestId to resume the original Claude session after an app restart. Otherwise leave recovery to the user. A child that delivered (done) and went to sleep has no process, so SendMessage cannot reach it — handoff_message wakes it in the background and delivers the text (woke: true). The handoff stays done and is NOT reopened: the child answers over SendMessage and you will not be woken by this handoff again; new work needs a new session_handoff. A child the user ended is never woken by you (the error says so). Read the pending blocker with handoff_result first. ANSWERING A REQUEST = handoff_answer(requestId) or handoff_message with requestId (also SendMessage to the child citing the requestId): that closes exactly that request and takes it off the queue. Without requestId the text only closes a request when exactly one non-human_only request is open; it is REFUSED when every open request is human_only (only the human resolves those — use handoff_escalate), and otherwise the return lists the requests still open.',
+        'Send a message to the child; it arrives as a new turn. With Codex on either side this IS the channel. When both sessions are Claude it is the FALLBACK: the primary way is SendMessage({ to: <alias from handoff_list>, ... }), and handoff_message is for when the child never bound a cross-session socket or your message came back held/undelivered. It requires the handoff in-flight (running or needs_input) AND the child process alive; after delivery the child resumes (status back to running). For an interrupted child check handoff_result first. Only when canResumeForMessage is true, set resumeInterrupted: true with text and no requestId to resume the original Claude session after an app restart. Otherwise leave recovery to the user. A child that delivered (done) and went to sleep has no process, so SendMessage cannot reach it — handoff_message wakes it in the background and delivers the text (woke: true). The handoff stays done and is NOT reopened: the child answers over SendMessage (with Codex on either side, read its reply in handoff_result lastText) and you will not be woken by this handoff again; new work needs a new session_handoff. A child the user ended is never woken by you (the error says so). Read the pending blocker with handoff_result first. ANSWERING A REQUEST = handoff_answer(requestId) or handoff_message with requestId (between two Claude sessions, also SendMessage citing the requestId): that closes exactly that request and takes it off the queue. Without requestId the text only closes a request when exactly one non-human_only request is open; it is REFUSED when every open request is human_only (only the human resolves those — use handoff_escalate), and otherwise the return lists the requests still open. The return says what really happened: delivery = "delivered" | "queued" (accepted, not read yet: do not resend) | "undelivered", with deliveryDetail saying how to proceed.',
       inputSchema: handoffMessageSchema,
       handler: (args) => {
         const { handoffId, text, requestId, resumeInterrupted } = handoffMessageSchema.parse(args)
@@ -1284,6 +1373,8 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
               resumed: true,
               delivered: delivery.delivered,
               queued: !delivery.delivered,
+              delivery: delivery.delivered ? 'delivered' : 'queued',
+              ...(delivery.deliveryDetail && { deliveryDetail: delivery.deliveryDetail }),
               childAlias: delivery.childAlias,
               openRequestIds,
               ...(openRequestIds.length > 0 && {
@@ -1309,9 +1400,12 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           }
           // Dormindo = concluída que hibernou. Com a PTY ainda viva (o /exit não
           // saiu) não há o que acordar, e um segundo processo escreveria no mesmo
-          // transcript.
+          // transcript. A filha Codex não hiberna: concluída sem processo (app
+          // reaberto) é o sono dela.
           if (
-            handoff.childAsleep &&
+            (handoff.childAsleep ||
+              (handoff.status === 'done' &&
+                sessionProvider(handoff.childSessionId) === 'codex')) &&
             handoff.childSessionId &&
             !ptyManager.isRunning(handoff.childSessionId)
           ) {
@@ -1321,13 +1415,17 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
               ctx.motherSessionId ?? handoff.motherSessionId,
             ).then((woken) => {
               const to = woken.childAlias ? `SendMessage({ to: "${woken.childAlias}" })` : 'SendMessage'
+              const reply = sessionsHaveSendMessage(handoff.motherSessionId, woken.childSessionId)
+                ? `ela responde por ${to}, não por handoff_report, e você não será acordada por este handoff`
+                : 'ela responde na própria conversa, e você não será acordada: leia o lastText em handoff_result'
               return ok({
                 status: handoff.status,
                 woke: true,
                 delivered: woken.delivered,
                 queued: !woken.delivered,
+                delivery: woken.delivered ? 'delivered' : 'queued',
                 childAlias: woken.childAlias,
-                note: `A filha dormia e foi acordada em segundo plano. ${woken.delivered ? 'A mensagem foi entregue.' : 'A mensagem está na fila e entra quando a TUI dela ficar ociosa.'} O handoff continua done e não foi reaberto: ela responde por ${to}, não por handoff_report, e você não será acordada por este handoff. Trabalho novo pede um novo session_handoff.`,
+                note: `A filha dormia e foi acordada em segundo plano. ${woken.delivered ? 'A mensagem foi entregue.' : (woken.deliveryDetail ?? 'A mensagem está na fila e entra quando a TUI dela ficar ociosa.')} O handoff continua done e não foi reaberto: ${reply}. Trabalho novo pede um novo session_handoff.`,
               })
             })
           }
@@ -1353,26 +1451,51 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
         }
         // A mãe não vê a tela da filha: o Enter do paste não pode cair num menu.
         const childId = handoff.childSessionId
-        return injectIntoChildGuarded(childId, text).then(() => {
+        const track = (queued: QueuedPrompt | undefined, answered: string | null) => {
+          if (!queued) return
+          trackQueued(
+            queued,
+            { handoffId, reason: 'message' },
+            { text, requestId: answered, by: 'mother' },
+          )
+        }
+        const onAccepted = ({ queued, ...report }: ChildWriteReport): ToolResult => {
           // Sem requestId: fecha o pedido só se houver exatamente 1 aberto e ele
           // não for human_only. Com 0 ou ≥2, o status fica e a mãe recebe os ids.
-          const { handoff: updated, openRequestIds } = handoffStore.resume(handoffId, {
-            text,
-            by: 'mother',
-          })
+          const {
+            handoff: updated,
+            openRequestIds,
+            closedRequestId,
+          } = handoffStore.resume(handoffId, { text, by: 'mother' })
+          track(queued, closedRequestId)
           notify.broadcast('handoff:updated', updated)
           emitSessionLinkPulse({
             fromSessionId: ctx.motherSessionId ?? handoff.motherSessionId,
             toSessionId: childId,
             kind: handoff.status === 'needs_input' ? 'answer' : 'message',
           })
+          const delivered = report.delivery === 'delivered'
           return ok({
             status: updated.status,
-            delivered: true,
+            delivered,
+            ...(!delivered && { queued: true }),
+            ...report,
             openRequestIds,
             ...(openRequestIds.length > 0 && {
-              warning: `A mensagem foi entregue, mas não respondeu ${openRequestIds.length === 1 ? 'o pedido' : 'os pedidos'} ${openRequestIds.join(', ')}: ${openRequestIds.length === 1 ? 'ele continua aberto' : 'eles continuam abertos'}. Responda cada um com handoff_answer(requestId) ou handoff_message com requestId.`,
+              warning: `A mensagem ${delivered ? 'foi entregue' : 'está na fila'}, mas não respondeu ${openRequestIds.length === 1 ? 'o pedido' : 'os pedidos'} ${openRequestIds.join(', ')}: ${openRequestIds.length === 1 ? 'ele continua aberto' : 'eles continuam abertos'}. Responda cada um com handoff_answer(requestId) ou handoff_message com requestId.`,
             }),
+          })
+        }
+        return injectIntoChildGuarded(childId, text).then(onAccepted, (err: unknown) => {
+          // Sem prova de que chegou: nenhum pedido é fechado por esta mensagem.
+          if (!(err instanceof ChildWriteRefusedError) || err.reason !== 'unconfirmed') throw err
+          track(err.queued, null)
+          return ok({
+            status: handoffStore.get(handoffId)?.status,
+            delivered: false,
+            delivery: 'undelivered',
+            deliveryDetail: UNCONFIRMED_DETAIL,
+            openRequestIds: openBefore.map((r) => r.id),
           })
         })
       },
@@ -1381,7 +1504,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_ask',
       title: 'Ask the mother a question',
       description:
-        'Called by the CHILD session when it hits a blocker it must NOT decide alone (out-of-scope work, material ambiguity, architectural trade-off, missing credential). Records ONE typed request and moves the handoff to needs_input. Structured fields (all optional except question): kind (decision | confirmation | human_action | question), options [{ key, label, detail? }] (decision needs 2 to 6), recommendation (the option key you recommend), costOfError (what breaks if wrong, and whether it is reversible), risk ("destructive_data" for destructive migration/data, "deploy_infra_spend" for deploy/infra/spend) — risk makes the request human_only: only the human resolves it, never the mother. Pushing to a protected branch and scope changes are NOT risk values. One question per call; two doubts = two calls, each answered separately by requestId. Never ask only in the terminal: a question outside handoff_ask does not exist for the mother or the human. The answer arrives as <pitwall-answer request-id="...">. Send the same blocker to your orchestrator over SendMessage too, then STOP and wait. Do NOT use for routine progress (handoff_progress) or completion (handoff_report).',
+        'Called by the CHILD session when it hits a blocker it must NOT decide alone (out-of-scope work, material ambiguity, architectural trade-off, missing credential). Records ONE typed request and moves the handoff to needs_input. Structured fields (all optional except question): kind (decision | confirmation | human_action | question), options [{ key, label, detail? }] (decision needs 2 to 6), recommendation (the option key you recommend), costOfError (what breaks if wrong, and whether it is reversible), risk ("destructive_data" for destructive migration/data, "deploy_infra_spend" for deploy/infra/spend) — risk makes the request human_only: only the human resolves it, never the mother. Pushing to a protected branch and scope changes are NOT risk values. One question per call; two doubts = two calls, each answered separately by requestId. Never ask only in the terminal: a question outside handoff_ask does not exist for the mother or the human. The answer arrives as <pitwall-answer request-id="...">. When you and your orchestrator are both Claude sessions, send it the same blocker over SendMessage too. Then STOP and wait. Do NOT use for routine progress (handoff_progress) or completion (handoff_report).',
       inputSchema: handoffAskSchema,
       handler: (args) => {
         const { handoffId, ...input } = handoffAskSchema.parse(args)
@@ -1416,7 +1539,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_answer',
       title: 'Answer a child request',
       description:
-        'Called by the MOTHER to answer ONE typed request of a child, by requestId (read them in handoff_result.requests). Equivalent: handoff_message with requestId, or SendMessage to the child citing the requestId. choice = the option key; text = free answer or a note. reject: true declines the request (the child is told). Repeating the same answer (or the same idempotencyKey) on an already answered request returns the recorded answer instead of an error. The answer reaches the child as <pitwall-answer> at the end of its turn; the handoff only resumes when no request is left open. human_only requests (risk destructive_data / deploy_infra_spend, or escalated) are REFUSED here: only the human resolves them in the Room. If you think a request needs the human, call handoff_escalate.',
+        'Called by the MOTHER to answer ONE typed request of a child, by requestId (read them in handoff_result.requests). Equivalent: handoff_message with requestId or, between two Claude sessions, SendMessage to the child citing the requestId. choice = the option key; text = free answer or a note. reject: true declines the request (the child is told). Repeating the same answer (or the same idempotencyKey) on an already answered request returns the recorded answer instead of an error. The answer reaches the child as <pitwall-answer> at the end of its turn; the handoff only resumes when no request is left open. human_only requests (risk destructive_data / deploy_infra_spend, or escalated) are REFUSED here: only the human resolves them in the Room. If you think a request needs the human, call handoff_escalate. The return says what really happened: delivery = "delivered" | "queued" (accepted, not read yet: do not resend) | "undelivered", with deliveryDetail saying how to proceed.',
       inputSchema: handoffAnswerSchema,
       handler: (args) => answerAsMother(notify, ctx, handoffAnswerSchema.parse(args), 'handoff_answer'),
     },
@@ -1466,7 +1589,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_list',
       title: 'List handoffs',
       description:
-        'Lists YOUR handoffs (the ones this session dispatched) by default — pass scope "all" to see every handoff — optionally filtered by status, most recent first, up to limit (default 20, max 100). When more match than limit, truncated is true and total says how many exist — raise limit or filter by status to see the rest. Returns { items, truncated, total }, each item { handoffId, alias, targetRepo, status, mode, currentStep, pendingQuestion, task }. `alias` is the child session name (e.g. "mauricio-auth-refactor") — it is the ADDRESS for SendMessage({ to: alias }), so use it to talk to a running child in real time. null when the child has not spawned (or already died). This is the source of truth for the roster: prefer it over ListAgents, which also lists sessions that are not yours.',
+        'Lists YOUR handoffs (the ones this session dispatched) by default — pass scope "all" to see every handoff — optionally filtered by status, most recent first, up to limit (default 20, max 100). When more match than limit, truncated is true and total says how many exist — raise limit or filter by status to see the rest. Returns { items, truncated, total }, each item { handoffId, alias, targetRepo, status, mode, currentStep, pendingQuestion, task }. `alias` is the child session name (e.g. "mauricio-auth-refactor") — when both sessions are Claude it is the ADDRESS for SendMessage({ to: alias }), so use it to talk to a running child in real time; with Codex on either side use handoff_message with the handoffId. null when the child has not spawned (or already died). This is the source of truth for the roster: prefer it over ListAgents, which also lists sessions that are not yours.',
       inputSchema: handoffListSchema,
       handler: (args) => {
         const { status, limit = 20, scope = 'mine' } = handoffListSchema.parse(args)
@@ -1484,6 +1607,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
             currentStep: h.currentStep,
             pendingQuestion: h.pendingQuestion,
             openRequests: requestStore.listOpen({ handoffId: h.id }).length,
+            ...undeliveredView(h.id, 120),
             task: h.task,
           }))
         return ok({ items, truncated: total > items.length, total })
@@ -1493,7 +1617,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_wait',
       title: 'Wait for updates from your children',
       description:
-        'Fallback when Pitwall cannot type the <pitwall-handoff-update> into your REPL: you are a Codex session (no screen mirror) or you are yourself a child blocked in needs_input. Returns the child updates (asked/reported/failed/interrupted) not yet fetched, waiting up to waitSeconds (max 60) for the next one. Claude mothers are woken automatically at the end of their turn and do NOT need this. Never call it in a loop: one call per stretch of work.',
+        'Fallback for when no <pitwall-handoff-update> can reach you, for example while you are yourself a child blocked in needs_input. Returns the child updates (asked/reported/failed/interrupted) not yet fetched, waiting up to waitSeconds (max 60) for the next one. Mothers, Claude or Codex, are woken automatically at the end of their turn and do NOT need this. Never call it in a loop: one call per stretch of work.',
       inputSchema: handoffWaitSchema,
       handler: async (args) => {
         const { handoffIds, waitSeconds = 0 } = handoffWaitSchema.parse(args)
@@ -1567,7 +1691,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           return ok({
             status: updated.status,
             duplicate: true,
-            warning: `handoff ${handoffId} já havia sido reportado — o summary original foi MANTIDO e este segundo ficou só na trilha de eventos. Se o resultado mudou de verdade, avise a mãe por SendMessage.`,
+            warning: `handoff ${handoffId} já havia sido reportado — o summary original foi MANTIDO e este segundo ficou só na trilha de eventos. Se o resultado mudou de verdade, ${sessionsHaveSendMessage(existing.motherSessionId, existing.childSessionId) ? 'avise a mãe por SendMessage' : 'diga isso na sua resposta: a mãe lê a sua última mensagem por handoff_result'}.`,
           })
         }
         return ok({ status: updated.status })

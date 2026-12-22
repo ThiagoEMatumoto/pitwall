@@ -74,6 +74,8 @@ export function resultNotice(
   t: Pick<SendTarget, 'alias' | 'status'>,
 ): string {
   if (res.ok && res.delivered) return `Enviado para @${t.alias}.`
+  if (res.ok && res.queued.heldReason === 'thread-ambiguous')
+    return `Na fila de @${t.alias} — esperando o Codex abrir a conversa.`
   if (res.ok)
     return `Na fila de @${t.alias} — entrega quando ela terminar o turno, sem menu na tela.`
   if (res.error === 'menu-open')
@@ -127,9 +129,16 @@ const HELD_LABEL: Record<NonNullable<QueuedPrompt['heldReason']>, string> = {
   'menu-open': 'segurada: menu aberto',
   unparsed: 'segurada: tela não reconhecida',
   'input-dirty': 'segurada: texto não enviado no prompt',
+  'thread-ambiguous': 'segurada: esperando o Codex abrir a conversa',
 }
 
-function QueueChips({ queue, targets }: { queue: PromptQueueSnapshot; targets: SendTarget[] }) {
+export function QueueChips({
+  queue,
+  targets,
+}: {
+  queue: PromptQueueSnapshot
+  targets: SendTarget[]
+}) {
   if (queue.items.length === 0) return null
   return (
     <div data-testid="quick-queue" className="flex flex-wrap gap-1.5">
@@ -142,19 +151,29 @@ function QueueChips({ queue, targets }: { queue: PromptQueueSnapshot; targets: S
             className="flex max-w-full items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] py-0.5 pl-2 pr-1 text-[11px]"
             title={q.text}
           >
-            <span className="text-[var(--color-text-dim)]">@{t?.alias ?? 'sessão'}</span>
-            <span className="max-w-48 truncate text-[var(--color-text)]">{q.text}</span>
+            <span className="max-w-40 shrink-0 truncate text-[var(--color-text-dim)]">
+              @{t?.alias ?? 'sessão'}
+            </span>
+            <span className="min-w-0 max-w-48 truncate text-[var(--color-text)]">{q.text}</span>
             {q.heldReason && (
-              <span className="text-[var(--color-warning)]">{HELD_LABEL[q.heldReason]}</span>
+              <span className="shrink-0 whitespace-nowrap text-[var(--color-warning)]">
+                {HELD_LABEL[q.heldReason]}
+              </span>
             )}
-            <button
-              type="button"
-              aria-label="Cancelar mensagem na fila"
-              onClick={() => void sendToApi.cancel(q.id)}
-              className="rounded-full p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
-            >
-              <Icon as={X} size={10} />
-            </button>
+            {q.accepted ? (
+              <span className="shrink-0 whitespace-nowrap pr-1 text-[var(--color-text-dim)]">
+                Codex já recebeu
+              </span>
+            ) : (
+              <button
+                type="button"
+                aria-label="Cancelar mensagem na fila"
+                onClick={() => void sendToApi.cancel(q.id)}
+                className="shrink-0 rounded-full p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
+              >
+                <Icon as={X} size={10} />
+              </button>
+            )}
           </span>
         )
       })}

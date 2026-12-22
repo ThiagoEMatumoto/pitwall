@@ -14,7 +14,7 @@ function settingsOf(cmd: string): { permissions?: { deny?: string[] } } {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Handoff } from '../../../shared/types/ipc'
+import type { Handoff, Session } from '../../../shared/types/ipc'
 
 // Captura os handlers registrados por canal.
 const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>()
@@ -627,7 +627,7 @@ describe('resumeHandoffChild — kickoff do relance', () => {
 
   it('seam do MCP (wakeHandoffChild): o mesmo relance, sem kickoff', () => {
     handoff = baseHandoff({ status: 'done' })
-    const session = wakeHandoffChild('h1')
+    const session = wakeHandoffChild('h1') as Session
     expect(spawns).toHaveLength(1)
     expect(session.id).toBe(insertedSessionIds[0])
     expect(injectedCommands(session.id)).toHaveLength(0)

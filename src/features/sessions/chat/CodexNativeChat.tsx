@@ -1,5 +1,6 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { CodexNativeState } from '../../../../shared/codex-native'
+import { AdoptSessionDialog } from '@/features/handoffs/AdoptSessionDialog'
 import { endSessionAsked, useIsLinkedChild } from '@/features/handoffs/end-child'
 import { fmtTokens, fmtInt } from '@/features/overview/usage-format'
 import { sessionsApi } from '@/lib/ipc'
@@ -88,6 +89,7 @@ export function CodexNativeChat({
   const { state, failed } = useCodexState(id)
   const [title, setTitle] = useState(session.title)
   const [batonOpen, setBatonOpen] = useState(false)
+  const [adoptOpen, setAdoptOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const linkedChild = useIsLinkedChild(id)
@@ -107,6 +109,14 @@ export function CodexNativeChat({
     if (background && paneId) useAppStore.getState().clearPaneBackground(paneId)
   }, [background, paneId])
   useEffect(() => setTitle(session.title), [session.title])
+
+  // O nome da aba. Ref: o wrapper recria onTitleChange a cada render.
+  const displayTitle = title || repoLabel
+  const onTitleChangeRef = useRef(onTitleChange)
+  onTitleChangeRef.current = onTitleChange
+  useEffect(() => {
+    onTitleChangeRef.current?.(displayTitle)
+  }, [displayTitle])
 
   async function run(action: () => Promise<void>, failure: string) {
     if (pending || failed) return
@@ -143,17 +153,14 @@ export function CodexNativeChat({
           projectColor={projectColor}
           repoLabel={repoLabel}
           repoPath={repoPath}
-          displayTitle={title || repoLabel}
+          displayTitle={displayTitle}
           nameValue={title ?? ''}
           isNamed={!!title}
           canRename={!exited}
           onCommitRename={(next) => {
             void sessionsApi
               .rename(id, next)
-              .then(() => {
-                setTitle(next)
-                onTitleChange?.(next)
-              })
+              .then(() => setTitle(next))
               .catch(() => setError('Não foi possível renomear a sessão.'))
           }}
           activity={{
@@ -174,11 +181,20 @@ export function CodexNativeChat({
           onEndSession={() => endSessionAsked(id)}
           linkedChild={linkedChild}
           onPassBaton={idle ? () => setBatonOpen(true) : undefined}
+          onAdopt={idle && !linkedChild ? () => setAdoptOpen(true) : undefined}
           feature={feature}
           sessionId={id}
           repoId={session.repoId}
         />
       )}
+      <AdoptSessionDialog
+        open={adoptOpen}
+        onClose={() => setAdoptOpen(false)}
+        sessionId={id}
+        displayTitle={displayTitle}
+        codex
+        onAdopted={() => onClose()}
+      />
       {batonOpen && (
         <BatonDialog
           open
@@ -212,10 +228,18 @@ export function CodexNativeChat({
             className="max-h-[45%] overflow-y-auto border-t border-border bg-surface px-g3 py-g2 text-ui text-text"
           >
             <h3 className="font-medium">
-              {approval.kind === 'command'
-                ? 'Executar comando?'
-                : 'Permitir alterações em arquivos?'}
+              {approval.network
+                ? 'Permitir acesso à rede?'
+                : approval.kind === 'command'
+                  ? 'Executar comando?'
+                  : 'Permitir alterações em arquivos?'}
             </h3>
+            {approval.network && (
+              <p className="break-words">
+                Destino: <span className="break-all font-mono">{approval.network.host}</span>{' '}
+                <span className="text-text-dim">({approval.network.protocol})</span>
+              </p>
+            )}
             {approval.reason && <p className="break-words text-text-dim">{approval.reason}</p>}
             {approval.cwd && (
               <p className="break-all font-mono text-caption text-text-dim">{approval.cwd}</p>

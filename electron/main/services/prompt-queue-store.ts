@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { writeDurably } from './durable-write'
+import { codexRolloutPath } from './codex-thread'
 import { findTranscriptPath } from './transcript-path'
 import { createAppendScanner } from './jsonl-append-scan'
 
@@ -207,6 +208,26 @@ export interface TranscriptProof {
   answered: boolean
 }
 
+// Mensagem no rollout do Codex (shape conferido na 0.179.0): a do usuário sai como
+// response_item e como item_completed/UserMessage. O texto é o enviado, sem as tags
+// do claude. AGENTS.md e contexto vêm com role user, mas não casam com o texto.
+function rolloutLine(obj: Record<string, unknown>): { role: string; text: string } | null {
+  const payload = obj.payload as Record<string, unknown> | undefined
+  const item = (
+    obj.type === 'event_msg' && payload?.type === 'item_completed'
+      ? payload.item
+      : obj.type === 'response_item' && payload?.type === 'message'
+        ? payload
+        : null
+  ) as { type?: unknown; role?: unknown; content?: unknown } | null
+  if (!item) return null
+  const role =
+    item.type === 'UserMessage' ? 'user' : item.type === 'AgentMessage' ? 'assistant' : item.role
+  if ((role !== 'user' && role !== 'assistant') || !Array.isArray(item.content)) return null
+  const text = item.content.map((c) => (typeof c?.text === 'string' ? c.text : '')).join('\n')
+  return { role, text }
+}
+
 // Uma linha do JSONL reduzida ao que a prova lê. As demais (meta, tool_result,
 // system…) não mudam o veredito em nenhuma posição.
 type ProofLine =
@@ -222,8 +243,9 @@ function proofLine(line: string): ProofLine | null {
   } catch {
     return { kind: 'broken', raw: line }
   }
-  if (obj.type === 'assistant') return { kind: 'assistant' }
-  const prompt = userPrompt(obj)
+  const codex = rolloutLine(obj)
+  if (obj.type === 'assistant' || codex?.role === 'assistant') return { kind: 'assistant' }
+  const prompt = codex ? { text: sentForm(codex.text), queued: false } : userPrompt(obj)
   if (prompt == null) return null
   const ts = typeof obj.timestamp === 'string' ? Date.parse(obj.timestamp) : NaN
   return { kind: 'prompt', ts, prompt }
@@ -319,10 +341,14 @@ export function deliveryProof(
   since: number,
 ): TranscriptProof {
   if (!ccSessionId) return { verdict: 'unknown', answered: false }
-  const path = findTranscriptPath(ccSessionId)
+  const rollout = codexRolloutPath(ccSessionId)
+  const path = rollout ?? findTranscriptPath(ccSessionId)
   if (!path) return { verdict: 'unknown', answered: false }
   const scan = proofScanner.scan(path)
   if (!scan) return { verdict: 'unknown', answered: false }
   // A linha sem '\n' no fim conta, como no split('\n'), mas não fica no cache.
-  return proofOf(withTail(scan.state, proofLine(scan.partial)), text, since)
+  const proof = proofOf(withTail(scan.state, proofLine(scan.partial)), text, since)
+  // A fila do Codex pode estar segurando a mensagem: não estar no rollout não prova
+  // que ela não vai entrar, e 'absent' autorizaria o boot a reenviar.
+  return rollout && proof.verdict === 'absent' ? { ...proof, verdict: 'unknown' } : proof
 }

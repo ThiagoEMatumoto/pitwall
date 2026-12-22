@@ -1,5 +1,6 @@
 import { app, ipcMain } from 'electron'
 import { readCodexMessages } from '../services/codex-chat'
+import { codexConversationIds } from '../services/codex-conversation'
 import {
   codexHistory,
   codexOriginator,
@@ -103,10 +104,12 @@ import {
   handoffChildSettings,
   assertAutonomousSpawnGuarded,
   codexPolicyFor,
+  DESTRUCTIVE_DENYLIST,
   resolveCodexModel,
 } from '../services/spawn-flags'
 import { getChildLearnedAllow } from '../services/handoff/child-learned-rules'
 import { setSpawnHandoffChild, setWakeHandoffChild } from '../services/handoff/spawn-child'
+import { handoffHasOwnWorktree } from '../services/handoff/own-worktree'
 import { preTrustClaudeDirs } from '../services/handoff/claude-trust'
 import { MANUAL_FEATURE_SOURCE } from '../services/feature-session-resolver'
 import { getProvider, providerSupportsTuiMenus } from '../services/providers/registry'
@@ -500,6 +503,16 @@ function injectInitialCommandOnFirstData(sessionId: string, command: string): vo
 }
 
 type NativeStart = Parameters<CodexNativeClient['start']>[0]
+interface NativeLaunch {
+  start: NativeStart
+  // 1º turno, enviado assim que a conversa abre. Faz parte do `ready`.
+  kickoff?: string
+  denylist?: readonly string[]
+}
+
+// Por que uma sessão nativa não chegou a abrir. O exit handler lê daqui o motivo
+// que a filha de handoff não teve como reportar.
+const nativeStartFailures = new Map<string, string>()
 
 async function codexModels() {
   const command = getProvider('codex').resolveCommand(readPref)
@@ -528,7 +541,7 @@ function startNativeChat(
   innerCmd: string,
   env: NodeJS.ProcessEnv,
   origin: CodexOrigin,
-  options: NativeStart,
+  { start: options, kickoff, denylist }: NativeLaunch,
   prior: string[],
 ) {
   const redact = createSecretRedactor()
@@ -545,6 +558,7 @@ function startNativeChat(
     version: app.getVersion(),
     cwd,
     env,
+    denylist,
     redact: (text) => scrubHistory(redact(token ? text.replaceAll(token, '[REDACTED]') : text)),
     onThread(threadId) {
       if (!UUID_RE.test(threadId)) throw new Error('Identificador inválido do Codex.')
@@ -571,13 +585,17 @@ function startNativeChat(
       ptyManager.emit('exit', { sessionId: id, exitCode, signal: null })
     },
   })
-  const ready = client.start(options)
+  const ready = client.start(options).then(() => (kickoff ? client.send(kickoff) : undefined))
   nativeSessions.set(id, { client, ready })
   void ready
     .then(() => {
       if (nativeCodex(id) === client) ptyManager.emit('native-ready', { sessionId: id, prior })
     })
-    .catch(() => client.close())
+    .catch((err: unknown) => {
+      if (nativeCodex(id) === client)
+        nativeStartFailures.set(id, err instanceof Error ? err.message : String(err))
+      client.close()
+    })
 }
 
 // Cria o registro em `sessions`, dispara o PTY com o innerCmd dado e devolve o Session.
@@ -603,7 +621,7 @@ function startSession(opts: {
   env?: Record<string, string>
   // Flags com que este processo subiu (sessions.spawn_args): o wake de uma
   // hibernação as reaplica.
-  native?: NativeStart
+  native?: NativeLaunch
   prior?: string[]
   previousEmptyId?: string
   codexOrigin?: CodexOrigin
@@ -651,8 +669,8 @@ function startSession(opts: {
       db.prepare('UPDATE sessions SET launch_json = ? WHERE id = ?').run(
         JSON.stringify({
           codexOrigin: opts.codexOrigin,
-          codexThreadId: opts.native?.threadId ?? opts.previousEmptyId,
-          codexEmpty: opts.native && !opts.native.threadId,
+          codexThreadId: opts.native?.start.threadId ?? opts.previousEmptyId,
+          codexEmpty: opts.native && !opts.native.start.threadId,
         }),
         id,
       )
@@ -720,6 +738,20 @@ export function spawnSession(
 ): Session {
   const db = getDb()
   const repoId = input.repoId ?? null
+  // Id desconhecido lança aqui, antes de qualquer efeito (linha no banco, PTY).
+  const provider = getProvider(input.provider)
+  const native = input.codexNative === true
+
+  // Permission mode validado contra a whitelist; em modo autônomo aplica SEMPRE o
+  // denylist destrutivo canônico (o renderer não consegue enfraquecê-lo). Filha
+  // de handoff num provider sem trava equivalente é recusada antes do spawn, e
+  // antes de o cwd ser resolvido: sem o worktree, a posse iria para a raiz do repo.
+  const permissionMode = resolvePermissionMode(input.permissionMode)
+  assertAutonomousSpawnGuarded(provider.id, permissionMode, Boolean(input.handoffChild), {
+    native,
+    ownWorktree:
+      provider.id === 'codex' && input.handoffId ? handoffHasOwnWorktree(input.handoffId) : false,
+  })
 
   // Sessão avulsa (repoId null): roda no scratch dir, sem vínculo com repo.
   let cwd: string
@@ -758,13 +790,7 @@ export function spawnSession(
   const name = input.name?.trim() || defaultName
 
   if (!UUID_RE.test(sessionId)) throw new Error(`invalid session id: ${sessionId}`)
-  // Id desconhecido lança aqui, antes de qualquer efeito (linha no banco, PTY).
-  const provider = getProvider(input.provider)
-  const native = input.codexNative === true
-  if (
-    native &&
-    (provider.id !== 'codex' || input.handoffChild || input.initialCommand || input.initialPrompt)
-  ) {
+  if (native && (provider.id !== 'codex' || input.initialCommand)) {
     throw new Error('Esta sessão precisa iniciar no terminal.')
   }
   const codexEffort =
@@ -773,11 +799,6 @@ export function spawnSession(
       : undefined
   const command = provider.resolveCommand(readPref)
 
-  // Permission mode validado contra a whitelist; em modo autônomo aplica SEMPRE o
-  // denylist destrutivo canônico (o renderer não consegue enfraquecê-lo). Filha
-  // de handoff num provider sem trava equivalente é recusada antes do spawn.
-  const permissionMode = resolvePermissionMode(input.permissionMode)
-  assertAutonomousSpawnGuarded(provider.id, permissionMode, Boolean(input.handoffChild))
   // Filha não tem humano olhando o terminal: o diálogo de trust de um repo nunca
   // aberto a deixaria parada antes do 1º turno. Falha aqui não bloqueia o spawn.
   if (input.handoffChild && provider.id === 'claude' && repoPath) {
@@ -864,11 +885,15 @@ export function spawnSession(
     previousEmptyId: codexResume?.empty ? codexResume.threadId : undefined,
     native: native
       ? {
-          threadId: codexResume?.empty ? undefined : codexResume?.threadId,
-          model: model ?? undefined,
-          effort: codexEffort,
-          sandbox: codexPolicyFor(permissionMode).sandbox,
-          developerInstructions: systemPromptText ?? undefined,
+          start: {
+            threadId: codexResume?.empty ? undefined : codexResume?.threadId,
+            model: model ?? undefined,
+            effort: codexEffort,
+            sandbox: codexPolicyFor(permissionMode).sandbox,
+            developerInstructions: systemPromptText ?? undefined,
+          },
+          kickoff: input.initialPrompt?.trim() || undefined,
+          denylist: input.handoffChild ? DESTRUCTIVE_DENYLIST : undefined,
         }
       : undefined,
     env:
@@ -1153,6 +1178,119 @@ export function resumeHandoffChild(
   // os wake_failed dela saem de novo (vale para handoffs:resume, adopt e relink).
   transferLeadershipToResumed(priorSessionIds, namedSession, opts.origin ?? 'main')
   return { handoff: updated, session: namedSession, alreadyRunning: false }
+}
+
+function codexChildId(handoff: Handoff | null): string | null {
+  if (!handoff?.childSessionId) return null
+  const row = getDb()
+    .prepare('SELECT provider FROM sessions WHERE id = ?')
+    .get(handoff.childSessionId) as { provider: AgentProviderId | null } | undefined
+  return row?.provider === 'codex' ? handoff.childSessionId : null
+}
+
+// Retoma a filha de qualquer provedor. Síncrono no Claude, que relança pelo
+// transcript; promessa no Codex, cuja conversa é aberta pelo app-server.
+export function resumeChild(
+  id: string,
+  opts: Parameters<typeof resumeHandoffChild>[1] = {},
+): ResumeHandoffChildResult | Promise<ResumeHandoffChildResult> {
+  return codexChildId(handoffStore.get(id))
+    ? resumeCodexHandoffChild(id, opts)
+    : resumeHandoffChild(id, opts)
+}
+
+// A filha autônoma volta sempre no modo nativo, mesmo a que nasceu no terminal, com o
+// apelido, o diretório e a permissão do handoff. A trava de edição é a do spawn.
+// A que nasceu supervisionada (o bastão a abre sem handoffChild) volta como sessão
+// comum e vinculada: o usuário responde às aprovações dela, e nenhum turno sai sozinho.
+// `asChild` = a adoção e o re-vínculo, que transformam a conversa em filha autônoma.
+export async function resumeCodexHandoffChild(
+  id: string,
+  opts: { kickoff?: string; origin?: ResumeOrigin; asChild?: true } = {},
+): Promise<ResumeHandoffChildResult> {
+  const linked = () => {
+    const handoff = handoffStore.get(id)
+    if (!handoff) throw new Error(`Handoff não encontrado: ${id}`)
+    if (UNRESUMABLE_HANDOFF_STATUSES.has(handoff.status)) {
+      throw new Error(`Não dá pra retomar um handoff com status ${handoff.status}.`)
+    }
+    const childId = codexChildId(handoff)
+    if (!childId) throw new Error('Handoff não tem sessão-filha do Codex para retomar.')
+    const liveId = codexConversationIds(childId).find((sid) => ptyManager.isRunning(sid))
+    return { handoff, childId, liveId, delivered: handoff.status === 'done' }
+  }
+  const before = linked()
+  const target = before.liveId
+    ? null
+    : await codexResumeTarget(before.childId, (sid) => ptyManager.isRunning(sid), 'workspace')
+  // A busca espera o disco: o boot e a aba restaurada podem ter chegado juntos, e o
+  // primeiro já subiu a filha. Daqui ao markRunning não há mais espera.
+  const { handoff, childId, liveId, delivered } = linked()
+  if (liveId || !target) {
+    const row = getDb().prepare('SELECT * FROM sessions WHERE id = ?').get(liveId) as SessionRow
+    const session = { ...toSession(row), ...(nativeCodex(row.id) ? { codexNative: true } : {}) }
+    if (delivered || row.id === childId) {
+      return { handoff: clearEndedByUser(handoff), session, alreadyRunning: true }
+    }
+    const relinked = handoffStore.markRunning(id, row.id)
+    broadcast('handoff:updated', relinked)
+    return { handoff: relinked, session, alreadyRunning: true }
+  }
+
+  const permissionMode = permissionModeForHandoffMode(handoff.mode)
+  const autonomous = opts.asChild || target.args.handoffChild
+  const readOnly = permissionMode === 'plan' || target.args.permissionMode === 'plan'
+  const session = spawnSession(
+    {
+      provider: 'codex',
+      codexEffort: target.args.codexEffort,
+      model: target.args.model ?? undefined,
+      name: handoffStore.childAlias(childId) ?? target.row.title ?? undefined,
+      repoId: handoff.targetRepoId,
+      featureId: handoff.featureId ?? undefined,
+      handoffId: id,
+      ...(autonomous
+        ? {
+            codexNative: true,
+            permissionMode: permissionMode as SpawnSessionInput['permissionMode'],
+            systemPromptText: handoff.composedPrompt,
+            handoffChild: true,
+            initialPrompt: delivered ? undefined : opts.kickoff,
+          }
+        : {
+            codexNative: target.args.codexNative,
+            permissionMode: readOnly ? 'plan' : 'default',
+          }),
+    },
+    canonicalDir(target.cwd),
+    target,
+  )
+  if (delivered) clearEndedByUser(handoff)
+  else broadcast('handoff:updated', handoffStore.markRunning(id, session.id))
+  transferWhenConnected(target.prior, session, opts.origin ?? 'main')
+  await nativeSessions.get(session.id)?.ready
+  return { handoff: handoffStore.get(id) ?? handoff, session, alreadyRunning: false }
+}
+
+// Só a descoberta autenticada do MCP pode reassociar a equipe que a sessão lidera.
+function transferWhenConnected(prior: string[], session: Session, origin: ResumeOrigin): void {
+  void waitForBatonClient(session.id, () => ptyManager.isRunning(session.id))
+    .then(() => transferLeadershipToResumed(prior, session, origin))
+    .catch(() => console.warn('[Codex] A retomada não confirmou os vínculos de equipe.'))
+}
+
+// O handoff retomável de que esta conversa do Codex é filha. O par, por conversa,
+// do findRelinkableHandoff.
+function codexRelinkableHandoff(sessionId: string): string | null {
+  const row = getDb()
+    .prepare(
+      `SELECT id, status FROM handoffs
+        WHERE child_session_id IN (SELECT value FROM json_each(?))
+        ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    )
+    .get(JSON.stringify(codexConversationIds(sessionId))) as
+    { id: string; status: HandoffStatus } | undefined
+  return row && !UNRESUMABLE_HANDOFF_STATUSES.has(row.status) ? row.id : null
 }
 
 // Retomar é trazer a filha de volta: viva, ela não está mais "encerrada pelo
@@ -1499,6 +1637,8 @@ export function registerSessionIpc(): void {
     scopeOomWatch.on('oom', (e) => broadcast('sessions:oom', oomAutoResume.annotate(e)))
     ptyManager.on('exit', (e) => {
       const db = getDb()
+      const startFailure = nativeStartFailures.get(e.sessionId)
+      nativeStartFailures.delete(e.sessionId)
       db.prepare(
         "UPDATE sessions SET status = ?, ended_at = ? WHERE id = ? AND status = 'running'",
       ).run(e.exitCode === 0 ? 'exited' : 'crashed', Date.now(), e.sessionId)
@@ -1559,7 +1699,9 @@ export function registerSessionIpc(): void {
             linkedHandoff.id,
             linkedHandoff.endedByUserAt != null
               ? handoffStore.ENDED_BY_USER_ERROR
-              : `Sessão-filha encerrou (${e.exitCode === 0 ? 'exit' : 'crash'}) sem chamar handoff_report.`,
+              : startFailure
+                ? `A sessão-filha do Codex não iniciou: ${startFailure}`
+                : `Sessão-filha encerrou (${e.exitCode === 0 ? 'exit' : 'crash'}) sem chamar handoff_report.`,
           )
           if (reconciled) {
             broadcast('handoff:updated', reconciled)
@@ -1649,6 +1791,11 @@ export function registerSessionIpc(): void {
     if (resumingCodex.has(id)) throw new Error('Retomada em andamento.')
     resumingCodex.add(id)
     try {
+      // Filha de handoff volta como filha, e a que o boot já subiu é reaproveitada.
+      const handoffId = codexRelinkableHandoff(id)
+      if (handoffId) {
+        return (await resumeCodexHandoffChild(handoffId, { origin: 'renderer' })).session
+      }
       const target = await codexResumeTarget(id, (sid) => ptyManager.isRunning(sid), source)
       const { row, args, cwd, prior } = target
       const session = spawnSession(
@@ -1668,10 +1815,7 @@ export function registerSessionIpc(): void {
       )
       if (session.codexNative) await nativeSessions.get(session.id)?.ready
       // Abra o terminal já, para que o usuário possa responder a confiança/login.
-      // Apenas a descoberta autenticada do MCP pode reassociar a equipe.
-      void waitForBatonClient(session.id, () => ptyManager.isRunning(session.id))
-        .then(() => transferLeadershipToResumed(prior, session, 'renderer'))
-        .catch(() => console.warn('[Codex] A retomada não confirmou os vínculos de equipe.'))
+      transferWhenConnected(prior, session, 'renderer')
       return session
     } finally {
       resumingCodex.delete(id)
@@ -1698,6 +1842,9 @@ export function registerSessionIpc(): void {
       handoffChild: true,
       handoffId: input.handoffId,
       provider: input.provider,
+      // Só o app-server recebe mensagem da mãe sem teclado; no terminal, um Enter
+      // poderia aprovar um comando.
+      codexNative: input.provider === 'codex',
     }),
   )
 
@@ -1724,6 +1871,7 @@ export function registerSessionIpc(): void {
   ipcMain.handle('handoffs:is-resumable', (_e, id: string): boolean => {
     const handoff = handoffStore.get(id)
     if (!handoff || handoff.status !== 'interrupted' || !handoff.childSessionId) return false
+    if (codexChildId(handoff)) return handoff.resumable
     const childRow = getDb()
       .prepare('SELECT cc_session_id FROM sessions WHERE id = ?')
       .get(handoff.childSessionId) as { cc_session_id: string | null } | undefined
@@ -1732,23 +1880,29 @@ export function registerSessionIpc(): void {
     return findTranscriptPath(ccSessionId) !== null
   })
 
-  // Retomar a sessão-filha de um handoff: wrapper fino sobre resumeHandoffChild
-  // (mesma função usada pelo relink do sessions:resume). Devolve o handoff
-  // atualizado, como antes.
-  ipcMain.handle(
-    'handoffs:resume',
-    (_e, id: string) => resumeHandoffChild(id, { kickoff: defaultResumeKickoff(id) }).handoff,
-  )
+  // Retomar a sessão-filha de um handoff: wrapper fino sobre resumeChild. Devolve o
+  // handoff atualizado, como antes.
+  ipcMain.handle('handoffs:resume', (_e, id: string): Handoff | Promise<Handoff> => {
+    const resumed = resumeChild(id, { kickoff: defaultResumeKickoff(id) })
+    return resumed instanceof Promise ? resumed.then((r) => r.handoff) : resumed.handoff
+  })
 
   // Acordar a filha concluída que dorme: o mesmo relance, sem kickoff (o trabalho
   // foi entregue; ela volta esperando). Devolve a sessão acordada para o renderer
   // abrir a aba dela. Já viva, devolve a que existe.
-  ipcMain.handle('handoffs:wake-child', (_e, id: string): WokenHandoffChild => {
-    const { handoff, session } = resumeHandoffChild(id)
-    return { handoff, sessionId: session.id }
+  ipcMain.handle('handoffs:wake-child', (_e, id: string) => {
+    const woken = ({ handoff, session }: ResumeHandoffChildResult): WokenHandoffChild => ({
+      handoff,
+      sessionId: session.id,
+    })
+    const resumed = resumeChild(id)
+    return resumed instanceof Promise ? resumed.then(woken) : woken(resumed)
   })
   // A mãe acorda pelo MCP (handoff_message), sem aba: a filha volta em 2º plano.
-  setWakeHandoffChild((id) => resumeHandoffChild(id).session)
+  setWakeHandoffChild((id) => {
+    const resumed = resumeChild(id)
+    return resumed instanceof Promise ? resumed.then((r) => r.session) : resumed.session
+  })
 
   ipcMain.handle('sessions:list-by-repo', async (_e, repoId: string): Promise<SessionSummary[]> => {
     const db = getDb()

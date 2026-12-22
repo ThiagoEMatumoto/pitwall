@@ -81,10 +81,14 @@ export function ensureChildWorkspace(args: {
   workDir: string
   alias: string
   handoffId: string
+  // Worktree próprio também fora de branch protegida: a filha Codex só edita num que
+  // seja dela (assertAutonomousSpawnGuarded).
+  always?: boolean
 }): ChildWorkspace {
   const { workDir } = args
   const branch = tryGit(workDir, ['rev-parse', '--abbrev-ref', 'HEAD'])
-  if (!isProtectedBranch(branch)) return { workDir, branch, created: false }
+  const isProtected = isProtectedBranch(branch)
+  if (branch === null || (!isProtected && !args.always)) return { workDir, branch, created: false }
 
   const root = mainRepoRoot(workDir)
   if (!root) return { workDir, branch, created: false }
@@ -94,7 +98,9 @@ export function ensureChildWorkspace(args: {
   let path = join(root, '.worktrees', `child-${slug}`)
   if (existsSync(path)) path = `${path}-${shortId}`
   try {
-    git(root, ['worktree', 'add', '-b', newBranch, path, baseRef(workDir, branch!)])
+    // Fora da protegida a base é o commit em uso, para a filha ver o trabalho da frente.
+    const from = isProtected ? baseRef(workDir, branch) : git(workDir, ['rev-parse', 'HEAD'])
+    git(root, ['worktree', 'add', '-b', newBranch, path, from])
   } catch (err) {
     const detail =
       err instanceof Error
@@ -104,21 +110,25 @@ export function ensureChildWorkspace(args: {
       workDir,
       branch,
       created: false,
-      warning: `Não foi possível criar um worktree próprio (${String(detail).trim().split('\n')[0]}). Você está na branch protegida ${branch}: edições podem pedir confirmação e push nela é bloqueado.`,
+      warning: `Não foi possível criar um worktree próprio (${String(detail).trim().split('\n')[0]}). Você está na branch ${isProtected ? 'protegida ' : ''}${branch}${isProtected ? ': edições podem pedir confirmação e push nela é bloqueado' : ''}.`,
     }
   }
   const ignored = tryGit(root, ['check-ignore', '-q', '.worktrees/x']) !== null
   const childDir = canonicalDir(path)
   preTrustClaudeDirs([childDir, canonicalDir(root)])
+  const warnings = [
+    isProtected
+      ? ''
+      : `este worktree parte do último commit de ${branch}; o que está sem commit em ${workDir} não veio.`,
+    ignored
+      ? ''
+      : `.worktrees/ não está no .gitignore de ${root}: não faça \`git add\` de .worktrees na branch principal.`,
+  ].filter(Boolean)
   return {
     workDir: childDir,
     branch: newBranch,
     created: true,
-    ...(ignored
-      ? {}
-      : {
-          warning: `.worktrees/ não está no .gitignore de ${root}: não faça \`git add\` de .worktrees na branch principal.`,
-        }),
+    ...(warnings.length ? { warning: warnings.join(' ') } : {}),
   }
 }
 

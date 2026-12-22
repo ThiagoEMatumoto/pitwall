@@ -13,7 +13,10 @@ import { ptyManager } from '../pty-manager'
 import * as store from '../handoff-store'
 import { findTranscriptPath } from '../transcript-path'
 import { acceptsCrossSessionInbound } from '../session-settings'
-import { resumeHandoffChild } from '../../ipc/sessions'
+import { resumeCodexHandoffChild, resumeHandoffChild } from '../../ipc/sessions'
+import { nativeCodex } from '../codex-native'
+import { parseSpawnArgs } from '../spawn-args'
+import { codexAdoptionTarget } from './codex-adoption'
 import { killAndWaitExit } from './kill-and-wait'
 import { childLinkState, type ChildLinkState } from '../../../../shared/handoff-lead'
 import type { ChildLinkInfo, Handoff } from '../../../../shared/types/ipc'
@@ -61,8 +64,18 @@ export function childLink(sessionId: string): ChildLinkInfo {
 // no banco deixaria o card 'running' com a mãe mandando mensagens que ficam held
 // em silêncio. O sinal é o arquivo do exec, não sessions.spawn_args — o resume
 // comum copia o spawn_args (handoffChild incluso) da linha anterior.
+// No Codex a identidade de filha é o app-server com a denylist, e o spawn_args é
+// gravado a cada exec (nada o copia da linha anterior). A que subiu supervisionada
+// (bastão) já é endereçável como está: a mensagem não depende de flag do exec.
 function needsRelaunch(sessionId: string): boolean {
-  return ptyManager.isRunning(sessionId) && !acceptsCrossSessionInbound(sessionId)
+  if (!ptyManager.isRunning(sessionId)) return false
+  const row = getDb()
+    .prepare('SELECT provider, spawn_args FROM sessions WHERE id = ?')
+    .get(sessionId) as { provider: string | null; spawn_args: string | null } | undefined
+  if (row?.provider === 'codex') {
+    return !!parseSpawnArgs(row.spawn_args)?.handoffChild && !nativeCodex(sessionId)
+  }
+  return !acceptsCrossSessionInbound(sessionId)
 }
 
 // Mesmo caminho da adoção: gate de transcript ANTES de matar (sem ele o --resume
@@ -77,9 +90,12 @@ async function relaunchAsChild(
   motherSessionId: string | null,
 ): Promise<Handoff> {
   const db = getDb()
-  const row = db.prepare('SELECT cc_session_id FROM sessions WHERE id = ?').get(sessionId) as
-    { cc_session_id: string | null } | undefined
-  if (!row?.cc_session_id || !findTranscriptPath(row.cc_session_id)) {
+  const row = db
+    .prepare('SELECT cc_session_id, provider FROM sessions WHERE id = ?')
+    .get(sessionId) as { cc_session_id: string | null; provider: string | null } | undefined
+  const codex = row?.provider === 'codex'
+  if (codex) await codexAdoptionTarget(sessionId, handoff.mode, handoff.id)
+  else if (!row?.cc_session_id || !findTranscriptPath(row.cc_session_id)) {
     throw new Error(
       'Transcript da sessão não foi encontrado no disco — reiniciar como filha perderia o histórico.',
     )
@@ -98,6 +114,7 @@ async function relaunchAsChild(
       sessionId,
     )
   }
+  if (codex) return (await resumeCodexHandoffChild(handoff.id, { asChild: true })).handoff
   return resumeHandoffChild(handoff.id).handoff
 }
 
