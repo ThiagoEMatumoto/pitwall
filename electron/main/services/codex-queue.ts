@@ -72,6 +72,10 @@ export async function codexCliQueue(
   ptyPid: number | null,
   timeout = SUBMIT_TIMEOUT_MS,
 ): Promise<CliQueue | CliQueueRefusal | null> {
+  if (!(await codexTerminalThread(sessionId, ptyPid))) return null
+  const [command, ...args] = codexCommand()
+  const bin = await absoluteBin(command.replace(/^~(?=\/)/, homedir()))
+  // Achar o binário pode levar segundos: a conversa é escolhida depois, junto do envio.
   const thread = await codexTerminalThread(sessionId, ptyPid)
   if (!thread) return null
   if (thread === 'ambiguous') return { refused: AMBIGUOUS }
@@ -79,8 +83,6 @@ export async function codexCliQueue(
   return {
     threadId,
     async submit(text) {
-      const [command, ...args] = codexCommand()
-      const bin = await absoluteBin(command.replace(/^~(?=\/)/, homedir()))
       // Um valor começando com '-' seria lido como opção. O espaço não muda a prova,
       // que compara sem as bordas.
       const message = text.startsWith('-') ? ` ${text}` : text

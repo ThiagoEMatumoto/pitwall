@@ -328,6 +328,18 @@ describe('conversa aberta pelo processo do Codex', () => {
     expect(await at(id)).toEqual({ threadId: forked.thread, cwd: home })
   })
 
+  it.each(['exec', 'mcp'])('ignora um `codex %s` rodando dentro da sessão', async (source) => {
+    const main = await write(id)
+    const nested = await write(id, { source })
+    await run(PTY, 1, 'codex')
+    await run(101, PTY, 'codex', [nested.path])
+    // Logo depois de um /new só o aninhado está aberto.
+    expect(await at(id)).toBeNull()
+    await rm(join(proc, String(PTY)), { recursive: true })
+    await run(PTY, 1, 'codex', [main.path])
+    expect(await at(id)).toEqual({ threadId: main.thread, cwd: home })
+  })
+
   it('duas principais abertas, ou uma que não dá para ler: não escolhe', async () => {
     const [a, b] = [await write(id), await write(id)]
     await run(PTY, 1, 'codex', [a.path, b.path])

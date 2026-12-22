@@ -236,14 +236,18 @@ async function threadsSince(started: number): Promise<Thread[]> {
 }
 
 // Subagente tem pai, ou a origem dele no lugar de um nome ('cli', 'vscode').
-const isSubagent = ({ parent, source }: Meta) =>
-  parent || (typeof source === 'object' && source !== null && 'subagent' in source)
+// `codex exec` e `codex mcp-server` rodam sem tela, dentro de uma conversa.
+const isNested = ({ parent, source }: Meta) =>
+  parent ||
+  source === 'exec' ||
+  source === 'mcp' ||
+  (typeof source === 'object' && source !== null && 'subagent' in source)
 
 // A conversa principal entre os rollouts abertos. Um que não dá para ler pode ser ela.
 async function mainThread(paths: string[]): Promise<string | 'ambiguous' | null> {
   const read = await Promise.all(paths.map((path) => meta(path).catch(() => null)))
   if (read.some((m) => !m)) return 'ambiguous'
-  const mains = (read as Meta[]).filter((m) => !isSubagent(m))
+  const mains = (read as Meta[]).filter((m) => !isNested(m))
   if (mains.length > 1) return 'ambiguous'
   return mains[0]?.id ?? null
 }

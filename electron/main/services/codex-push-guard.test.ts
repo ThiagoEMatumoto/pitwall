@@ -91,6 +91,7 @@ it.each<[string, () => void]>([
   ['push.followTags', () => config('push.followTags', 'true')],
   ['push.followTags sem valor', () => appendFileSync(join(repo, '.git/config'), '[push]\n\tfollowTags\n')],
   ['push.recurseSubmodules', () => config('push.recurseSubmodules', 'on-demand')],
+  ['submodule.recurse', () => config('submodule.recurse', 'true')],
   ['mirror', () => config('remote.origin.mirror', 'true')],
   ['origin removido', () => void git(repo, 'remote', 'remove', 'origin')],
   ['branch que aponta para main', () => void git(repo, 'symbolic-ref', 'refs/heads/child/x', 'refs/heads/main')],

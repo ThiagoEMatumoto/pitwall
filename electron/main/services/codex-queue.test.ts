@@ -9,12 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const seam = vi.hoisted(() => ({
   command: '',
   thread: null as { threadId: string; cwd: string } | 'ambiguous' | null,
+  onLookup: null as null | (() => void),
 }))
 vi.mock('./db', () => ({
   getDb: () => ({ prepare: () => ({ get: () => ({ value: seam.command }) }) }),
 }))
 vi.mock('./custom-env', () => ({ sessionSpawnEnv: () => process.env }))
-vi.mock('./codex-thread', () => ({ codexTerminalThread: async () => seam.thread }))
+vi.mock('./codex-thread', () => ({
+  codexTerminalThread: async () => (seam.onLookup?.(), seam.thread),
+}))
 
 import { codexCliQueue } from './codex-queue'
 
@@ -39,8 +42,12 @@ const argv = () => readFileSync(join(dir, 'argv'), 'utf8').split('\0').slice(0, 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'pitwall-codex-queue-'))
   seam.thread = { threadId: THREAD, cwd: dir }
+  seam.onLookup = null
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe('codexCliQueue', () => {
   it('entrega o texto como um argumento só, sem passar por shell', async () => {
@@ -76,6 +83,26 @@ describe('codexCliQueue', () => {
     seam.thread = 'ambiguous'
     expect(await codexCliQueue('s1', 1)).toEqual({ refused: expect.stringMatching(/mais de uma/) })
     expect(existsSync(join(dir, 'argv'))).toBe(false)
+  })
+
+  // Achar o binário passa pelo shell de login e pode levar segundos.
+  it('um /resume enquanto o binário é procurado: vale a conversa de agora', async () => {
+    fakeCodex('exit 0')
+    const bin = seam.command
+    seam.command = 'codex-de-teste'
+    const mark = join(dir, 'procurando')
+    const shell = join(dir, 'shell')
+    writeFileSync(shell, `#!/bin/sh\nsleep 0.2\ntouch '${mark}'\necho '${bin}'\n`)
+    chmodSync(shell, 0o755)
+    vi.stubEnv('SHELL', shell)
+    seam.onLookup = () => {
+      if (existsSync(mark)) seam.thread = { threadId: 'depois-do-resume', cwd: dir }
+    }
+    const cli = await cliQueue()
+    expect(cli.threadId).toBe('depois-do-resume')
+    rmSync(shell)
+    expect(await cli.submit('oi')).toBe('accepted')
+    expect(argv()).toEqual(['queue', '--thread', 'depois-do-resume', '--message', 'oi'])
   })
 
   it('CLI antiga (subcomando desconhecido) ou ausente: recusada', async () => {

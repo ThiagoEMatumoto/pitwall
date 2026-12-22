@@ -8,14 +8,14 @@ import { git } from './codex-hooks-guard'
 const RISK =
   'Pitwall: a configuração do git não garante que este push vá só para a mesma branch na origin.'
 // Publicam mais do que a branch: tags anotadas e commits dos submódulos.
-const EXTRAS = ['push.followtags', 'push.recursesubmodules']
+const EXTRAS = ['push.followtags', 'push.recursesubmodules', 'submodule.recurse']
 const OFF = /^(?:false|no|off|0|check)$/i
 const SAME_NAME = new Set(['simple', 'current'])
 
 async function originConfig(cwd: string, env: NodeJS.ProcessEnv): Promise<Map<string, string>> {
   // A url está sempre lá, então nenhuma chave encontrada também é erro.
   const pattern =
-    '^(push\\.(default|followtags|recursesubmodules)|remote\\.origin\\.(url|push|mirror))$'
+    '^(push\\.(default|followtags|recursesubmodules)|submodule\\.recurse|remote\\.origin\\.(url|push|mirror))$'
   const listed = await git(cwd, env, 'config', '--null', '--get-regexp', pattern)
   return new Map(
     listed
