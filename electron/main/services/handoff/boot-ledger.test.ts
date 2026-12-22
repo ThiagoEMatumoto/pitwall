@@ -22,7 +22,7 @@ import { app } from 'electron'
 import { closeDb, getDb } from '../db'
 import * as handoffStore from '../handoff-store'
 import * as requestStore from '../handoff-requests'
-import { PromptQueue, SETTLE_MS } from '../prompt-queue'
+import { PromptQueue, SETTLE_MS, STALE_RESTORE_MS } from '../prompt-queue'
 import { createPromptQueueStore, type TranscriptProof } from '../prompt-queue-store'
 import { fixture, scanOf } from '../test-support/screen-scans'
 import {
@@ -42,6 +42,7 @@ import {
   onAnswerQueueSnapshot,
 } from './answer-delivery'
 import { restoreQueueWithLedger } from './boot-ledger'
+import { lostMessages } from './message-loss'
 
 const MOTHER = 'mother-1'
 const CHILD = 'child-1'
@@ -251,6 +252,35 @@ describe('restart com envelope de handoff na fila durável', () => {
     await turnEnds(CHILD)
     expect(writes.map((w) => w.id)).toEqual([CHILD])
     expect(ledger()).toMatchObject([{ reason: 'answered', outcome: 'delivered' }])
+  })
+
+  it('resposta velha demais no boot: espera o usuário, e a mãe fica sabendo quando volta', async () => {
+    const id = liveHandoff()
+    const a = handoffStore.ask(id, 'qual lib?', CHILD).request!
+    screens.set(CHILD, { status: 'working', scan: SCANS.idle })
+    await deliverAnswer(requestStore.answerRequest(a.id, { text: 'zod', by: 'mother' }))
+    await settle()
+    await vi.advanceTimersByTimeAsync(STALE_RESTORE_MS + 1000)
+    restart()
+    await settle()
+    expect(lostMessages(id)).toMatchObject([{ text: 'zod', resend: false }])
+    expect(requestStore.get(a.id)?.status).toBe('answered')
+    const notices = ledger().filter((r) => r.reason === 'undelivered')
+    expect(notices).toHaveLength(1)
+  })
+
+  it('mensagem que sumiu no kill, sem linha na fila: vira perda no boot', async () => {
+    const id = liveHandoff()
+    const a = handoffStore.ask(id, 'qual lib?', CHILD).request!
+    screens.set(CHILD, { status: 'working', scan: SCANS.idle })
+    await deliverAnswer(requestStore.answerRequest(a.id, { text: 'zod', by: 'mother' }))
+    await settle()
+    getDb().prepare('DELETE FROM prompt_queue_items').run()
+    restart()
+    expect(lostMessages(id)).toMatchObject([{ text: 'zod', resend: true }])
+    expect(requestStore.get(a.id)?.status).toBe('open')
+    restart()
+    expect(lostMessages(id)).toHaveLength(1)
   })
 
   it.each([

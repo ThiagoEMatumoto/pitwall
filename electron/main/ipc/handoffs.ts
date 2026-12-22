@@ -3,7 +3,7 @@ import { z } from 'zod'
 import * as store from '../services/handoff-store'
 import { wakeMotherFor } from '../services/handoff/handoff-wake'
 import * as requestStore from '../services/handoff-requests'
-import { deliverAnswer } from '../services/handoff/answer-delivery'
+import { deliverAnswer, trackQueued } from '../services/handoff/answer-delivery'
 import type { HandoffRequest } from '../../../shared/types/handoff-request'
 import { getDb } from '../services/db'
 import { broadcast } from '../services/notify'
@@ -237,10 +237,18 @@ export function registerHandoffsIpc(): void {
     }
     // Mesma prova da fila: o Enter do paste não pode cair num menu de permissão nem
     // no overlay de aprovação do Codex (sem espelho) — recusa com o motivo.
-    await injectIntoChildGuarded(handoff.childSessionId, text)
+    const { queued } = await injectIntoChildGuarded(handoff.childSessionId, text)
     // Sem requestId: fecha só com exatamente 1 pedido aberto não-human_only (a
     // resposta por pedido sai pelo handoffs:answer-request).
-    broadcast('handoff:updated', store.resume(id, { text, by: 'human' }).handoff)
+    const { handoff: updated, closedRequestId } = store.resume(id, { text, by: 'human' })
+    if (queued) {
+      trackQueued(
+        queued,
+        { handoffId: id, reason: 'message' },
+        { text, requestId: closedRequestId, by: 'human' },
+      )
+    }
+    broadcast('handoff:updated', updated)
     // O humano escreve pelo canal da mãe: no mapa, é o fio mãe→filha que leva.
     emitSessionLinkPulse({
       fromSessionId: handoff.motherSessionId,

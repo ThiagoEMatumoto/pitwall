@@ -17,6 +17,7 @@ import { getDormantPanes } from '../dormant-panes'
 import * as handoffStore from '../handoff-store'
 import { sessionsHaveSendMessage } from '../session-provider'
 import { MAX_WAIT_SECONDS, attr, sanitizeBody } from './envelope-text'
+import { lossNotice } from './message-loss'
 import { handoffAsking } from '../../../../shared/tui/attention-reason'
 import { HANDOFF_WAKE_TAG } from '../../../../shared/handoff-wake-envelope'
 import type { Handoff, HandoffStatus, HandoffWakeHealth } from '../../../../shared/types/ipc'
@@ -36,6 +37,10 @@ export type WakeReason =
   // Resposta/rejeição a um pedido (answer-delivery): mesmo ledger, fora do teto.
   | 'answered'
   | 'rejected'
+  // Mensagem avulsa da mãe à filha: só o desfecho dela mora aqui.
+  | 'message'
+  // Aviso à mãe de que uma mensagem dela não chegou (message-loss).
+  | 'undelivered'
 export type WakeOutcome =
   | 'queued' // na fila, esperando o fim do turno (transitório)
   | 'held' // na fila, segurado por menu/rascunho/tela não reconhecida (transitório)
@@ -180,7 +185,15 @@ function renderPending(p: Pending): string {
   )
 }
 
-function bodyFor(h: Handoff, reason: WakeReason): { body: string; truncated: boolean } {
+// O aviso de mensagem perdida não toma o lugar do que a filha disse no mesmo envelope.
+function bodyFor(h: Handoff, reasons: WakeReason[]): { body: string; truncated: boolean } {
+  const said = reasons.filter((r) => r !== 'undelivered').at(-1)
+  const main = said ? eventBody(h, said) : { body: '', truncated: false }
+  const loss = reasons.includes('undelivered') ? lossNotice(h.id) : ''
+  return { ...main, body: [main.body, loss].filter(Boolean).join('\n\n') }
+}
+
+function eventBody(h: Handoff, reason: WakeReason): { body: string; truncated: boolean } {
   if (reason === 'answered' || reason === 'rejected') {
     return {
       body: 'Resposta a um pedido registrada: veja handoff_result.requests.',
@@ -229,13 +242,14 @@ export function insertRow(args: {
 }
 
 // wake_failed não conta: não chegou à mãe, e contar faria o reenvio dele (quando
-// ela volta) estourar o teto que existe contra loop de entregas.
+// ela volta) estourar o teto que existe contra loop de entregas. O aviso de mensagem
+// perdida também fica fora: é um por mensagem que a própria mãe mandou.
 function wakesInLastHour(handoffId: string): number {
   const row = getDb()
     .prepare(
       `SELECT COUNT(DISTINCT wake_id) AS n FROM handoff_wake_deliveries
         WHERE handoff_id = ? AND created_at > ? AND outcome NOT IN ('capped','woke_dormant','wake_failed')
-          AND reason NOT IN ('answered','rejected')`,
+          AND reason NOT IN ('answered','rejected','message','undelivered')`,
     )
     .get(handoffId, Date.now() - HOUR_MS) as { n: number }
   return row.n
@@ -314,7 +328,7 @@ export function rehydrateWakePending(queueId: string): boolean {
     const h = handoffStore.get(handoffId)
     if (!h) continue
     const reasons = rows.filter((r) => r.handoff_id === handoffId).map((r) => r.reason)
-    const { body, truncated } = bodyFor(h, reasons[reasons.length - 1])
+    const { body, truncated } = bodyFor(h, reasons)
     blocks.push({
       handoffId,
       alias: handoffStore.childAlias(h.childSessionId),
@@ -417,7 +431,7 @@ async function wakeNow(handoffId: string, reason: WakeReason, opts: WakeOpts): P
     return
   }
   try {
-    const total = opts.redelivery ? 0 : wakesInLastHour(handoffId)
+    const total = opts.redelivery || reason === 'undelivered' ? 0 : wakesInLastHour(handoffId)
     if (total >= WAKE_CAP_PER_HANDOFF_PER_HOUR) {
       // Mãe dormindo: o update não chegaria agora de qualquer jeito. wake_failed é
       // reenviado quando ela volta; capped se perderia.
@@ -433,7 +447,8 @@ async function wakeNow(handoffId: string, reason: WakeReason, opts: WakeOpts): P
       console.warn(JSON.stringify({ event: 'handoff_wake_capped', handoffId, total, asleep }))
       return
     }
-    const { body, truncated } = bodyFor(h, reason)
+    const { body, truncated } = bodyFor(h, [reason])
+    if (!body && reason === 'undelivered') return
     const alias = handoffStore.childAlias(h.childSessionId)
 
     const p = pending.get(mother)
@@ -448,8 +463,7 @@ async function wakeNow(handoffId: string, reason: WakeReason, opts: WakeOpts): P
           alias,
           status: h.status,
           reasons: [...existing.reasons, reason],
-          body,
-          truncated,
+          ...bodyFor(h, [...existing.reasons, reason]),
         }
         p.blocks = p.blocks.map((b) => (b === existing ? merged : b))
       } else {
@@ -589,13 +603,14 @@ function failedWakesFor(
     .prepare(
       `SELECT d.handoff_id, d.reason FROM handoff_wake_deliveries d
         WHERE d.outcome = 'wake_failed' AND d.fetched_at IS NULL
-          AND d.reason NOT IN ('answered','rejected')
+          AND d.reason NOT IN ('answered','rejected','message')
           AND d.mother_session_id IN (
             SELECT s.id FROM sessions s
              WHERE s.cc_session_id = (SELECT cc_session_id FROM sessions WHERE id = ?))
           AND NOT EXISTS (
             SELECT 1 FROM handoff_wake_deliveries x
              WHERE x.handoff_id = d.handoff_id
+               AND x.reason <> 'message'
                AND (x.created_at > d.created_at OR (x.created_at = d.created_at AND x.rowid > d.rowid))
                AND (x.outcome IN ('delivered','queued','held','attention') OR x.fetched_at IS NOT NULL))
         ORDER BY d.created_at, d.rowid`,
@@ -675,7 +690,9 @@ function recordSent(
       ? 'no_screen'
       : sent.error === 'cancelled'
         ? 'cancelled'
-        : sent.error === 'wake-failed'
+        : // Quem perdeu a mensagem costuma ser o restart, com a mãe ainda sem PTY: o aviso
+          // espera ela voltar (redeliverFailedWakes) em vez de se perder também.
+          sent.error === 'wake-failed' || reason === 'undelivered'
           ? 'wake_failed'
           : // 'on-idle' não recusa por menu/attention (segura na fila); defensivo.
             'not_running'
@@ -774,7 +791,8 @@ function unfetched(mother: string, handoffIds?: string[]): LedgerRow[] {
   return getDb()
     .prepare(
       `SELECT id, wake_id, handoff_id, reason, created_at FROM handoff_wake_deliveries
-        WHERE mother_session_id = ? AND fetched_at IS NULL AND outcome <> 'delivered'${filter}
+        WHERE mother_session_id = ? AND fetched_at IS NULL AND outcome <> 'delivered'
+          AND reason <> 'message'${filter}
         ORDER BY created_at`,
     )
     .all(mother, ...(handoffIds ?? [])) as LedgerRow[]
@@ -822,8 +840,6 @@ export async function waitForUpdates(
     rows = unfetched(motherSessionId, opts.handoffIds)
     timedOut = rows.length === 0
   }
-  markFetched(motherSessionId, rows)
-
   const updates: HandoffWaitResult['updates'] = []
   for (const r of rows) {
     const h = handoffStore.get(r.handoff_id)
@@ -833,10 +849,11 @@ export async function waitForUpdates(
       alias: handoffStore.childAlias(h.childSessionId),
       status: h.status,
       reason: r.reason,
-      ...bodyFor(h, r.reason),
+      ...bodyFor(h, [r.reason]),
       at: r.created_at,
     })
   }
+  markFetched(motherSessionId, rows)
   const current = opts.handoffIds?.length
     ? opts.handoffIds
         .map((id) => handoffStore.get(id))

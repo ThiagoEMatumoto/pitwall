@@ -11,6 +11,7 @@ import { tuiMenuWatch, type TuiMenuWatch } from '../tui-menu-watch'
 import { deliveryReport, UNCONFIRMED_DETAIL, type DeliveryReport } from './delivery-report'
 import { getWakeQueue } from './handoff-wake'
 import { injectIntoChild } from './inject'
+import type { QueuedPrompt } from '../../../../shared/types/send-prompt'
 
 // \t e \n ficam (o paste os mantém literais); ESC sai — um ESC[201~ no texto
 // fecharia o bracketed-paste e o resto viraria tecla crua.
@@ -41,17 +42,24 @@ export class ChildWriteRefusedError extends Error {
   constructor(
     readonly reason: ChildWriteRefusal,
     detail: string = REASON[reason],
+    // 'unconfirmed': o item segue na fila, esperando o usuário.
+    readonly queued?: QueuedPrompt,
   ) {
     super(reason === 'unconfirmed' ? detail : `Não deu para entregar: ${detail}`)
     this.name = 'ChildWriteRefusedError'
   }
 }
 
+// queued = quem chamou acompanha o desfecho (trackQueued).
+export interface ChildWriteReport extends DeliveryReport {
+  queued?: QueuedPrompt
+}
+
 export async function injectIntoChildGuarded(
   childSessionId: string,
   text: string,
   watch: Pick<TuiMenuWatch, 'has' | 'rescan'> = tuiMenuWatch,
-): Promise<DeliveryReport> {
+): Promise<ChildWriteReport> {
   const clean = text.replace(CONTROL_CHARS, '')
   if (!watch.has(childSessionId)) return sendThroughQueue(childSessionId, clean)
   const verdict = deliveryVerdict(null, await watch.rescan(childSessionId), false, 'now')
@@ -60,7 +68,7 @@ export async function injectIntoChildGuarded(
   return { delivery: 'delivered' }
 }
 
-async function sendThroughQueue(sessionId: string, text: string): Promise<DeliveryReport> {
+async function sendThroughQueue(sessionId: string, text: string): Promise<ChildWriteReport> {
   const sent = await getWakeQueue()?.send({
     sessionId,
     text,
@@ -76,6 +84,8 @@ async function sendThroughQueue(sessionId: string, text: string): Promise<Delive
     )
   }
   const report = deliveryReport(sent)
-  if (report.delivery === 'undelivered') throw new ChildWriteRefusedError('unconfirmed')
-  return report
+  const queued = sent.delivered ? undefined : sent.queued
+  if (report.delivery === 'undelivered')
+    throw new ChildWriteRefusedError('unconfirmed', undefined, queued)
+  return { ...report, ...(queued && { queued }) }
 }

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { getDb } from '../services/db'
 import { ptyManager } from '../services/pty-manager'
 import { injectIntoSession } from '../services/handoff/inject'
-import { getByChildSession } from '../services/handoff-store'
+import { get as getHandoff, getByChildSession } from '../services/handoff-store'
 import { broadcast } from '../services/notify'
 import { notify } from '../services/notifications'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
@@ -37,7 +37,7 @@ import { recordChildDirectMessage } from '../services/handoff/direct-message-tra
 import { answerCitedRequests } from '../services/handoff/cited-answer'
 import { isHandoffWakeEnvelope } from '../../../shared/handoff-wake-envelope'
 import { isHandoffAnswerEnvelope } from '../../../shared/handoff-answer-envelope'
-import { onAnswerQueueSnapshot } from '../services/handoff/answer-delivery'
+import { onAnswerQueueSnapshot, setMessageLossHook } from '../services/handoff/answer-delivery'
 import { restoreQueueWithLedger } from '../services/handoff/boot-ledger'
 import {
   onQueueSnapshot,
@@ -266,6 +266,10 @@ export function registerSendPromptIpc(): void {
     send: (input) => promptQueue.send(input),
     replaceText: (id, text) => promptQueue.replaceText(id, text),
     cancel: (id) => promptQueue.cancel(id),
+  })
+  setMessageLossHook((id) => {
+    const handoff = getHandoff(id)
+    if (handoff) broadcast('handoff:updated', handoff)
   })
   // Antes de qualquer PTY: as que subirem já acham os itens.
   restoreQueueWithLedger(promptQueue)

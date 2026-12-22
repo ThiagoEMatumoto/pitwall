@@ -321,6 +321,29 @@ export function escalateRequest(requestId: string, escalatedBy: string): Handoff
   })()
 }
 
+// A resposta se perdeu no caminho: o pedido volta a esperar uma, como se ninguém tivesse
+// respondido (o texto perdido fica na trilha, em message_queued). Handoff encerrado não
+// reabre nada. A filha pode ter sido retomada com outro id desde a pergunta.
+export function reopenRequest(requestId: string, askerSessionId: string | null): boolean {
+  const db = getDb()
+  return db.transaction(() => {
+    const r = get(requestId)
+    if (!r || (r.status !== 'answered' && r.status !== 'rejected')) return false
+    const status = handoffStatus(r.handoffId)
+    if (status !== 'running' && status !== 'needs_input') return false
+    db.prepare(
+      `UPDATE handoff_requests
+         SET status = 'open', answer = NULL, answer_note = NULL, answered_by = NULL,
+             resolved_at = NULL, answer_idempotency_key = NULL,
+             asker_session_id = COALESCE(?, asker_session_id)
+       WHERE id = ?`,
+    ).run(askerSessionId, requestId)
+    recordRequestEvent(r.handoffId, 'request_reopen', requestId)
+    syncHandoffMirror(r.handoffId)
+    return true
+  })()
+}
+
 // Saída de running/needs_input: pedido aberto num handoff encerrado não tem mais
 // quem o resolva. Sem acordar ninguém e sem espelho (o handoff já é terminal).
 // A conversa voltou com sessions.id novo (resume): os pedidos ainda abertos passam

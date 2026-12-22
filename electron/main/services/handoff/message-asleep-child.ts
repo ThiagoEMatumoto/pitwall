@@ -15,6 +15,7 @@ import { sessionProvider, sessionsHaveSendMessage } from '../session-provider'
 import { listOpen } from '../handoff-requests'
 import { ptyManager } from '../pty-manager'
 import { tuiMenuWatch } from '../tui-menu-watch'
+import { trackQueued } from './answer-delivery'
 import { deliveryReport } from './delivery-report'
 import { attr, sanitizeBody } from './envelope-text'
 import { getWakeQueue } from './handoff-wake'
@@ -149,6 +150,13 @@ async function wakeAndSend(
     ...(fromSessionId ? { fromSessionId } : {}),
   })
   if (!sent.ok) throw undelivered(sent.detail ?? sent.error, ptyManager.isRunning(childSessionId))
+  if (!sent.delivered) {
+    trackQueued(
+      sent.queued,
+      { handoffId: handoff.id, reason: 'message' },
+      { text, requestId: null, by: 'mother' },
+    )
+  }
   const waiting = !sent.delivered && sent.queued.heldReason === 'thread-ambiguous'
   return {
     childSessionId,

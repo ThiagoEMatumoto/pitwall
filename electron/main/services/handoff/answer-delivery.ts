@@ -21,14 +21,17 @@ import {
   getWakeQueue,
   heldOf,
   insertRow,
+  wakeMotherFor,
   type WakeOutcome,
   type WakeQueue,
 } from './handoff-wake'
+import { isParked, linkMessage, recordLoss, type LossReason, type MessageLink } from './message-loss'
 import { HANDOFF_ANSWER_TAG } from '../../../../shared/handoff-answer-envelope'
 import { stripUnsafeDisplay } from '../../../../shared/tui/permission-request'
 import type { HandoffRequest } from '../../../../shared/types/handoff-request'
 import type {
   PromptQueueSnapshot,
+  QueuedPrompt,
   SendPromptInput,
   SendPromptResult,
 } from '../../../../shared/types/send-prompt'
@@ -49,6 +52,68 @@ export function rehydrateAnswerPending(queueId: string): boolean {
   if (!row?.mother_session_id) return false
   answerPending.set(queueId, row.mother_session_id)
   return true
+}
+
+// A UI não vê a trilha: quem tem a janela (send-prompt) recarrega o handoff.
+let lossHook: (handoffId: string) => void = () => {}
+export function setMessageLossHook(fn: (handoffId: string) => void): void {
+  lossHook = fn
+}
+
+// Uma mensagem à filha que ficou na fila: daqui em diante o snapshot conta o desfecho.
+// Sem link = o destino é a mãe que escalou, não a filha.
+export function trackQueued(
+  q: QueuedPrompt,
+  to: { handoffId: string; reason: 'answered' | 'rejected' | 'message' },
+  link: Omit<MessageLink, 'queueId'> | null,
+): void {
+  const held = heldOf(q)
+  answerPending.set(q.id, q.sessionId)
+  insertRow({
+    wakeId: q.id,
+    handoffId: to.handoffId,
+    mother: q.sessionId,
+    reason: to.reason,
+    outcome: held ? 'held' : 'queued',
+    detail: held,
+    heldAt: held ? Date.now() : null,
+  })
+  if (!link) return
+  linkMessage(to.handoffId, { ...link, queueId: q.id })
+  // Quem mandou já leu isto no retorno da própria chamada.
+  if (isParked(held)) recordLoss(q.id, held)
+}
+
+// Uma por mensagem: a mãe só é acordada na primeira notícia, nunca pelo que o usuário fez,
+// e o aviso em si não passa por aqui (não tem link).
+function messageLost(queueId: string, why: LossReason): void {
+  const loss = recordLoss(queueId, why)
+  if (!loss || loss.before === why) return
+  const { handoffId, link, before } = loss
+  // Descartar o que talvez tenha entrado não prova que a filha ficou sem a resposta.
+  const missing = !isParked(why) && !(why === 'cancelled' && before === 'maybe-undelivered')
+  const reopened =
+    missing &&
+    link.requestId !== null &&
+    requestStore.reopenRequest(link.requestId, handoffStore.get(handoffId)?.childSessionId ?? null)
+  lossHook(handoffId)
+  if (before || why === 'cancelled') return
+  // O que o usuário escreveu volta para ele; a mãe só entra se o pedido for dela.
+  if (link.by === 'human') {
+    if (!reopened || requestStore.get(link.requestId!)?.resolver === 'human_only') return
+  }
+  void wakeMotherFor(handoffId, 'undelivered')
+}
+
+// Boot, depois do sweep do ledger: mensagem cujo item não voltou do app.db.
+export function settleSweptMessages(): void {
+  const rows = getDb()
+    .prepare(
+      `SELECT DISTINCT wake_id FROM handoff_wake_deliveries
+        WHERE detail = 'app-restart' AND reason IN ('answered','rejected','message')`,
+    )
+    .all() as Array<{ wake_id: string }>
+  for (const { wake_id } of rows) messageLost(wake_id, 'app-restart')
 }
 
 export function __resetAnswerDeliveryForTests(): void {
@@ -112,6 +177,7 @@ async function deliverTo(
     })
     return deliveryReport({ ok: false, error: 'not-running' })
   }
+  const asked = target
   const resolved = await sendByConversation(queue, target, text)
   const sent = resolved.sent
   target = resolved.to
@@ -139,18 +205,18 @@ async function deliverTo(
     return report
   }
   if (sent.ok) {
-    const q = sent.queued
-    const held = heldOf(q)
-    answerPending.set(q.id, target)
-    insertRow({
-      wakeId: q.id,
-      handoffId: r.handoffId,
-      mother: target,
-      reason,
-      outcome: held ? 'held' : 'queued',
-      detail: held,
-      heldAt: held ? Date.now() : null,
-    })
+    const toChild = asked === r.askerSessionId && asked !== handoffStore.get(r.handoffId)?.motherSessionId
+    trackQueued(
+      { ...sent.queued, sessionId: target },
+      { handoffId: r.handoffId, reason },
+      toChild
+        ? {
+            text: [r.answer, r.answerNote].filter(Boolean).join('\n') || '(sem texto)',
+            requestId: r.id,
+            by: r.answeredBy ?? 'mother',
+          }
+        : null,
+    )
     return report
   }
   const outcome: WakeOutcome =
@@ -255,14 +321,20 @@ export function onAnswerQueueSnapshot(snapshot: PromptQueueSnapshot): void {
   for (const queueId of answerPending.keys()) {
     const item = snapshot.items.find((i) => i.id === queueId)
     if (!item) continue
-    // Talvez não entregue (kill no meio da entrega, transcript inconclusivo): não é
-    // desfecho. Fica 'held' com o motivo, visível no ledger, até o Reenviar
-    // (delivered) ou o Descartar (cancelled) do toast da fila.
-    if (item.recovery === 'maybe-undelivered') {
-      db.prepare(
-        `UPDATE handoff_wake_deliveries SET outcome = 'held', held_at = COALESCE(held_at, ?), detail = 'maybe-undelivered'
-          WHERE wake_id = ? AND outcome IN ('queued','held','attention')`,
-      ).run(now, queueId)
+    // Não é desfecho, mas também não sai sozinha: talvez não entregue (kill no meio da
+    // entrega), velha demais, ou a conversa da filha não voltou no prazo. Fica 'held' com
+    // o motivo até o Reenviar (delivered) ou o Descartar (cancelled) do toast da fila.
+    const parked =
+      item.recovery === 'awaiting-session' && !item.waitingNotice ? null : (item.recovery ?? null)
+    if (parked) {
+      const { changes } = db
+        .prepare(
+          `UPDATE handoff_wake_deliveries SET outcome = 'held', held_at = COALESCE(held_at, ?), detail = ?
+            WHERE wake_id = ? AND outcome IN ('queued','held','attention')
+              AND NOT (outcome = 'held' AND detail IS ?)`,
+        )
+        .run(now, parked, queueId, parked)
+      if (changes > 0) messageLost(queueId, parked)
       continue
     }
     if (item.heldReason) {
@@ -294,7 +366,7 @@ export function onAnswerQueueSnapshot(snapshot: PromptQueueSnapshot): void {
         : ev.kind === 'cancelled'
           ? 'cancelled'
           : 'not_running'
-  db.prepare(
+  const { changes } = db.prepare(
     `UPDATE handoff_wake_deliveries
         SET outcome = ?, delivered_at = ?, finished_at = ?, detail = COALESCE(?, detail)
       WHERE wake_id = ? AND outcome IN ('queued','held','attention')`,
@@ -305,4 +377,5 @@ export function onAnswerQueueSnapshot(snapshot: PromptQueueSnapshot): void {
     ev.kind === 'session-gone' ? 'session-gone' : null,
     ev.id,
   )
+  if (changes > 0 && ev.kind !== 'delivered') messageLost(ev.id, ev.kind)
 }

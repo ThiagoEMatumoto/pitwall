@@ -1,6 +1,5 @@
-import { isHandoffAnswerEnvelope } from '../../../../shared/handoff-answer-envelope'
 import { isHandoffWakeEnvelope } from '../../../../shared/handoff-wake-envelope'
-import { rehydrateAnswerPending } from './answer-delivery'
+import { rehydrateAnswerPending, settleSweptMessages } from './answer-delivery'
 import { rehydrateWakePending, sweepOrphansOnBoot } from './handoff-wake'
 
 export interface RestorableQueue {
@@ -17,11 +16,13 @@ export function restoreQueueWithLedger(queue: RestorableQueue): void {
   for (const { id, text } of restored) {
     try {
       if (isHandoffWakeEnvelope(text)) rehydrateWakePending(id)
-      else if (isHandoffAnswerEnvelope(text)) rehydrateAnswerPending(id)
+      // Resposta ou mensagem avulsa à filha; o que não é do handoff não tem linha no ledger.
+      else rehydrateAnswerPending(id)
     } catch (err) {
       console.error('[handoff-wake] reidratação do item restaurado falhou:', err)
     }
   }
   sweepOrphansOnBoot(new Set(restored.map((r) => r.id)))
+  settleSweptMessages()
   queue.restore()
 }

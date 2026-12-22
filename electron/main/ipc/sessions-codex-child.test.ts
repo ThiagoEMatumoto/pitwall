@@ -38,12 +38,13 @@ vi.mock('../services/custom-env', () => ({
 vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: () => {} } }))
 vi.mock('../services/mcp/server', () => ({ getMcpRuntime: () => seam.mcp }))
 vi.mock('../services/notify', () => ({ broadcast: () => {} }))
-vi.mock('../services/handoff/handoff-wake', () => ({
+vi.mock('../services/handoff/handoff-wake', async (original) => ({
+  ...(await original<typeof import('../services/handoff/handoff-wake')>()),
   getWakeQueue: () => ({
     send: (input: unknown) => {
       seam.sent.push(input)
       if (seam.heldReason)
-        return { ok: true, delivered: false, queued: { heldReason: seam.heldReason } }
+        return { ok: true, delivered: false, queued: { id: 'q1', heldReason: seam.heldReason } }
       return Promise.resolve({ ok: true, delivered: true })
     },
   }),

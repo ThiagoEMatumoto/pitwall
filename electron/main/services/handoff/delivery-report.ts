@@ -15,7 +15,7 @@ const HELD: Record<string, string> = {
     'A filha está parada numa aprovação ou menu. A mensagem sai depois que o usuário responder lá.',
   'input-dirty': 'Há texto não enviado na caixa de input da filha. A mensagem sai quando ele sair.',
   'thread-ambiguous':
-    'O Codex da filha está abrindo ou trocando de conversa. A mensagem sai sozinha quando houver uma só; numa conversa nova, isso acontece no primeiro turno dela. Não reenvie.',
+    'O Codex da filha está abrindo ou trocando de conversa. A mensagem sai quando a conversa abrir; numa conversa nova, isso só acontece no primeiro turno dela. Não reenvie: você será avisada se ela expirar.',
   unparsed: 'A tela da filha não mostra a caixa de input livre. A mensagem sai quando mostrar.',
 }
 

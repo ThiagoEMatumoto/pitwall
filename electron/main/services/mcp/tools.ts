@@ -23,7 +23,7 @@ import * as handoffStore from '../handoff-store'
 import { waitForUpdates, wakeMotherFor } from '../handoff/handoff-wake'
 import * as requestStore from '../handoff-requests'
 import { HumanOnlyError } from '../handoff-requests'
-import { deliverAnswer } from '../handoff/answer-delivery'
+import { deliverAnswer, trackQueued } from '../handoff/answer-delivery'
 import { UNCONFIRMED_DETAIL, type DeliveryReport } from '../handoff/delivery-report'
 import { nativeActivity } from '../codex-native'
 import type { HandoffRequest } from '../../../../shared/types/handoff-request'
@@ -51,7 +51,13 @@ import { sessionProvider, sessionsHaveSendMessage } from '../session-provider'
 import { inheritFeatureId } from '../feature-session-resolver'
 // Seam de injeção mãe→filha (guarded-inject → inject.ts, não ipc/sessions.ts —
 // evita arrastar electron/ipcMain pros handlers e permite mockar nos testes).
-import { ChildWriteRefusedError, injectIntoChildGuarded } from '../handoff/guarded-inject'
+import {
+  ChildWriteRefusedError,
+  injectIntoChildGuarded,
+  type ChildWriteReport,
+} from '../handoff/guarded-inject'
+import { lostMessages } from '../handoff/message-loss'
+import type { QueuedPrompt } from '../../../../shared/types/send-prompt'
 import { messageAsleepChild, messageRestartedChild } from '../handoff/message-asleep-child'
 import { ORPHANED_AT_BOOT_ERROR } from '../handoff/boot-sweep'
 // Seam de spawn da filha (impl real em ipc/sessions.ts) — mesma motivação do
@@ -878,6 +884,12 @@ function requestView(r: HandoffRequest) {
   }
 }
 
+// Só quando há o que dizer: a lista vazia custaria contexto em toda leitura.
+function undeliveredView(handoffId: string, textCap?: number) {
+  const undelivered = lostMessages(handoffId, textCap)
+  return undelivered.length > 0 ? { undelivered } : {}
+}
+
 // GUARD DE POSSE das tools de filha (report/progress/ask). O carimbo de sessão do
 // MCP identifica QUEM chamou — para a filha, é o mesmo `sessions.id` que mora em
 // handoffs.child_session_id.
@@ -1294,7 +1306,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_result',
       title: 'Poll handoff result',
       description:
-        'Read the durable state and live TELEMETRY of one handoff — not the conversation channel (that is SendMessage to the child alias when both sessions are Claude, handoff_message otherwise). Returns { status, currentStep, stepUpdatedAt, pendingQuestion, summary, error } plus { liveStatus, lastActivityAt, lastText, tokens }, which cross-session messaging does NOT give you: liveStatus (working|waiting|idle|ended) reflects the child PTY in real time, so it is how you tell genuine progress from a stall. status=needs_input means the child raised a blocker (pendingQuestion) — answer it with handoff_answer, or over SendMessage when both sessions are Claude. needs_input only clears when the answer goes through handoff_answer, handoff_message or the app inbox; the child reporting progress does NOT clear it, so a needs_input whose currentStep keeps advancing means the child already got your answer off-band and resumed. Read this when a <pitwall-handoff-update> arrives or you need detail; do not busy-poll in place of talking to the child.',
+        'Read the durable state and live TELEMETRY of one handoff — not the conversation channel (that is SendMessage to the child alias when both sessions are Claude, handoff_message otherwise). Returns { status, currentStep, stepUpdatedAt, pendingQuestion, summary, error } plus { liveStatus, lastActivityAt, lastText, tokens }, which cross-session messaging does NOT give you: liveStatus (working|waiting|idle|ended) reflects the child PTY in real time, so it is how you tell genuine progress from a stall. status=needs_input means the child raised a blocker (pendingQuestion) — answer it with handoff_answer, or over SendMessage when both sessions are Claude. needs_input only clears when the answer goes through handoff_answer, handoff_message or the app inbox; the child reporting progress does NOT clear it, so a needs_input whose currentStep keeps advancing means the child already got your answer off-band and resumed. undelivered (only when non-empty) lists your messages and answers that did not reach the child: text, requestId, reason, at, and resend (true = it will never arrive, send it again; false = it may still go through, do not resend). Read this when a <pitwall-handoff-update> arrives or you need detail; do not busy-poll in place of talking to the child.',
       inputSchema: handoffResultSchema,
       handler: (args) => {
         const { handoffId } = handoffResultSchema.parse(args)
@@ -1323,6 +1335,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           lastText: activity?.lastText ?? null,
           tokens: activity?.tokens ?? null,
           requests: requestStore.listFor(handoffId).map(requestView),
+          ...undeliveredView(handoffId),
         })
       },
     },
@@ -1424,13 +1437,23 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
         }
         // A mãe não vê a tela da filha: o Enter do paste não pode cair num menu.
         const childId = handoff.childSessionId
-        const onAccepted = (report: DeliveryReport): ToolResult => {
+        const track = (queued: QueuedPrompt | undefined, answered: string | null) => {
+          if (!queued) return
+          trackQueued(
+            queued,
+            { handoffId, reason: 'message' },
+            { text, requestId: answered, by: 'mother' },
+          )
+        }
+        const onAccepted = ({ queued, ...report }: ChildWriteReport): ToolResult => {
           // Sem requestId: fecha o pedido só se houver exatamente 1 aberto e ele
           // não for human_only. Com 0 ou ≥2, o status fica e a mãe recebe os ids.
-          const { handoff: updated, openRequestIds } = handoffStore.resume(handoffId, {
-            text,
-            by: 'mother',
-          })
+          const {
+            handoff: updated,
+            openRequestIds,
+            closedRequestId,
+          } = handoffStore.resume(handoffId, { text, by: 'mother' })
+          track(queued, closedRequestId)
           notify.broadcast('handoff:updated', updated)
           emitSessionLinkPulse({
             fromSessionId: ctx.motherSessionId ?? handoff.motherSessionId,
@@ -1452,6 +1475,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
         return injectIntoChildGuarded(childId, text).then(onAccepted, (err: unknown) => {
           // Sem prova de que chegou: nenhum pedido é fechado por esta mensagem.
           if (!(err instanceof ChildWriteRefusedError) || err.reason !== 'unconfirmed') throw err
+          track(err.queued, null)
           return ok({
             status: handoffStore.get(handoffId)?.status,
             delivered: false,
@@ -1569,6 +1593,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
             currentStep: h.currentStep,
             pendingQuestion: h.pendingQuestion,
             openRequests: requestStore.listOpen({ handoffId: h.id }).length,
+            ...undeliveredView(h.id, 120),
             task: h.task,
           }))
         return ok({ items, truncated: total > items.length, total })

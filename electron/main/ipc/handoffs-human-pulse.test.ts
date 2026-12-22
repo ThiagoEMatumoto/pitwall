@@ -30,7 +30,7 @@ vi.mock('../services/pty-manager', () => ({
   ptyManager: { isRunning: () => true, kill: () => {} },
 }))
 vi.mock('../services/handoff/guarded-inject', () => ({
-  injectIntoChildGuarded: async () => {},
+  injectIntoChildGuarded: async () => ({ delivery: 'delivered' }),
 }))
 vi.mock('../services/handoff/answer-delivery', () => ({ deliverAnswer: async () => {} }))
 

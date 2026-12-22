@@ -36,9 +36,9 @@ import type { CliSubmit } from '../codex-queue'
 import { closeDb, getDb } from '../db'
 import * as handoffStore from '../handoff-store'
 import * as requestStore from '../handoff-requests'
-import { __resetAnswerDeliveryForTests, onAnswerQueueSnapshot } from '../handoff/answer-delivery'
+import { __resetAnswerDeliveryForTests, deliverAnswer, onAnswerQueueSnapshot } from '../handoff/answer-delivery'
 import { __resetForTests, onQueueSnapshot, setHandoffWakeQueue } from '../handoff/handoff-wake'
-import { POLL_MS, PromptQueue, SETTLE_MS } from '../prompt-queue'
+import { AWAITING_NOTICE_MS, POLL_MS, PROMPT_TTL_MS, PromptQueue, SETTLE_MS } from '../prompt-queue'
 import { createPromptQueueStore } from '../prompt-queue-store'
 import { handoffAsking } from '../../../../shared/tui/attention-reason'
 import type { CodexNativeState } from '../../../../shared/codex-native'
@@ -401,5 +401,147 @@ describe('aviso à mãe Codex', () => {
     expect(await callAs(MOTHER, 'handoff_wait', { waitSeconds: 0 })).toMatchObject({
       updates: [{ handoffId, reason: 'asked', body: 'qual lib?' }],
     })
+  })
+})
+
+describe('mensagem da mãe que termina sem entrega', () => {
+  const EXPIRE = PROMPT_TTL_MS + POLL_MS
+  type Lost = { text: string; requestId: string | null; reason: string; at: number; resend: boolean }
+  const lost = async (handoffId: string) => {
+    const result = await callAs(MOTHER, 'handoff_result', { handoffId })
+    const { items } = (await callAs(MOTHER, 'handoff_list', {})) as {
+      items: Array<{ undelivered?: Lost[] }>
+    }
+    expect(items[0].undelivered?.map((l) => l.reason)).toEqual(
+      (result.undelivered as Lost[] | undefined)?.map((l) => l.reason),
+    )
+    return result.undelivered as Lost[] | undefined
+  }
+  const notices = () => submitted.filter((s) => s.id === MOTHER).map((s) => s.text)
+  const holdChild = () => {
+    terminals.set(MOTHER, { submit: 'accepted' })
+    terminals.set(CHILD, { held: 'thread-ambiguous' })
+    const handoffId = seed()
+    return { handoffId, requestId: ask(handoffId) }
+  }
+
+  it('resposta que expira: o pedido reabre e a mãe é avisada uma vez', async () => {
+    const { handoffId, requestId } = holdChild()
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.deliveryDetail).toMatch(/quando a conversa abrir.*avisada se ela expirar/)
+    expect(await lost(handoffId)).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(EXPIRE)
+    expect(await lost(handoffId)).toEqual([
+      { text: 'zod', requestId, reason: expect.stringMatching(/30 min/), at: expect.any(Number), resend: true },
+    ])
+    expect(requestStore.get(requestId)).toMatchObject({ status: 'open', answer: null })
+    expect(handoffStore.get(handoffId)?.status).toBe('needs_input')
+    expect(notices()).toHaveLength(1)
+    expect(notices()[0]).toMatch(/reason="undelivered"/)
+    expect(notices()[0]).toMatch(/zod/)
+    expect(notices()[0]).toMatch(/handoff_answer/)
+
+    proved = notices()
+    await vi.advanceTimersByTimeAsync(EXPIRE * 2)
+    expect(notices()).toHaveLength(1)
+
+    // Responder de novo, com o mesmo texto, entrega de verdade.
+    terminals.set(CHILD, { submit: 'accepted' })
+    const again = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(again).toMatchObject({ requestStatus: 'answered', delivery: 'queued' })
+    expect(submitted.at(-1)).toMatchObject({ id: CHILD, text: expect.stringContaining('zod') })
+    expect(await lost(handoffId)).toBeUndefined()
+  })
+
+  it('handoff_message que expira: fica visível, e o pedido que ela fechou reabre', async () => {
+    const { handoffId, requestId } = holdChild()
+    await callAs(MOTHER, 'handoff_message', { handoffId, text: 'use zod' })
+    expect(requestStore.get(requestId)?.status).toBe('answered')
+    await vi.advanceTimersByTimeAsync(EXPIRE)
+    expect(await lost(handoffId)).toMatchObject([{ text: 'use zod', requestId, resend: true }])
+    expect(requestStore.get(requestId)?.status).toBe('open')
+    expect(notices()).toHaveLength(1)
+  })
+
+  it('Chat ocupado por mais de 30 min: a mensagem avulsa também é avisada', async () => {
+    terminals.set(MOTHER, { submit: 'accepted' })
+    native(CHILD, 'working')
+    const handoffId = seed()
+    await callAs(MOTHER, 'handoff_message', { handoffId, text: 'pare no passo 2' })
+    await vi.advanceTimersByTimeAsync(EXPIRE)
+    expect(await lost(handoffId)).toMatchObject([
+      { text: 'pare no passo 2', requestId: null, resend: true },
+    ])
+    expect(notices()).toEqual([expect.stringMatching(/handoff_message[^]*pare no passo 2/)])
+    expect(handoffStore.get(handoffId)?.status).toBe('running')
+  })
+
+  it('duas perdidas com a mãe ocupada: um envelope conta as duas', async () => {
+    const { handoffId } = holdChild()
+    const mother = native(MOTHER, 'working')
+    await callAs(MOTHER, 'handoff_message', { handoffId, text: 'primeira' })
+    await callAs(MOTHER, 'handoff_message', { handoffId, text: 'segunda' })
+    await vi.advanceTimersByTimeAsync(EXPIRE)
+    mother.state.status = 'idle'
+    queue.onTurnEnded(MOTHER)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(mother.send).toHaveBeenCalledTimes(1)
+    expect(mother.send.mock.calls[0][0]).toMatch(/primeira[^]*segunda/)
+  })
+
+  it('o aviso perdido não gera outro aviso', async () => {
+    const { handoffId, requestId } = holdChild()
+    terminals.set(MOTHER, { held: 'thread-ambiguous' })
+    await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    await vi.advanceTimersByTimeAsync(EXPIRE * 4)
+    expect(ledger().map((r) => [r.reason, r.outcome])).toEqual([
+      ['answered', 'expired'],
+      ['undelivered', 'expired'],
+    ])
+    expect(await lost(handoffId)).toHaveLength(1)
+  })
+
+  it('cancelada pelo usuário: aparece em handoff_result, reabre o pedido e não acorda a mãe', async () => {
+    const { handoffId, requestId } = holdChild()
+    await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    queue.cancel(queue.snapshot().items[0].id)
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(await lost(handoffId)).toMatchObject([
+      { text: 'zod', reason: expect.stringMatching(/descartada/) },
+    ])
+    expect(requestStore.get(requestId)?.status).toBe('open')
+    expect(notices()).toEqual([])
+  })
+
+  it('resposta do usuário a um pedido só dele: volta para a fila dele, sem acordar a mãe', async () => {
+    const { handoffId } = holdChild()
+    const request = handoffStore.ask(handoffId, { question: 'apago?', risk: 'destructive_data' }, CHILD).request!
+    await deliverAnswer(requestStore.answerRequest(request.id, { text: 'sim', by: 'human' }))
+    await vi.advanceTimersByTimeAsync(EXPIRE)
+    expect(requestStore.get(request.id)).toMatchObject({ status: 'open', resolver: 'human_only' })
+    expect(await lost(handoffId)).toMatchObject([{ text: 'sim', requestId: request.id }])
+    expect(notices()).toEqual([])
+  })
+
+  it('sessão da filha encerrada: avisa sem mandar reenviar, e some se a conversa voltar', async () => {
+    const { handoffId, requestId } = holdChild()
+    await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    queue.onSessionExit(CHILD)
+    await vi.advanceTimersByTimeAsync(AWAITING_NOTICE_MS + POLL_MS)
+    expect(await lost(handoffId)).toMatchObject([{ resend: false }])
+    expect(notices()).toEqual([expect.stringMatching(/encerrou[^]*[Nn]ão reenvie/)])
+    // Ainda pode entrar: reabrir faria a filha receber duas respostas.
+    expect(requestStore.get(requestId)?.status).toBe('answered')
+
+    proved = notices()
+    terminals.set(CHILD, { submit: 'accepted' })
+    queue.onSessionLive(CHILD, [CHILD])
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    proved = submitted.map((s) => s.text)
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(ledger()[0]).toMatchObject({ reason: 'answered', outcome: 'delivered' })
+    expect(await lost(handoffId)).toBeUndefined()
+    expect(notices()).toHaveLength(1)
   })
 })
