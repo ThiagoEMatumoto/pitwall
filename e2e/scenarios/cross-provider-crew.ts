@@ -4,7 +4,7 @@
 //   node --import tsx e2e/scenarios/cross-provider-crew.ts [etapa...]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
@@ -349,19 +349,7 @@ const stages: Record<string, () => Promise<void>> = {
           'fila aceita o aviso',
           () => p.stubs.events({ ev: 'queue:accepted', thread })[2],
         )
-        const composer = await quickComposer(page)
-        await composer.getByText('Codex já recebeu').first().waitFor()
-        for (const [name, theme] of [
-          ['escuro', 'Vácuo'],
-          ['claro', 'Claro'],
-        ] as const) {
-          await page.keyboard.press('Escape')
-          await setTheme(page, theme)
-          await quickComposer(page)
-          await composer.getByText('Codex já recebeu').first().waitFor()
-          await page.waitForTimeout(500)
-          await page.screenshot({ path: join(out, `quick-composer-${name}.png`) })
-        }
+        await captureComposer(page, 'Codex já recebeu', 'quick-composer')
         const outcomes = new Set<string>()
         const until65 = Date.now() + 65_000
         while (Date.now() < until65) {
@@ -383,6 +371,76 @@ const stages: Record<string, () => Promise<void>> = {
           'Terminal: gravada depois, vira entregue',
           await c.woken(mother, next.handoffId, 'reported'),
         )
+      })
+    } finally {
+      p.fake.cleanup()
+    }
+  },
+
+  // A mãe troca de conversa no Terminal. Enquanto não dá para saber qual está na tela, o
+  // aviso espera; depois entra uma vez só, na certa.
+  async switch() {
+    const p = await createProfile('switch')
+    try {
+      await p.run('switch', async (page) => {
+        const c = crew(p, page)
+        const mother = await c.mother('codex', false, 'mae-terminal')
+        await c.message(mother, () => true, 'primeiro turno da mãe')
+        const rollouts = [p.stubs.events({ session: mother, ev: 'terminal:start' })[0].rollout]
+        const landed = (id: string) =>
+          rollouts.flatMap((file) =>
+            readFileSync(file, 'utf8')
+              .split('\n')
+              .filter((l) => l.includes('"role":"user"') && l.includes(id))
+              .map(() => file),
+          )
+        const report = async (task: string) => {
+          const { handoffId, child } = await c.dispatch(mother, 'claude', 'plan', task)
+          return {
+            handoffId,
+            send: () => c.call(child, 'handoff_report', { handoffId, summary: 'Pronto.' }),
+          }
+        }
+        const heldFor = async (id: string, ms: number) => {
+          await until(page, 'aviso segurado', () => c.wake(id, 'reported')?.outcome === 'held')
+          await page.waitForTimeout(ms)
+          const { outcome, detail } = c.wake(id, 'reported')!
+          assert.deepEqual([outcome, detail], ['held', 'thread-ambiguous'])
+          assert(!p.stubs.events({ ev: 'queue:accepted' }).some((e) => e.text.includes(id)))
+        }
+        const once = async (id: string) => {
+          await c.woken(mother, id, 'reported')
+          await c.end(mother)
+          await page.waitForTimeout(4000)
+          assert.deepEqual(landed(id), [rollouts.at(-1)])
+          assert.equal(
+            p.stubs.events({ ev: 'queue:accepted' }).filter((e) => e.text.includes(id)).length,
+            1,
+          )
+        }
+
+        const first = await report('Revise a primeira entrega')
+        const opened = await c.order(mother, { kind: 'new' }, 'terminal:new')
+        await first.send()
+        await heldFor(first.handoffId, 4000)
+        await captureComposer(page, 'esperando o Codex abrir a conversa', 'thread-ambiguous')
+        await c.order(mother, { kind: 'unload' }, 'terminal:unload')
+        await heldFor(first.handoffId, 4000)
+        say('/new sem turno: segurado, também depois de a antiga fechar')
+        rollouts.push(opened.rollout)
+        p.stubs.act(mother, { kind: 'prompt', text: 'Siga na conversa nova.' })
+        await once(first.handoffId)
+        say('/new sem turno: o primeiro turno solta, uma vez, na nova')
+
+        const second = await report('Revise a segunda entrega')
+        rollouts.push((await c.order(mother, { kind: 'new' }, 'terminal:new')).rollout)
+        p.stubs.act(mother, { kind: 'prompt', text: 'Siga nesta outra.' })
+        await c.message(mother, (text) => text === 'Siga nesta outra.', 'turno na nova')
+        await second.send()
+        await heldFor(second.handoffId, 4000)
+        await c.order(mother, { kind: 'unload' }, 'terminal:unload')
+        await once(second.handoffId)
+        say('/new com turno: segurado com as duas abertas, solta quando a antiga fecha')
       })
     } finally {
       p.fake.cleanup()
@@ -568,6 +626,21 @@ async function quickComposer(page: Page) {
   if (!(await composer.count())) await page.keyboard.press('Control+Shift+Enter')
   await composer.waitFor()
   return composer
+}
+
+async function captureComposer(page: Page, text: string, file: string) {
+  for (const [name, theme] of [
+    ['escuro', 'Vácuo'],
+    ['claro', 'Claro'],
+  ] as const) {
+    await page.keyboard.press('Escape')
+    await setTheme(page, theme)
+    const composer = await quickComposer(page)
+    await composer.getByText(text).first().waitFor()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: join(out, `${file}-${name}.png`) })
+  }
+  await page.keyboard.press('Escape')
 }
 
 // Pelo caminho do usuário: "em 2º plano", na Pista, lista a filha e abre a aba dela.

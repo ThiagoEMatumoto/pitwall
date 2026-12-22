@@ -28,10 +28,15 @@ export interface TraceEvent {
 
 // 'mcp': chama uma tool. 'command': pede aprovação e executa se for aceito.
 // 'end': fecha o turno aberto.
+// Só no Codex de Terminal: 'new' troca de conversa como o /new, 'prompt' é um turno do
+// usuário na que está na tela, e 'unload' fecha as que saíram dela (o real leva ~1 min).
 export type StubAction =
   | { kind: 'mcp'; tool: string; args: Record<string, unknown> }
   | { kind: 'command'; command: string }
   | { kind: 'end'; text: string }
+  | { kind: 'new' }
+  | { kind: 'prompt'; text: string }
+  | { kind: 'unload' }
 
 // Turnos com estes textos ficam abertos até o 'end': é neles que o agente trabalha.
 const HOLD = /AGUARDE|Comece a tarefa do handoff|<pitwall-answer|<pitwall-handoff-update/
@@ -262,66 +267,86 @@ function appServer() {
 }
 
 async function terminal() {
-  let prompt = null, thread = null
+  let prompt = null, resume = null
   for (let i = 0; i < argv.length; i++) {
     if (['-s', '-a', '-c', '-m'].includes(argv[i])) i++
-    else if (argv[i] === 'resume') thread = argv[++i]
+    else if (argv[i] === 'resume') resume = argv[++i]
     else if (!argv[i].startsWith('--')) prompt = argv[i]
   }
-  const resumed = !!thread
-  thread ??= uuid7()
-  const d = new Date(parseInt(thread.slice(0, 8) + thread.slice(9, 13), 16)), two = v => String(v).padStart(2, '0')
-  const dir = path.join(home, 'sessions', String(d.getFullYear()), two(d.getMonth() + 1), two(d.getDate()))
-  const rollout = path.join(dir, 'rollout-' + d.toISOString().slice(0, 19).replaceAll(':', '-') + '-' + thread + '.jsonl')
-  // Como a codex-cli 0.179.0: leitura e escrita, aberto enquanto a conversa estiver
-  // carregada. É por ele que o Pitwall acha a conversa do processo.
-  let file = resumed ? fs.openSync(rollout, 'a+') : null
-  const write = row => fs.appendFileSync(file, JSON.stringify(row) + '\n')
-  function append(template, text, trigger) {
+  // Como a codex-cli 0.179.0: cada conversa carregada mantém a trava aberta desde o começo
+  // e o rollout desde o primeiro turno. É por eles que o Pitwall acha a que está na tela.
+  const locks = path.join(home, 'thread-writer-locks')
+  fs.mkdirSync(locks, { recursive: true })
+  function load(thread) {
+    const d = new Date(parseInt(thread.slice(0, 8) + thread.slice(9, 13), 16)), two = v => String(v).padStart(2, '0')
+    const dir = path.join(home, 'sessions', String(d.getFullYear()), two(d.getMonth() + 1), two(d.getDate()))
+    const rollout = path.join(dir, 'rollout-' + d.toISOString().slice(0, 19).replaceAll(':', '-') + '-' + thread + '.jsonl')
+    return { thread, dir, rollout, lock: fs.openSync(path.join(locks, thread + '.lock'), 'w+'), file: fs.existsSync(rollout) ? fs.openSync(rollout, 'a+') : null }
+  }
+  let screen = load(resume ?? uuid7()), loaded = [screen]
+  const write = ({ file }, row) => fs.appendFileSync(file, JSON.stringify(row) + '\n')
+  function append(chat, template, text, trigger) {
     for (const line of template.trim().split('\n')) {
       const row = JSON.parse(line, (_k, v) => v === '@@TEXT@@' ? text : v)
       row.timestamp = new Date().toISOString()
       if (row.payload.turn_attribution) row.payload.turn_attribution.turn_trigger = trigger
-      write(row)
+      write(chat, row)
     }
   }
-  let current = false
-  function turn(text, trigger) {
-    if (file === null) {
-      // A conversa só existe no disco a partir do primeiro turno.
+  let current = null
+  function turn(chat, text, trigger) {
+    const { thread, dir, rollout } = chat
+    if (chat.file === null) {
       fs.mkdirSync(dir, { recursive: true })
-      file = fs.openSync(rollout, 'a+')
-      write({ timestamp: new Date().toISOString(), type: 'session_meta', payload: { id: thread, cwd: process.cwd(), source: 'cli', originator: process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE } })
+      chat.file = fs.openSync(rollout, 'a+')
+      write(chat, { timestamp: new Date().toISOString(), type: 'session_meta', payload: { id: thread, cwd: process.cwd(), source: 'cli', originator: process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE } })
     }
-    append(__USER_TURN__, text, trigger)
+    append(chat, __USER_TURN__, text, trigger)
     trace('message', { via: trigger, thread, text })
-    current = true
+    current = chat
     if (!HOLD.test(text)) end('Recebido.')
   }
   function end(text) {
     if (!current) return die(5, 'end fora de um turno')
-    append(__ASSISTANT__, text)
-    current = false
+    const { thread } = current
+    append(current, __ASSISTANT__, text)
+    current = null
     process.stdout.write('\r• ' + text + '\r\n› ')
     trace('turn:completed', { thread, text })
+  }
+  function order(action) {
+    if (action.kind === 'end') return end(action.text)
+    if (action.kind === 'prompt') return turn(screen, action.text, 'user')
+    if (action.kind === 'new') {
+      screen = load(uuid7())
+      loaded.push(screen)
+    } else if (action.kind === 'unload') {
+      for (const chat of loaded) if (chat !== screen) for (const fd of [chat.lock, chat.file]) if (fd !== null) fs.closeSync(fd)
+      loaded = [screen]
+    } else return die(4, 'ação sem suporte no Terminal: ' + action.kind)
+    trace('terminal:' + action.kind, { n: action.n, thread: screen.thread, rollout: screen.rollout })
   }
   process.stdout.write('>_ OpenAI Codex (stub e2e)\r\ndirectory: ' + process.cwd() + '\r\n› ')
   // Nada pode ser digitado neste terminal: um Enter aprovaria um comando.
   process.stdin.on('data', chunk => trace('terminal:typed', { text: chunk.toString('utf8') }))
   setInterval(() => { if (current) process.stdout.write('\r• Working (' + process.uptime().toFixed(1) + 's • esc to interrupt)') }, 500)
   await mcp()
-  trace(resumed ? 'terminal:resume' : 'terminal:start', { thread, rollout })
-  if (prompt) turn(prompt, 'user')
-  void follow(async action => action.kind === 'end' ? end(action.text) : die(4, 'ação sem suporte no Terminal: ' + action.kind))
+  trace(resume ? 'terminal:resume' : 'terminal:start', { thread: screen.thread, rollout: screen.rollout })
+  if (prompt) turn(screen, prompt, 'user')
+  void follow(async action => order(action))
   for (;;) {
     await sleep(150)
-    // RETIDA: aceita pela fila e nunca gravada, como com uma aprovação aberta na TUI.
-    if (current || fs.existsSync(path.join(__CTL__, 'retain-' + thread)) || !fs.existsSync(queueDir(thread))) continue
-    const next = fs.readdirSync(queueDir(thread)).filter(f => f.endsWith('.txt')).sort()[0]
-    if (!next) continue
-    const text = fs.readFileSync(path.join(queueDir(thread), next), 'utf8')
-    fs.rmSync(path.join(queueDir(thread), next))
-    turn(text, 'queue')
+    // Uma conversa carregada fora da tela também executa o que chega na fila dela.
+    for (const chat of loaded) {
+      const queue = queueDir(chat.thread)
+      // RETIDA: aceita pela fila e nunca gravada, como com uma aprovação aberta na TUI.
+      if (current || fs.existsSync(path.join(__CTL__, 'retain-' + chat.thread)) || !fs.existsSync(queue)) continue
+      const next = fs.readdirSync(queue).filter(f => f.endsWith('.txt')).sort()[0]
+      if (!next) continue
+      const text = fs.readFileSync(path.join(queue, next), 'utf8')
+      fs.rmSync(path.join(queue, next))
+      turn(chat, text, 'queue')
+    }
   }
 }
 `
