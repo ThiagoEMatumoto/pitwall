@@ -805,19 +805,24 @@ export function codexPolicyFor(permissionMode: string | null | undefined): Codex
 }
 
 // Spawn autônomo = filha de handoff: ninguém olhando o terminal. O claude ganha
-// o DESTRUCTIVE_DENYLIST (resolveDisallowedTools); o Codex não tem como negar
-// `rm`/`git push` por padrão de comando, então só sobe autônomo em read-only.
+// o DESTRUCTIVE_DENYLIST (resolveDisallowedTools). O Codex não nega comando por
+// padrão: read-only sobe sempre, e editar exige as duas travas juntas. No nativo o
+// Pitwall responde aos pedidos de aprovação (codex-approval-policy); o worktree
+// próprio limita o que um comando sem pedido (`rm` dentro da sandbox) alcança.
+// `ownWorktree` vem de prova no main (handoff/own-worktree.ts), nunca do renderer.
 // Provider sem trava conhecida é recusado: fail-closed para quem entrar depois.
 export function assertAutonomousSpawnGuarded(
   provider: AgentProviderId,
   permissionMode: string | null,
   autonomous: boolean,
+  codex: { native: boolean; ownWorktree: boolean } = { native: false, ownWorktree: false },
 ): void {
   if (!autonomous || provider === 'claude') return
   if (provider === 'codex') {
     if (codexPolicyFor(permissionMode).sandbox === 'read-only') return
+    if (codex.native && codex.ownWorktree) return
     throw new Error(
-      'Handoff autônomo com edição não é suportado no Codex: ele não tem equivalente ao denylist destrutivo do Claude (rm, git push, reset --hard). Use mode "plan" (read-only) ou provider "claude".',
+      'Uma filha Codex só edita no modo nativo e em worktree próprio, que nenhuma outra sessão usa. Use mode "plan" (read-only) ou provider "claude".',
     )
   }
   throw new Error(`Handoff autônomo não é suportado no provider "${provider}": sem guard-rail.`)

@@ -76,6 +76,14 @@ describe('assertAutonomousSpawnGuarded', () => {
     expect(() => assertAutonomousSpawnGuarded('codex', mode, true)).toThrow(/Codex.*plan/s)
   })
 
+  it('Codex só edita nativo E em worktree próprio', () => {
+    const check = (native: boolean, ownWorktree: boolean) => () =>
+      assertAutonomousSpawnGuarded('codex', 'acceptEdits', true, { native, ownWorktree })
+    expect(check(true, true)).not.toThrow()
+    expect(check(true, false)).toThrow(/worktree próprio/)
+    expect(check(false, true)).toThrow(/worktree próprio/)
+  })
+
   it('handoff plan para Codex passa (read-only)', () => {
     expect(() => assertAutonomousSpawnGuarded('codex', 'plan', true)).not.toThrow()
   })
