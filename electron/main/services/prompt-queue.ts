@@ -11,6 +11,7 @@ import type {
   SendPromptResult,
   SendPromptWhen,
 } from '../../../shared/types/send-prompt'
+import type { CliQueue } from './codex-queue'
 import type { PersistedPrompt, PromptQueueStore, TranscriptProof } from './prompt-queue-store'
 import { promptQueuePersistFailures } from './prompt-queue-store'
 
@@ -57,6 +58,9 @@ interface NativeChat {
 }
 export interface PromptQueueDeps {
   nativeChat?(sessionId: string): NativeChat | undefined
+  // Codex no Terminal: a fila da própria CLI, o único canal que não digita no PTY.
+  // null = outro provedor, ou conversa sem id ainda. Só é consultada sem espelho.
+  cliQueue?(sessionId: string): Promise<CliQueue | null>
   isRunning(sessionId: string): boolean
   // null = sem arquivo de status (sessão subindo ou fora do índice).
   status(sessionId: string): LiveStatus | null
@@ -180,6 +184,11 @@ interface Item extends QueuedPrompt {
   unpersisted?: boolean
   // Como saiu da fila: o send() que a criou lê isto depois dos awaits.
   outcome?: PromptQueueEventKind
+  // A fila da CLI recusou dentro do próprio send(): quem chamou recebe no-screen.
+  refused?: boolean
+  // Quando foi entregue à fila da CLI. Ela pode soltar a mensagem muito depois (turno
+  // abortado, conversa retomada), então a prova é procurada mesmo após desistir.
+  cliSince?: number
 }
 
 function chatVerdict(status: LiveStatus | null, asking: boolean): Verdict {
@@ -187,6 +196,9 @@ function chatVerdict(status: LiveStatus | null, asking: boolean): Verdict {
   if (asking) return 'attention'
   return status === 'idle' ? 'deliver' : 'busy'
 }
+
+// Já está nas mãos do Codex: trocar, cancelar, expirar ou reenviar daqui mentiria.
+const committed = (item: Item): boolean => item.accepted === true
 
 export class PromptQueue {
   private readonly sending = new Set<Item>()
@@ -287,8 +299,10 @@ export class PromptQueue {
       return this.sendNow(sessionId, text, scan, { fromSessionId, by }, bypassAttention)
     }
     // Hibernando não há tela que importe: o destino é a sessão acordada.
-    if (!chat && !scan && !this.deps.isHibernating?.(sessionId))
-      return { ok: false, error: 'no-screen' }
+    if (!chat && !scan && !this.deps.isHibernating?.(sessionId)) {
+      const cli = raw || when === 'now' ? null : await this.deps.cliQueue?.(sessionId)
+      if (!cli) return { ok: false, error: 'no-screen' }
+    }
     const item = this.enqueue(sessionId, text, {
       fromSessionId,
       by,
@@ -297,12 +311,13 @@ export class PromptQueue {
       ephemeral,
     })
     const isHead = this.items.find((i) => i.sessionId === sessionId) === item
-    if (isHead && (await this.tryDeliver(sessionId))) {
+    if (isHead && (await this.tryDeliver(sessionId, item))) {
       return { ok: true, delivered: true }
     }
     // A PTY pode morrer (ou o item ser cancelado) durante a releitura da tela: sair
     // da fila não é entrega. O evento terminal já saiu antes de o chamador saber o id.
     if (item.outcome === 'delivered') return { ok: true, delivered: true }
+    if (item.refused) return { ok: false, error: 'no-screen' }
     if (item.outcome === 'cancelled') return { ok: false, error: 'cancelled' }
     if (item.outcome) return { ok: false, error: 'not-running' }
     if (item.unpersisted)
@@ -336,7 +351,7 @@ export class PromptQueue {
   // são síncronos — ou o texto novo sai, ou o item já saiu e isto devolve false.
   replaceText(id: string, text: string): boolean {
     const item = this.find(id)
-    if (!item || this.sending.has(item)) return false
+    if (!item || this.sending.has(item) || committed(item)) return false
     // Sem o texto novo no banco, um kill entregaria o velho: quem chama faz outro item.
     if (!item.unpersisted && !this.persist(id, 'updateText', (st) => st.updateText(id, text))) {
       return false
@@ -348,7 +363,7 @@ export class PromptQueue {
 
   cancel(id: string): boolean {
     const item = this.find(id)
-    if (!item || this.sending.has(item)) return false
+    if (!item || this.sending.has(item) || committed(item)) return false
     this.finish(item, 'cancelled')
     return true
   }
@@ -614,7 +629,9 @@ export class PromptQueue {
     this.awaitingWork.delete(sessionId)
     if (this.shuttingDown) return
     if (this.rebinding.has(sessionId)) return
-    const mine = this.items.filter((i) => i.sessionId === sessionId && !this.sending.has(i))
+    const mine = this.items.filter(
+      (i) => i.sessionId === sessionId && !this.sending.has(i) && !committed(i),
+    )
     if (mine.length === 0) return
     const redirect = this.deps.redirectOnExit?.(sessionId) ?? null
     if (!redirect) {
@@ -818,12 +835,15 @@ export class PromptQueue {
 
   // Entrega a PRIMEIRA mensagem da sessão se a tela provar que pode. Uma por turno:
   // a entrega começa outro turno, e a próxima espera ele terminar.
-  private async tryDeliver(sessionId: string): Promise<boolean> {
+  // fresh = o item que o send() em curso acabou de criar: a recusa volta a quem chamou.
+  private async tryDeliver(sessionId: string, fresh?: Item): Promise<boolean> {
     if (this.delivering.has(sessionId)) return false
     const since = this.awaitingWork.get(sessionId)
     if (since != null && this.now() - since < AWAIT_WORK_MS) return false
     const head = this.items.find((i) => i.sessionId === sessionId)
-    if (!head) return false
+    // Aceita e ainda sem prova: a seguinte espera, senão duas de texto igual teriam a
+    // mesma linha do rollout como prova.
+    if (!head || committed(head)) return false
     if (this.deps.isHibernating?.(sessionId)) return false
     this.delivering.add(sessionId)
     try {
@@ -833,10 +853,17 @@ export class PromptQueue {
       }
       const chat = this.deps.nativeChat?.(sessionId)
       const scan = chat ? null : await this.deps.screen(sessionId)
+      const cli = chat || scan || head.raw ? null : await this.deps.cliQueue?.(sessionId)
       const asking = this.askingFor(sessionId, head.bypassAttention)
       const status = this.deps.status(sessionId)
-      const verdict =
-        chat && !head.raw ? chatVerdict(status, asking) : deliveryVerdict(status, scan, asking)
+      const verdict = cli
+        ? // A CLI espera o turno e retém com aprovação aberta: o status não importa.
+          asking
+          ? 'attention'
+          : 'deliver'
+        : chat && !head.raw
+          ? chatVerdict(status, asking)
+          : deliveryVerdict(status, scan, asking)
       // A mensagem pode ter sido cancelada enquanto a tela era relida.
       if (!this.items.includes(head)) return false
       if (isHold(verdict)) {
@@ -865,8 +892,12 @@ export class PromptQueue {
       const deliveringAt = this.now()
       // A conversa pode ter mudado (/clear, /resume) desde o enqueue: a prova e o
       // boot conferem no transcript em que a mensagem entra agora.
-      head.ccSessionId = this.ccSessionOf(sessionId) ?? head.ccSessionId
+      head.ccSessionId = cli?.threadId ?? this.ccSessionOf(sessionId) ?? head.ccSessionId
       if (!this.markDelivering(head, deliveringAt)) return false
+      if (cli) {
+        await this.submitToCli(cli, head, deliveringAt, head === fresh)
+        return false
+      }
       if (chat) {
         // turn/start is acknowledged directly. A lost response is ambiguous:
         // let the user decide whether to resend, never retry automatically.
@@ -895,6 +926,35 @@ export class PromptQueue {
     } finally {
       this.delivering.delete(sessionId)
     }
+  }
+
+  private async submitToCli(
+    cli: CliQueue,
+    item: Item,
+    deliveringAt: number,
+    fresh: boolean,
+  ): Promise<void> {
+    this.sending.add(item)
+    const result = await cli.submit(item.text).finally(() => this.sending.delete(item))
+    if (result === 'rejected') {
+      if (fresh) {
+        item.refused = true
+        this.finish(item, 'cancelled')
+      } else {
+        // O send() já respondeu 'queued': a recusa precisa aparecer para alguém.
+        this.unconfirmed({ item, deliveringAt, foundAt: null })
+      }
+      return
+    }
+    item.cliSince = deliveringAt
+    if (result === 'uncertain') {
+      this.unconfirmed({ item, deliveringAt, foundAt: null })
+      return
+    }
+    item.accepted = true
+    this.confirming = [...this.confirming, { item, deliveringAt, foundAt: null }]
+    this.ensurePoll()
+    this.publish()
   }
 
   // Uma contagem por motivo contínuo: segue segurada pelo mesmo motivo = não conta de novo.
@@ -990,11 +1050,34 @@ export class PromptQueue {
         this.deps.deliveryProof?.(item.ccSessionId, item.text, c.deliveringAt) ?? NO_PROOF
       if (proof.verdict === 'found') {
         c.foundAt ??= now
+        if (committed(item)) this.proven(item)
         if (proof.answered || now - c.foundAt >= WRITEBACK_MS) this.settleConfirmed(c)
         continue
       }
-      if (now - c.deliveringAt >= CONFIRM_GIVEUP_MS) this.unconfirmed(c)
+      // O Codex só solta a mensagem no fim do turno, que pode durar bem mais que o
+      // prazo de quem escreveu direto no PTY.
+      const giveUp = committed(item) ? PROMPT_TTL_MS : CONFIRM_GIVEUP_MS
+      if (now - c.deliveringAt >= giveUp) this.unconfirmed(c)
     }
+    for (const item of this.parked) {
+      if (item.recovery !== 'maybe-undelivered' || item.cliSince == null) continue
+      if (sessionId && item.sessionId !== sessionId) continue
+      const { verdict } =
+        this.deps.deliveryProof?.(item.ccSessionId, item.text, item.cliSince) ?? NO_PROOF
+      if (verdict === 'found') this.proven(item)
+    }
+  }
+
+  // O rollout registrou a mensagem que a fila da CLI tinha aceitado. A linha do banco
+  // de um item ainda em `confirming` sai depois, pelo settleConfirmed.
+  private proven(item: Item): void {
+    item.accepted = undefined
+    this.deps.delivered?.(item.sessionId, item.fromSessionId, item.by)
+    this.finish(
+      item,
+      'delivered',
+      this.confirming.some((c) => c.item === item),
+    )
   }
 
   private settleConfirmed(c: Confirming): void {
@@ -1009,7 +1092,9 @@ export class PromptQueue {
     const { item } = c
     this.persist(item.id, 'setState', (st) => st.setState(item.id, 'uncertain'))
     item.outcome = undefined
+    item.accepted = undefined
     item.expiresAt = NEVER
+    this.items = this.items.filter((i) => i !== item)
     this.parked = [...this.parked, item]
     this.markMaybeUndelivered(item)
     this.publish()
@@ -1044,7 +1129,10 @@ export class PromptQueue {
     const now = this.now()
     // Parados (restaurados, talvez-não-entregues) não expiram. Restaurado que não
     // sai em PROMPT_TTL_MS com a conversa viva volta a pedir confirmação.
-    for (const item of this.items.filter((i) => i.expiresAt <= now && !this.sending.has(i))) {
+    const expired = this.items.filter(
+      (i) => i.expiresAt <= now && !this.sending.has(i) && !committed(i),
+    )
+    for (const item of expired) {
       if (item.restored) {
         this.markNeedsConfirmation(item)
         this.publish()
@@ -1076,6 +1164,8 @@ function publicItem({
   restored: _rs,
   confirmed: _k,
   unpersisted: _p,
+  refused: _rf,
+  cliSince: _cs,
   ...q
 }: Item): QueuedPrompt {
   return q
@@ -1097,6 +1187,8 @@ function fromRow(row: PersistedPrompt, ccSessionId: string | null, paneCc: strin
     fromSessionId: row.fromSessionId ?? undefined,
     bypassAttention: row.bypassAttention || undefined,
     ...(row.raw ? { raw: true } : {}),
+    // Só o Codex no Terminal tem conversa no item e não na linha sessions.
+    ...(!paneCc && row.ccSessionId && row.deliveringAt ? { cliSince: row.deliveringAt } : {}),
     restored: true,
   }
 }

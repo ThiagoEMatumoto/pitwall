@@ -9,6 +9,8 @@ import {
   codexHistory,
   codexOriginator,
   codexResumeTarget,
+  codexRolloutPath,
+  codexTerminalThread,
   codexTranscriptPath,
 } from './codex-thread'
 
@@ -165,4 +167,33 @@ it('binds native resume to the server id and never falls back to a terminal in t
   expect(await codexHistory(() => false)).toMatchObject([{ sessionId: id, available: true }])
   expect(await codexTranscriptPath(id)).toBeNull()
   await expect(codexResumeTarget(id, () => true)).rejects.toThrow()
+})
+
+it('codexTerminalThread devolve o id só depois do primeiro turno e nunca para o Chat', async () => {
+  const id = randomUUID()
+  add(id)
+  expect(await codexTerminalThread(id)).toBeNull()
+  const { thread } = await write(id)
+  expect(await codexTerminalThread(id)).toEqual({ threadId: thread, cwd: home })
+  db.prepare('UPDATE sessions SET spawn_args=? WHERE id=?').run(
+    JSON.stringify({ cwd: home, codexNative: true }),
+    id,
+  )
+  expect(await codexTerminalThread(id)).toBeNull()
+})
+
+it('codexRolloutPath acha o arquivo pelo id da conversa (UUIDv7 leva a data)', async () => {
+  // Mesma forma do id real: os 48 bits iniciais são o instante em ms.
+  const v7 = (at: number) => {
+    const hex = at.toString(16).padStart(12, '0')
+    return `${hex.slice(0, 8)}-${hex.slice(8)}-7b81-ad41-c0c4fe979432`
+  }
+  const id = v7(started)
+  const path = join(day, `rollout-2026-05-19T23-59-04-${id}.jsonl`)
+  expect(codexRolloutPath(id)).toBeNull()
+  await writeFile(path, '')
+  expect(codexRolloutPath(id)).toBe(path)
+  // cc do claude (v4) nunca é procurado aqui.
+  expect(codexRolloutPath(randomUUID())).toBeNull()
+  expect(codexRolloutPath('../../etc/passwd')).toBeNull()
 })

@@ -1,4 +1,4 @@
-import { constants } from 'node:fs'
+import { constants, readdirSync } from 'node:fs'
 import { open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -108,6 +108,21 @@ async function indexDay(dir: string): Promise<Thread[]> {
   return index
 }
 
+function sessionsDir(): string {
+  return join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions')
+}
+
+function dayDir(root: string, at: number, offset: number): string {
+  const d = new Date(at)
+  d.setDate(d.getDate() + offset)
+  return join(
+    root,
+    String(d.getFullYear()),
+    String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0'),
+  )
+}
+
 const found = new Map<string, Thread>()
 export async function findCodexThread(
   o: CodexOrigin,
@@ -115,9 +130,7 @@ export async function findCodexThread(
   nativeThreadId?: string,
 ): Promise<Thread | null> {
   try {
-    const root = await realpath(
-      join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
-    )
+    const root = await realpath(sessionsDir())
     const marker = codexOriginator(o.session)
     const matches = (t: Thread) =>
       t.marker === marker && (nativeThreadId ? t.id === nativeThreadId : t.source === 'cli')
@@ -135,15 +148,7 @@ export async function findCodexThread(
     }
     const candidates: Thread[] = []
     for (const offset of [0, 1]) {
-      const d = new Date(o.started)
-      d.setDate(d.getDate() + offset)
-      const dir = join(
-        root,
-        String(d.getFullYear()),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0'),
-      )
-      candidates.push(...(await indexDay(dir)).filter(matches))
+      candidates.push(...(await indexDay(dayDir(root, o.started, offset))).filter(matches))
     }
     if (candidates.length !== 1) return null
     const match = await header(candidates[0].path)
@@ -173,6 +178,49 @@ export async function codexTranscriptPath(sessionId: string): Promise<string | n
   const threadId = item.args.codexNative ? nativeThread(item.row)?.id : undefined
   if (item.args.codexNative && !threadId) return null
   return (await findCodexThread(item.o, item.cwd, threadId))?.path ?? null
+}
+
+// A conversa aberta num Terminal do Pitwall. null = outro provedor, Chat nativo, ou
+// nenhum turno ainda (o Codex só publica a conversa no primeiro).
+export async function codexTerminalThread(
+  sessionId: string,
+): Promise<{ threadId: string; cwd: string } | null> {
+  const item = lookup(sessionId)
+  if (!item || item.args.codexNative) return null
+  let thread = await findCodexThread(item.o, item.cwd)
+  if (!thread) {
+    // O índice do dia pode ter sido lido segundos antes do primeiro turno.
+    days.clear()
+    thread = await findCodexThread(item.o, item.cwd)
+  }
+  return thread ? { threadId: thread.id, cwd: item.cwd } : null
+}
+
+const uuidV7 = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[a-f0-9]{4}-[a-f0-9]{12}$/
+const rollouts = new Map<string, string>()
+
+// O rollout de uma conversa cujo id já é conhecido. Síncrono porque a prova de entrega
+// roda no tick da fila e no boot. O UUIDv7 leva o instante de criação, que é a pasta
+// do arquivo; ids v4 (claude) nunca são procurados.
+export function codexRolloutPath(threadId: string): string | null {
+  if (!uuidV7.test(threadId)) return null
+  const known = rollouts.get(threadId)
+  if (known) return known
+  const at = parseInt(threadId.slice(0, 8) + threadId.slice(9, 13), 16)
+  for (const offset of [0, -1, 1]) {
+    const dir = dayDir(sessionsDir(), at, offset)
+    try {
+      const file = readdirSync(dir, { withFileTypes: true }).find(
+        (e) => e.isFile() && e.name.endsWith(`-${threadId}.jsonl`),
+      )
+      if (!file) continue
+      rollouts.set(threadId, join(dir, file.name))
+      return join(dir, file.name)
+    } catch {
+      // Sem a pasta do dia não há rollout nela.
+    }
+  }
+  return null
 }
 
 function rows(): Row[] {

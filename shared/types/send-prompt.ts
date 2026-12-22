@@ -33,7 +33,9 @@ export type SendPromptError =
   | 'menu-open'
   // Sem espelho da tela desta PTY: não dá pra provar que não há menu, então
   // 'quando terminar' não é oferecido. Em 'now', também quando a sessão espera você
-  // ou quando o status é só o da PTY (Codex), que nunca diz 'waiting'.
+  // ou quando o status é só o da PTY (Codex), que nunca diz 'waiting'. No Codex em
+  // Terminal, 'on-idle' só dá isto sem conversa identificada (nenhum turno ainda) ou
+  // com a fila da CLI recusando (versão antiga, erro).
   | 'no-screen'
   // Filha de handoff com pergunta pendente: responde pelo canal do handoff.
   | 'attention'
@@ -65,6 +67,9 @@ export interface QueuedPrompt {
   heldByMenu: number
   // Por que a entrega está segurada agora (null = só esperando o fim do turno).
   heldReason: 'menu-open' | 'unparsed' | 'input-dirty' | null
+  // A fila da CLI (Codex no Terminal) aceitou a mensagem e ela não volta mais: não dá
+  // para cancelar nem trocar. Só vira 'delivered' quando a conversa a registra.
+  accepted?: true
   // Só em item que sobreviveu a um kill/reboot do app:
   // 'awaiting-session' = espera a conversa ter PTY viva de novo (resume/wake);
   // 'maybe-undelivered' = o app morreu no meio da entrega e o transcript não

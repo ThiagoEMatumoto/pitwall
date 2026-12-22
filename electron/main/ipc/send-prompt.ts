@@ -9,6 +9,7 @@ import { broadcast } from '../services/notify'
 import { notify } from '../services/notifications'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
 import { PromptQueue } from '../services/prompt-queue'
+import { codexCliQueue } from '../services/codex-queue'
 import { createPromptQueueStore, deliveryProof } from '../services/prompt-queue-store'
 import { getDormantPanes, setDormantSyncHook } from '../services/dormant-panes'
 import { liveConversationOf } from '../services/conversation-holder'
@@ -83,8 +84,8 @@ function statusOf(ptyId: string): LiveStatus | null {
 }
 
 // Sem espelho headless (Codex) não há tela: o Codex abre overlay de aprovação e a
-// tela parada parece 'idle' — um \r ali aprovaria. null + status não nativo recusa
-// os dois modos; quem quer falar com o Codex usa o terminal dele.
+// tela parada parece 'idle' — um \r ali aprovaria. null + status não nativo nunca
+// digita: 'on-idle' sai pela fila da CLI (codex-queue) e 'now' é recusado.
 export function screenOf(id: string): Promise<ScreenScan | null> {
   return tuiMenuWatch.has(id) ? tuiMenuWatch.rescan(id) : Promise.resolve(null)
 }
@@ -158,6 +159,7 @@ export const promptQueue = new PromptQueue({
   isRunning: (id) => ptyManager.isRunning(id),
   status: statusOf,
   nativeChat: nativeCodex,
+  cliQueue: (id) => codexCliQueue(id),
   screen: screenOf,
   nativeStatus: (id) => !sessionActivityService.isPtyTracked(id),
   handoffAsking: (id) => {
