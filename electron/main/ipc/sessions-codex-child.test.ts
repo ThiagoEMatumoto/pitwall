@@ -40,10 +40,13 @@ vi.mock('../services/handoff/handoff-wake', () => ({
   },
 }))
 
-import { registerSessionIpc, spawnSession } from './sessions'
+import { registerSessionIpc, resumeChild, spawnSession } from './sessions'
 import * as handoffStore from '../services/handoff-store'
 import { nativeSessions, nativeCodex } from '../services/codex-native'
 import { ptyManager } from '../services/pty-manager'
+import { resumeSweptChildren } from '../services/handoff/boot-resume'
+import { childLink, relinkChild } from '../services/handoff/relink'
+import { markBatonReady } from '../services/baton/readiness'
 import { spawnHandoffChild } from '../services/handoff/spawn-child'
 import { ensureChildWorkspace } from '../services/handoff/child-worktree'
 
@@ -197,5 +200,115 @@ describe('filha Codex nativa', () => {
     expect(() =>
       spawnSession({ repoId: 'r1', provider: 'codex', codexNative: true, initialCommand: '/x' }),
     ).toThrow(/terminal/)
+  })
+})
+
+const invoke = (channel: string, ...args: unknown[]) =>
+  Promise.resolve(seam.handlers.get(channel)!({}, ...(args as never[])))
+
+async function stop(id: string) {
+  ptyManager.kill(id)
+  await vi.waitFor(() => expect(ptyManager.isRunning(id)).toBe(false))
+}
+
+// Filha que rodou o kickoff e cujo processo morreu (app fechado, crash).
+async function interruptedChild(mode: 'plan' | 'auto-edits' = 'plan') {
+  const h = createHandoff(mode)
+  const child = dispatch(h.id, mode === 'plan' ? 'plan' : 'acceptEdits')
+  await nativeSessions.get(child.id)!.ready
+  await stop(child.id)
+  expect(handoffStore.get(h.id)?.status).toBe('interrupted')
+  return { id: h.id, childId: child.id }
+}
+
+const threadOf = (sessionId: string) =>
+  JSON.parse(
+    (
+      seam.db.prepare('SELECT launch_json FROM sessions WHERE id=?').get(sessionId) as {
+        launch_json: string
+      }
+    ).launch_json,
+  ).codexThreadId as string
+
+describe('retomada da filha Codex', () => {
+  it('volta na mesma conversa com apelido, diretório, briefing e permissão', async () => {
+    const { id, childId } = await interruptedChild('auto-edits')
+    expect(handoffStore.get(id)?.resumable).toBe(true)
+    expect(handoffStore.isResumableChild('interrupted', childId, 'display')).toBe(true)
+    await expect(invoke('handoffs:is-resumable', id)).resolves.toBe(true)
+
+    const resumed = (await invoke('handoffs:resume', id)) as { childSessionId: string }
+    expect(resumed).toMatchObject({ id, status: 'running' })
+    expect(resumed.childSessionId).not.toBe(childId)
+    expect(handoffStore.childAlias(resumed.childSessionId)).toBe('impl-x')
+    const [call] = stub.calls('thread/resume')
+    expect(call.params).toMatchObject({ threadId: threadOf(childId), sandbox: 'workspace-write' })
+    expect(call.params.developerInstructions).toContain('BRIEFING')
+    expect(call.cwd).toBe(handoffStore.workDirOf(id))
+    expect(stub.calls('turn/start').at(-1)?.params.input?.[0].text).toContain('Retome a tarefa')
+  })
+
+  it('não retoma quem nunca teve conversa', async () => {
+    stub.fail('thread/start')
+    const h = createHandoff('plan')
+    dispatch(h.id, 'plan')
+    await vi.waitFor(() => expect(handoffStore.get(h.id)?.status).toBe('interrupted'))
+    expect(handoffStore.get(h.id)?.resumable).toBe(false)
+    await expect(invoke('handoffs:resume', h.id)).rejects.toThrow(/indisponível/)
+  })
+
+  it('boot e aba restaurada ao mesmo tempo sobem um processo só', async () => {
+    const { id, childId } = await interruptedChild()
+    expect(resumeSweptChildren([id], resumeChild)).toEqual([id])
+    const tab = (await invoke('sessions:resume-codex', childId, 'workspace')) as {
+      id: string
+      codexNative?: boolean
+    }
+    await vi.waitFor(() => expect(handoffStore.get(id)?.status).toBe('running'))
+    expect(tab).toMatchObject({ id: handoffStore.get(id)?.childSessionId, codexNative: true })
+    expect(nativeSessions.size).toBe(1)
+    await nativeSessions.get(tab.id)!.ready
+    expect(stub.calls('thread/resume')).toHaveLength(1)
+    // Voltar não é pedido de trabalho.
+    expect(stub.calls('turn/start')).toHaveLength(1)
+  })
+
+  it('falha ao retomar volta a interrompida com o motivo', async () => {
+    const { id } = await interruptedChild()
+    stub.fail('thread/resume')
+    await expect(invoke('handoffs:resume', id)).rejects.toThrow()
+    await vi.waitFor(() => expect(handoffStore.get(id)?.error).toMatch(/Codex não iniciou/))
+    expect(handoffStore.get(id)).toMatchObject({ status: 'interrupted', resumable: true })
+  })
+
+  it('a que já entregou acorda sem reabrir o handoff nem receber trabalho', async () => {
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan')
+    await nativeSessions.get(child.id)!.ready
+    handoffStore.report(h.id, 'feito')
+    await stop(child.id)
+    const woken = (await invoke('handoffs:wake-child', h.id)) as { sessionId: string }
+    expect(handoffStore.get(h.id)?.status).toBe('done')
+    expect(stub.calls('turn/start')).toHaveLength(1)
+    markBatonReady(woken.sessionId)
+    await vi.waitFor(() => expect(handoffStore.get(h.id)?.childSessionId).toBe(woken.sessionId))
+  })
+
+  it('re-vincular reinicia só a viva que subiu sem a trava de filha', async () => {
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan')
+    await nativeSessions.get(child.id)!.ready
+    handoffStore.failIfRunning(h.id, 'x')
+    expect(childLink(child.id)).toMatchObject({ state: 'relinkable', relinkRestarts: false })
+
+    seam.db
+      .prepare("UPDATE sessions SET spawn_args = json_remove(spawn_args, '$.handoffChild')")
+      .run()
+    expect(childLink(child.id).relinkRestarts).toBe(true)
+    const relinked = await relinkChild({ sessionId: child.id })
+    expect(relinked.status).toBe('running')
+    expect(relinked.childSessionId).not.toBe(child.id)
+    expect(handoffStore.childAlias(relinked.childSessionId)).toBe('impl-x')
+    expect(stub.calls('thread/resume')).toHaveLength(1)
   })
 })

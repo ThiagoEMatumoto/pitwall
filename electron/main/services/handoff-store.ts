@@ -57,6 +57,7 @@ interface HandoffRow {
   // sessions.cc_session_id da linha da filha: a conversa cujo transcript decide
   // o `resumable`.
   child_cc_session_id: string | null
+  child_codex_thread_id: string | null
 }
 
 // SELECT base com o label do repo-alvo resolvido. LEFT JOIN: handoff sobrevive à
@@ -65,10 +66,13 @@ interface HandoffRow {
 // que o hibernador marca (a PTY viva), e o resume re-aponta o vínculo para a
 // linha nova (adoptResumedConversation) depois de limpar a marca da conversa.
 // child_cc_session_id vem na mesma leitura: antes era uma query por linha
-// interrompida dentro do toEntity.
+// interrompida dentro do toEntity. child_codex_thread_id é o par dele na filha Codex.
+const CODEX_THREAD_ID = `CASE WHEN cs.provider = 'codex' AND json_valid(cs.launch_json)
+    THEN json_extract(cs.launch_json, '$.codexThreadId') END`
 const HANDOFF_EXTRAS = `r.label AS target_repo_label,
     (SELECT hs.hibernated_at FROM sessions hs WHERE hs.id = h.child_session_id) AS child_hibernated_at,
-    (SELECT cs.cc_session_id FROM sessions cs WHERE cs.id = h.child_session_id) AS child_cc_session_id`
+    (SELECT cs.cc_session_id FROM sessions cs WHERE cs.id = h.child_session_id) AS child_cc_session_id,
+    (SELECT ${CODEX_THREAD_ID} FROM sessions cs WHERE cs.id = h.child_session_id) AS child_codex_thread_id`
 const HANDOFF_FROM = 'FROM handoffs h LEFT JOIN repos r ON r.id = h.target_repo_id'
 const SELECT_HANDOFF = `SELECT h.*, ${HANDOFF_EXTRAS}
   ${HANDOFF_FROM}`
@@ -172,7 +176,8 @@ function childTranscriptExists(
 }
 
 // Retomável = interrompido, com filha atrelada e transcript dela ainda no disco
-// (é de onde o `claude --resume` reconstrói o histórico). Mesmo gate do
+// (é de onde o `claude --resume` reconstrói o histórico). Na filha Codex basta o id
+// da conversa gravado: quem a guarda é o app-server. Mesmo gate do
 // handoffs:is-resumable, só que servido junto da lista — o Crew Dock precisa
 // disto pra decidir quem CONTINUA visível, e um IPC por card não escala.
 //
@@ -181,6 +186,7 @@ function childTranscriptExists(
 // sai false antes.
 function isResumable(row: HandoffRow, check: TranscriptCheck): boolean {
   if (row.status !== 'interrupted' || !row.child_session_id) return false
+  if (row.child_codex_thread_id) return true
   const recent = Date.now() - row.updated_at < WANT_TTL_MS
   return childTranscriptExists(row.child_cc_session_id, check, recent)
 }
@@ -195,8 +201,12 @@ export function isResumableChild(
 ): boolean {
   if (status !== 'interrupted' || !childSessionId) return false
   const child = getDb()
-    .prepare('SELECT cc_session_id FROM sessions WHERE id = ?')
-    .get(childSessionId) as { cc_session_id: string | null } | undefined
+    .prepare(
+      `SELECT cs.cc_session_id, ${CODEX_THREAD_ID} AS codex_thread_id FROM sessions cs WHERE cs.id = ?`,
+    )
+    .get(childSessionId) as
+    { cc_session_id: string | null; codex_thread_id: string | null } | undefined
+  if (child?.codex_thread_id) return true
   return childTranscriptExists(child?.cc_session_id ?? null, check)
 }
 

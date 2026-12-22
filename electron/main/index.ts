@@ -18,7 +18,7 @@ import {
   setTurnEndedHook,
 } from './services/session-activity'
 import { registerProjectIpc } from './ipc/projects'
-import { registerSessionIpc, resumeHandoffChild, sweepOrphanImageTemps } from './ipc/sessions'
+import { registerSessionIpc, resumeChild, sweepOrphanImageTemps } from './ipc/sessions'
 import { registerComposerDraftIpc, requestDraftFlush } from './ipc/composer-drafts'
 import { flushBeforeQuit } from './services/draft-flush'
 import { registerAiMemoryIpc } from './services/ai-memory'
@@ -463,7 +463,7 @@ app.whenReady().then(async () => {
   // e do probe do scope, pra cada filha subir no próprio scope.
   void Promise.all([mcpReady, bootScopeProbeSettled()]).then(() => {
     if (driveSafeBlocks('boot child resume')) return
-    resumeSweptChildren(handoffsInterruptedAtOpen(), resumeHandoffChild)
+    resumeSweptChildren(handoffsInterruptedAtOpen(), resumeChild)
   })
   initUpdater()
   startUsageMonitor()
