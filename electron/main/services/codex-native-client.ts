@@ -4,6 +4,7 @@ import { realpathSync } from 'node:fs'
 import { sep } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
 import { codexCommandPolicy } from './codex-approval-policy'
+import { hookRisk, readHookSetup, type HookSetup } from './codex-hooks-guard'
 import type { CodexMessage } from '../../../shared/codex-chat'
 import type {
   CodexNativeState,
@@ -113,6 +114,8 @@ export class CodexNativeClient {
   private readonly child
   private readonly calls = new Map<number, Pending>()
   private readonly approvals = new Map<string, Approval>()
+  // Safe commands whose git hooks are still being checked.
+  private readonly checking = new Map<RequestId, string>()
   private readonly items = new Map<string, JsonObject>()
   private readonly messages = new Map<string, CodexNativeMessage>()
   private readonly streams = new Map<string, string>()
@@ -122,6 +125,7 @@ export class CodexNativeClient {
   private turnId?: string
   private effort?: string
   private sandbox?: StartOptions['sandbox']
+  private hookSetup: Promise<HookSetup | null> = Promise.resolve(null)
   private starting = false
   private sending = false
   private interrupting = false
@@ -178,6 +182,7 @@ export class CodexNativeClient {
     this.turnId = undefined
     this.interrupting = false
     this.approvals.clear()
+    this.checking.clear()
     this.items.clear()
     this.streams.clear()
   }
@@ -338,6 +343,8 @@ export class CodexNativeClient {
       this.threadId = id
       this.effort = effort
       this.sandbox = sandbox
+      // Before the first turn: later the session could have moved the hooks.
+      this.hookSetup = readHookSetup(this.opts.cwd, this.opts.env)
       this.state.model = this.opts.redact(string(result.model) || model || '').slice(0, 128) || null
       for (const turn of list(thread.turns).slice(-MAX_MESSAGES).map(object)) {
         const turnId = string(turn.id)
@@ -389,6 +396,7 @@ export class CodexNativeClient {
       await this.call('turn/interrupt', { threadId: this.threadId, turnId })
       if (this.turnId === turnId) {
         this.approvals.clear()
+        this.checking.clear()
         this.update()
       }
     } catch (err) {
@@ -415,6 +423,7 @@ export class CodexNativeClient {
       for (const [id, req] of this.approvals) {
         if (req.requestId === p.requestId) this.approvals.delete(id)
       }
+      if (isId(p.requestId)) this.checking.delete(p.requestId)
       this.update()
       return
     }
@@ -447,6 +456,9 @@ export class CodexNativeClient {
           this.streams.delete(itemId)
           for (const [id, req] of this.approvals) {
             if (req.itemId === itemId) this.approvals.delete(id)
+          }
+          for (const [id, checked] of this.checking) {
+            if (checked === itemId) this.checking.delete(id)
           }
         }
         this.append(turnId, item)
@@ -500,7 +512,7 @@ export class CodexNativeClient {
       this.interrupting ||
       p.threadId !== this.threadId ||
       p.turnId !== this.turnId ||
-      this.approvals.size >= MAX_PENDING ||
+      this.approvals.size + this.checking.size >= MAX_PENDING ||
       item.type !== (command ? 'commandExecution' : 'fileChange')
     )
       return decline()
@@ -524,6 +536,7 @@ export class CodexNativeClient {
       (p.kind != null && p.kind !== 'command')
     )
       return decline()
+    if (this.checking.has(requestId)) return
     if (Array.from(this.approvals.values()).some((a) => a.requestId === requestId)) return
     const detail = command
       ? string(p.command) || string(item.command)
@@ -560,31 +573,50 @@ export class CodexNativeClient {
       this.update()
       return decline()
     }
-    if (
-      policy?.verdict === 'accept' &&
-      this.sandbox === 'workspace-write' &&
-      !network &&
-      isInside(cwd, this.opts.cwd)
-    ) {
-      // Plain "accept": never the amendment, which would store a permanent rule.
-      this.write({ id: requestId, result: { decision: 'accept' } })
-      this.record('notice:' + randomUUID(), {
-        role: 'notice',
-        text: 'Permitido automaticamente pelo Pitwall: ' + detail,
-      })
-      this.update()
-      return
-    }
-    const id = randomUUID()
     const view: CodexApproval = {
-      id,
+      id: randomUUID(),
       kind: command ? 'command' : 'file',
       detail,
       reason: this.opts.redact(string(p.reason)).slice(0, 2048) || null,
       cwd,
       ...(network ? { network } : {}),
     }
-    this.approvals.set(id, { requestId, itemId, view })
+    if (
+      policy?.verdict === 'accept' &&
+      this.sandbox === 'workspace-write' &&
+      !network &&
+      isInside(cwd, this.opts.cwd)
+    ) {
+      void this.acceptUnlessHooksChanged(requestId, itemId, view, cwd)
+      return
+    }
+    this.approvals.set(view.id, { requestId, itemId, view })
+    this.update()
+  }
+
+  // Every accepted command can run hooks, `git add` included (post-index-change).
+  private async acceptUnlessHooksChanged(
+    requestId: RequestId,
+    itemId: string,
+    view: CodexApproval,
+    cwd: string,
+  ) {
+    this.checking.set(requestId, itemId)
+    const risk = await hookRisk(await this.hookSetup, cwd, this.opts.env)
+    // Resolved, interrupted or closed while git was running.
+    if (!this.checking.delete(requestId) || this.interrupting) return
+    if (risk) {
+      const reason = this.opts.redact(stripUnsafeDisplay(risk))
+      view = { ...view, reason: [reason, view.reason].filter(Boolean).join(' ') }
+      this.approvals.set(view.id, { requestId, itemId, view })
+    } else {
+      // Plain "accept": never the amendment, which would store a permanent rule.
+      this.write({ id: requestId, result: { decision: 'accept' } })
+      this.record('notice:' + randomUUID(), {
+        role: 'notice',
+        text: 'Permitido automaticamente pelo Pitwall: ' + view.detail,
+      })
+    }
     this.update()
   }
 

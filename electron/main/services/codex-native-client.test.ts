@@ -1,5 +1,9 @@
 // @vitest-environment node
-import { afterEach, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CodexNativeClient } from './codex-native-client'
 import { DESTRUCTIVE_DENYLIST } from './spawn-flags'
 
@@ -166,14 +170,20 @@ rl.on('line', line => {
 `
 
 const clients: CodexNativeClient[] = []
+let repo: string
+beforeEach(() => {
+  repo = realpathSync(mkdtempSync(join(tmpdir(), 'codex-client-')))
+  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+})
+afterEach(() => rmSync(repo, { recursive: true, force: true }))
 function setup(command = process.execPath, denylist?: readonly string[]) {
   const onExit = vi.fn()
   const onThread = vi.fn()
   const client = new CodexNativeClient({
     command,
     args: ['-e', stub],
-    env: { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'pitwall_0123' },
-    cwd: process.cwd(),
+    env: { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'pitwall_0123', PATH: process.env.PATH },
+    cwd: repo,
     onExit,
     onThread,
     onChange: () => {},
@@ -276,6 +286,27 @@ it.each([undefined, DESTRUCTIVE_DENYLIST])(
     })
   },
 )
+it('asks, with the reason, when the session could have written the hooks', async () => {
+  execFileSync('git', ['-C', repo, 'config', 'core.hooksPath', '.hooks'])
+  const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)
+  await client.start(editing)
+  writeFileSync(join(repo, '.hooks'), 'x')
+  await client.send('git push -u origin feat/x')
+  await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
+  expect(client.state.approvals[0].reason).toMatch(/hooks do git/)
+  expect(JSON.stringify(client.state.messages)).not.toContain('38:')
+  client.answer(client.state.approvals[0].id, 'accept')
+  await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+})
+it('drops the hook check when the turn is interrupted meanwhile', async () => {
+  const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)
+  await client.start(editing)
+  await client.send('git push -u origin feat/x')
+  await client.interrupt()
+  await new Promise((done) => setTimeout(done, 150))
+  expect(client.state.approvals).toEqual([])
+  expect(JSON.stringify(client.state.messages)).not.toContain('Permitido')
+})
 it.each(['outside', 'push network', 'mismatch', 'git merge feat/x'])(
   'leaves %s to the user',
   async (text) => {
