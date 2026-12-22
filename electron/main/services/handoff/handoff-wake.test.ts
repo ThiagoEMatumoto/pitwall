@@ -173,6 +173,23 @@ describe('formatWakeEnvelope', () => {
     expect(env).toContain('qual lib?')
   })
 
+  it('só filhas Claude de mãe Claude: responde por SendMessage', () => {
+    const env = formatWakeEnvelope([block(), block({ handoffId: 'h2' })], 0)
+    expect(env).toContain('SendMessage({ to: alias })')
+  })
+
+  it('com Codex em alguma ponta, a resposta sai pelo MCP para todas', () => {
+    for (const blocks of [
+      [block({ viaMcp: true })],
+      [block(), block({ handoffId: 'h2', viaMcp: true })],
+    ]) {
+      const env = formatWakeEnvelope(blocks, 0)
+      expect(env).not.toContain('SendMessage')
+      expect(env).toContain('handoff_answer({ handoffId, requestId')
+      expect(env).toContain('handoff_message')
+    }
+  })
+
   it('passa adiante o truncamento e o overflow', () => {
     const env = formatWakeEnvelope([block({ truncated: true })], 2)
     expect(env).toContain('truncated="true"')
@@ -203,6 +220,24 @@ describe('formatWakeEnvelope', () => {
 })
 
 describe('wakeMotherFor', () => {
+  // Os dois lados saem de sessions.provider, a coluna que o spawn grava.
+  it.each([
+    ['claude', 'claude', true],
+    ['claude', 'codex', false],
+    ['codex', 'claude', false],
+  ])('mãe %s e filha %s: SendMessage no envelope = %s', async (mother, child, expected) => {
+    const { send } = fakeQueue(() => ({ ok: true, delivered: true }))
+    const id = seedHandoff()
+    const db = getDb()
+    db.prepare(
+      `INSERT INTO sessions (id, status, started_at, provider) VALUES (?, 'running', 1, ?)`,
+    ).run(MOTHER, mother)
+    db.prepare('UPDATE sessions SET provider = ? WHERE id = ?').run(child, 'child-r1')
+    handoffStore.ask(id, 'qual lib?')
+    await wakeMotherFor(id, 'asked')
+    expect(send.mock.calls[0][0].text.includes('SendMessage')).toBe(expected)
+  })
+
   it('trunca o body em WAKE_TEXT_CAP e marca truncated', async () => {
     const { send } = fakeQueue(() => ({ ok: true, delivered: true }))
     const id = seedHandoff()

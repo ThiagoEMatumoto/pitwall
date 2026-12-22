@@ -945,9 +945,7 @@ describe('mcp tools — session_handoff sem gate', () => {
       expect(spawned[0]).toMatchObject({ provider: 'codex', permissionMode: 'plan' })
     })
 
-    // Codex não tem -n nem inbox cross-session, nem espelho da tela: handoff_message
-    // colaria um Enter às cegas sobre o overlay de aprovação. Só resta acompanhar.
-    it('codex: a mensagem de retorno não manda abrir canal por SendMessage nem handoff_message', () => {
+    it('codex: a mensagem de retorno manda falar por handoff_message e handoff_answer', () => {
       seedRepo('prov-codex-msg', '/repos/prov-codex-msg')
       const res = call<HandoffResult & { message?: string }>('session_handoff', {
         targetRepo: 'prov-codex-msg',
@@ -956,9 +954,54 @@ describe('mcp tools — session_handoff sem gate', () => {
         provider: 'codex',
       })
       expect(res.message).not.toContain('SendMessage')
-      expect(res.message).not.toMatch(/fale com ela por handoff_message/)
-      expect(res.message).toContain('handoff_result')
+      expect(res.message).not.toMatch(/recusado|não há canal/i)
+      for (const tool of ['handoff_message', 'handoff_answer', 'handoff_result'])
+        expect(res.message).toContain(tool)
       expect(spawned[0].systemPromptText).not.toContain('SendMessage')
+    })
+
+    it('mãe Codex com filha Claude: retorno, briefing e recusa de dedup sem SendMessage', () => {
+      seedRepo('prov-mae-codex', '/repos/prov-mae-codex')
+      getDb()
+        .prepare(
+          `INSERT INTO sessions (id, status, started_at, provider) VALUES ('mae-codex','running',1,'codex')`,
+        )
+        .run()
+      const dispatch = () =>
+        (
+          buildTools(notify, { motherSessionId: 'mae-codex' })
+            .find((t) => t.name === 'session_handoff')!
+            .handler({ targetRepo: 'prov-mae-codex', task: 'Implementar' }) as ToolResult
+        ).structuredContent as { message?: string; error?: string }
+      const { message } = dispatch()
+      expect(message).toContain('handoff_message')
+      expect(message).not.toContain('SendMessage')
+      expect(spawned[0].systemPromptText).not.toContain('SendMessage')
+
+      const { error } = dispatch()
+      expect(error).toMatch(/ela é sua.*handoff_message/)
+      expect(error).not.toContain('SendMessage')
+    })
+
+    it('mãe e filha Claude: retorno e recusa de dedup seguem com SendMessage', () => {
+      seedRepo('prov-claude-msg', '/repos/prov-claude-msg')
+      const dispatch = () =>
+        (
+          buildTools(notify, { motherSessionId: 'mae-claude' })
+            .find((t) => t.name === 'session_handoff')!
+            .handler({ targetRepo: 'prov-claude-msg', task: 'Implementar' }) as ToolResult
+        ).structuredContent as { message?: string; error?: string }
+      expect(dispatch().message).toContain('SendMessage({ to:')
+      expect(dispatch().error).toContain('SendMessage({ to:')
+    })
+
+    it('nenhuma descrição diz que o Codex não recebe mensagem', () => {
+      const text = buildTools(notify, { motherSessionId: null })
+        .filter((t) => t.name.startsWith('handoff_') || t.name === 'session_handoff')
+        .map((t) => t.description)
+        .join('\n')
+      expect(text).not.toMatch(/no screen mirror|cannot type|into the child.s REPL/i)
+      expect(text).toMatch(/both sessions are Claude/)
     })
 
     it('codex: handoff_result tem liveStatus pela PTY mesmo sem cc_session_id', () => {

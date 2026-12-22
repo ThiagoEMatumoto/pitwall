@@ -429,4 +429,14 @@ describe('SERVER_INSTRUCTIONS descrevem o wake, sem poll', () => {
     }
     expect(SERVER_INSTRUCTIONS).not.toMatch(/with backoff|Keep polling|a human approves/)
   })
+
+  it('SendMessage só entre duas sessões Claude, e a mãe Codex também é acordada', () => {
+    expect(SERVER_INSTRUCTIONS).toMatch(/SendMessage[^.]*only[^.]*both[^.]*Claude/)
+    expect(SERVER_INSTRUCTIONS).not.toMatch(/cannot type into your session/)
+  })
+
+  // Alguns clientes truncam as instructions: o tamanho de antes é o teto.
+  it('não cresce', () => {
+    expect(Buffer.byteLength(SERVER_INSTRUCTIONS)).toBeLessThanOrEqual(13546)
+  })
 })

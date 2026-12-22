@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { composeHandoffPrompt, type HandoffEdge } from './compose-prompt'
+import { codexCommandPolicy } from '../codex-approval-policy'
 import {
+  DESTRUCTIVE_DENYLIST,
   PROTECTED_BRANCHES,
   handoffChildSettingsJson,
   permissionModeForHandoffMode,
@@ -211,10 +213,83 @@ describe('composeHandoffPrompt — filha Codex', () => {
     expect(codex).not.toContain('<cross-session-message>')
   })
 
-  it('o canal é o terminal (handoff_message) e o log é handoff_progress/handoff_ask', () => {
-    expect(codex).toContain('handoff_progress')
-    expect(codex).toContain('handoff_ask')
-    expect(codex).toContain('handoff_report')
+  it('as mensagens da mãe chegam como novo turno; a volta é pelas tools do handoff', () => {
+    expect(codex).toMatch(/orquestrador chegam[^\n]*novo turno/)
+    expect(codex).not.toMatch(/col(a|ando) mensagens neste terminal/)
+    for (const tool of ['handoff_progress', 'handoff_ask', 'handoff_report'])
+      expect(codex.split('## Contexto')[0]).toContain(tool)
+  })
+})
+
+describe('composeHandoffPrompt — canal pelo par de provedores', () => {
+  const base = {
+    targetRepoLabel: 'backend',
+    targetRepoPath: '/repos/backend',
+    task: 't',
+    edges: [],
+    handoffId: 'h-par',
+    alias: 'leitor-par',
+    mode: 'auto-edits' as const,
+  }
+
+  it.each([
+    ['claude', 'codex'],
+    ['codex', 'claude'],
+    ['codex', 'codex'],
+  ] as const)('mãe %s e filha %s: nada de SendMessage', (motherProvider, provider) => {
+    const p = composeHandoffPrompt({ ...base, motherProvider, provider })
+    expect(p).not.toContain('SendMessage')
+    expect(p).not.toContain('<cross-session-message>')
+    expect(p).toMatch(/novo turno/)
+  })
+
+  it('mãe e filha Claude: SendMessage nos canais e no aviso de decisão', () => {
+    const p = composeHandoffPrompt({ ...base, motherProvider: 'claude', provider: 'claude' })
+    expect(p).toContain('<cross-session-message>')
+    expect(p).toContain('(e avise o orquestrador por SendMessage)')
+  })
+})
+
+describe('composeHandoffPrompt — filha Codex que edita', () => {
+  const branch = 'child/leitor-h1'
+  const p = composeHandoffPrompt({
+    targetRepoLabel: 'svc',
+    targetRepoPath: '/repos/svc',
+    task: 't',
+    edges: [],
+    handoffId: 'h1',
+    alias: 'leitor',
+    mode: 'auto-edits',
+    motherProvider: 'claude',
+    provider: 'codex',
+    workspace: { workDir: '/repos/svc/.worktrees/child-leitor', branch, created: true },
+  })
+
+  it('recebe o worktree, a branch e a permissão de publicar', () => {
+    expect(p).toContain('worktree próprio: /repos/svc/.worktrees/child-leitor')
+    expect(p).toContain(`git push -u origin ${branch}`)
+    expect(p).not.toContain('Proibido: commit')
+    expect(p).toMatch(/merge de PR \(é da mãe\/humano\)/)
+  })
+
+  // O briefing não pode prometer mais do que a política real aprova.
+  it('os comandos que o briefing diz aprovados são aceitos pela política do app', () => {
+    expect(p).toMatch(/comandos? simples/)
+    for (const command of [
+      'git add -A',
+      "git commit -m 'feat: x'",
+      `git push -u origin ${branch}`,
+      "gh pr create --title 'x' --body-file pr.md",
+    ]) {
+      expect(codexCommandPolicy(command, DESTRUCTIVE_DENYLIST)).toBe('accept')
+      expect(p).toContain(`\`${command.split(' ').slice(0, command.startsWith('gh') ? 3 : 2).join(' ')}`)
+    }
+    expect(codexCommandPolicy('git push', DESTRUCTIVE_DENYLIST)).toBe('ask')
+    expect(codexCommandPolicy("git commit -m 'x' | cat", DESTRUCTIVE_DENYLIST)).toBe('ask')
+  })
+
+  it('não repete a regra de rm do Claude: no Codex ele não pede confirmação', () => {
+    expect(p).not.toContain('`rm` pede confirmação')
   })
 })
 

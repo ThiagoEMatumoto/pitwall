@@ -5,9 +5,11 @@
 //
 // O handoff não é reaberto: segue done, e a filha responde por SendMessage. Um
 // handoff_report dela agora seria um reportDuplicate que não acorda ninguém, por
-// isso o texto entregue diz a ela como responder.
+// isso o texto entregue diz a ela como responder. Com Codex numa das pontas não há
+// SendMessage: a mãe lê a resposta no lastText do handoff_result.
 import { waitPtyReady } from '../dormant-panes'
 import * as handoffStore from '../handoff-store'
+import { sessionsHaveSendMessage } from '../session-provider'
 import { listOpen } from '../handoff-requests'
 import { ptyManager } from '../pty-manager'
 import { tuiMenuWatch } from '../tui-menu-watch'
@@ -31,12 +33,16 @@ export function asleepChildMessage(
   handoffId: string,
   motherAlias: string | null,
   text: string,
+  peer = true,
 ): string {
   const to = motherAlias
     ? `SendMessage({ to: "${attr(motherAlias)}" })`
     : 'SendMessage (o `to` é o `from` das mensagens que ela já te mandou)'
+  const how = peer
+    ? `responda a ela por ${to}`
+    : 'responda aqui mesmo, na conversa (a mãe lê a sua última mensagem por handoff_result)'
   return [
-    `[Pitwall] Você dormia e a sua mãe te acordou com a mensagem abaixo. O handoff ${handoffId} já foi entregue e continua concluído: responda a ela por ${to}, não por handoff_report.`,
+    `[Pitwall] Você dormia e a sua mãe te acordou com a mensagem abaixo. O handoff ${handoffId} já foi entregue e continua concluído: ${how}, não por handoff_report.`,
     '',
     sanitizeBody(text),
   ].join('\n')
@@ -72,10 +78,11 @@ async function wakeAndSend(
     )
   }
   const childAlias = handoffStore.childAlias(childSessionId)
+  const peer = sessionsHaveSendMessage(handoff.motherSessionId, childSessionId)
   const undelivered = (why: string, alive: boolean): Error =>
     new Error(
       alive && !restarting
-        ? `A filha do handoff ${handoff.id} foi acordada, mas a mensagem não foi entregue (${why}). Ela está viva agora: mande por SendMessage${childAlias ? `({ to: "${childAlias}" })` : ''}.`
+        ? `A filha do handoff ${handoff.id} foi acordada, mas a mensagem não foi entregue (${why}). Ela está viva agora: ${peer ? `mande por SendMessage${childAlias ? `({ to: "${childAlias}" })` : ''}` : 'confira por handoff_result'}.`
         : `A filha do handoff ${handoff.id} foi acordada, mas a mensagem não foi entregue (${why}).`,
     )
 
@@ -107,7 +114,12 @@ async function wakeAndSend(
     text: restarting
       ? `[Pitwall] Sua mãe retomou o handoff ${handoff.id} após o reinício. Use handoff_progress para atualizar o andamento e handoff_ask para perguntas.\n\n` +
         sanitizeBody(text)
-      : asleepChildMessage(handoff.id, handoffStore.childAlias(handoff.motherSessionId), text),
+      : asleepChildMessage(
+          handoff.id,
+          handoffStore.childAlias(handoff.motherSessionId),
+          text,
+          peer,
+        ),
     when: 'on-idle',
     ...(fromSessionId ? { fromSessionId } : {}),
   })

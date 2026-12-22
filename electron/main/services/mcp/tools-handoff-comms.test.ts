@@ -404,6 +404,18 @@ describe('handoff_message para a filha concluída que dorme', () => {
     expect(text).toContain(handoffId)
   })
 
+  // Handoff done não registra progresso, pedido nem report novo: sem SendMessage, a
+  // mãe só lê a resposta no lastText do handoff_result.
+  it('mãe Codex: a filha responde na própria conversa e a mãe lê por handoff_result', async () => {
+    getDb().prepare(`UPDATE sessions SET provider = 'codex' WHERE id = ?`).run(MOTHER)
+    const { note } = await message()
+    const { text } = queueSend.mock.calls[0][0]
+    for (const t of [note, text]) {
+      expect(t).not.toContain('SendMessage')
+      expect(t).toContain('handoff_result')
+    }
+  })
+
   // A fila escreve o texto dentro de um bracketed-paste: um ESC[201~ vindo da mãe
   // fecharia o paste e o resto viraria tecla crua no prompt da filha.
   it('tira caracteres de controle do texto da mãe, como a entrega à filha viva', async () => {
@@ -584,6 +596,14 @@ describe('posse do handoff (antecessora do bastão não fala pelo handoff)', () 
         summary: 'terminei',
       }),
     ).toThrow(/bastão[\s\S]*SendMessage/)
+  })
+
+  it('sucessora Codex: a recusa não manda usar SendMessage', () => {
+    const id = seedRunningHandoff('s-sucessora')
+    getDb().prepare(`UPDATE sessions SET provider = 'codex' WHERE id = 's-sucessora'`).run()
+    expect(() =>
+      callAs('s-antecessora', 'handoff_report', { handoffId: id, summary: 'terminei' }),
+    ).toThrow(/bastão(?![\s\S]*SendMessage)/)
   })
 
   it('handoff_progress e handoff_ask da antecessora também são recusados', () => {

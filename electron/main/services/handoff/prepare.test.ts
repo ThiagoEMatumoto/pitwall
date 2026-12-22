@@ -147,3 +147,16 @@ describe('prepareHandoff — worktree órfão', () => {
     expect(handoff.status).toBe('approved')
   })
 })
+
+describe('prepareHandoff — canal da filha', () => {
+  it('mãe Codex: o briefing da filha Claude não cita SendMessage', () => {
+    testDb
+      .prepare(
+        `INSERT INTO sessions (id, status, started_at, provider) VALUES ('m-codex','running',1,'codex')`,
+      )
+      .run()
+    const { handoff } = prepareHandoff({ targetRepoId: 'r1', motherSessionId: 'm-codex', task: 'A' })
+    expect(handoff.composedPrompt).toContain('handoff_ask')
+    expect(handoff.composedPrompt).not.toContain('SendMessage')
+  })
+})

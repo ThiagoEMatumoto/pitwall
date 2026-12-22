@@ -7,6 +7,7 @@
 import { describeEdge, type KindEdge } from '../architecture/kind-phrase'
 import type { AgentProviderId, HandoffMode } from '../../../../shared/types/ipc'
 import { HANDOFF_CHILD_ALLOW, PROTECTED_BRANCHES } from '../spawn-flags'
+import { hasSendMessage } from './peer-channel'
 
 // HandoffEdge é a aresta orientada ao repo-mãe (ver KindEdge no módulo compartilhado).
 //   'from-mother': a aresta sai do repo-mãe (mãe → este repo).
@@ -30,8 +31,9 @@ export interface ComposeHandoffArgs {
   alias: string
   // Modo de permissão com que a filha sobe — molda as restrições do prompt.
   mode?: HandoffMode
-  // Codex sobe sem -n e sem inbox cross-session: não há SendMessage.
+  // Provedor da filha e o da mãe: o par decide o canal (peer-channel.ts).
   provider?: AgentProviderId
+  motherProvider?: AgentProviderId
   // Onde a filha trabalha (child-worktree.ts). Ausente = não resolvido.
   workspace?: { workDir: string; branch: string | null; created: boolean; warning?: string }
 }
@@ -43,8 +45,8 @@ const PEER_CHANNELS = [
   '- SendMessage é o canal em tempo real; `handoff_progress`/`handoff_report` é o LOG durável. Mudança de estado relevante vai nos DOIS.',
 ]
 
-const TERMINAL_CHANNELS = [
-  '- O orquestrador fala com você colando mensagens neste terminal. Você responde a ele pelas tools `handoff_progress`, `handoff_ask` e `handoff_report` — é o único canal de volta.',
+const MCP_CHANNELS = [
+  '- As mensagens do orquestrador chegam a você como um novo turno desta conversa. Você responde a ele pelas tools `handoff_progress`, `handoff_ask` e `handoff_report` — é o único canal de volta.',
   '- Você NÃO fala com o humano. Nenhuma pergunta sua vai para ele direto.',
   '- Você NÃO fala com outras sessões filhas. Coordenação cruzada é do orquestrador.',
 ]
@@ -60,13 +62,19 @@ const PUBLISH_ALLOWED = `- [ ] Publicar é livre: \`git push -u origin <branch>\
 
 const PUBLISH_FORBIDDEN = `- [ ] Proibido: push em branch protegida (${PROTECTED_BRANCHES.join(', ')}), force push, merge de PR (é da mãe/humano), deploy, migration destrutiva, alterar config global.`
 
-// plan é read-only (deny de commit/push no settings) e o Codex só sobe autônomo
-// em read-only (assertAutonomousSpawnGuarded): nada para publicar.
+// O Codex pede aprovação para escrever no .git e usar a rede; quem aprova sozinho é
+// codex-approval-policy.ts, que só lê comandos sem expansão, pipe ou redirecionamento.
+const CODEX_PUBLISH_ALLOWED =
+  "- [ ] Publicar é livre: o app aprova automaticamente `git add`, `git commit -m '…'`, `git push -u origin <branch>` (só a sua branch, com o nome EXPLÍCITO) e `gh pr create`. Rode como comandos simples: sem pipe, redirecionamento, heredoc, variável ou `$(…)`; texto longo do PR vai por `--body-file` (arquivo em /tmp, fora do commit). Fora disso, o pedido espera um humano."
+
+// plan é read-only (deny de commit/push no settings; sandbox read-only no Codex):
+// nada para publicar.
 const READ_ONLY_FORBIDDEN =
   '- [ ] Proibido: commit, git push, criar PR, deploy, migration destrutiva, alterar config global.'
 
 // Onde a filha escreve. Worktree criado pelo app → a branch é dela: commit, push
-// dessa branch e PR são o fluxo esperado (o allow do settings libera child/*).
+// dessa branch e PR são o fluxo esperado (o allow do settings libera child/*; no
+// Codex, a política de aprovação).
 function workspaceLines(ws: NonNullable<ComposeHandoffArgs['workspace']>): string[] {
   const lines: string[] = []
   if (ws.created && ws.branch) {
@@ -84,7 +92,8 @@ function workspaceLines(ws: NonNullable<ComposeHandoffArgs['workspace']>): strin
 export function composeHandoffPrompt(args: ComposeHandoffArgs): string {
   const motherLabel = args.motherRepoLabel ?? 'origem'
   const provider = args.provider ?? 'claude'
-  const peerChannel = provider === 'claude'
+  const peerChannel = hasSendMessage(args.motherProvider, provider)
+  const writes = args.mode !== 'plan'
 
   // O canal de volta NÃO depende de a filha saber quem é a mãe de antemão: ela
   // responde a quem escreveu primeiro (o `from` da <cross-session-message>).
@@ -97,7 +106,7 @@ export function composeHandoffPrompt(args: ComposeHandoffArgs): string {
     `- handoffId: ${args.handoffId}`,
     '',
     '## Canais',
-    ...(peerChannel ? PEER_CHANNELS : TERMINAL_CHANNELS),
+    ...(peerChannel ? PEER_CHANNELS : MCP_CHANNELS),
   ]
 
   const contextLines: string[] = [
@@ -115,9 +124,9 @@ export function composeHandoffPrompt(args: ComposeHandoffArgs): string {
     '## Restrições',
     `- [ ] Investigar/implementar SOMENTE neste repo (${args.targetRepoLabel}, ${args.targetRepoPath}). Precisou de outro repo → BLOQUEIO para o orquestrador, não vá lá.`,
     '- [ ] Se algo não está no código real, diga "não encontrado" em vez de inferir.',
-    ...(args.mode === 'plan' || provider !== 'claude'
-      ? [READ_ONLY_FORBIDDEN]
-      : [PUBLISH_ALLOWED, PUBLISH_FORBIDDEN]),
+    ...(writes
+      ? [provider === 'codex' ? CODEX_PUBLISH_ALLOWED : PUBLISH_ALLOWED, PUBLISH_FORBIDDEN]
+      : [READ_ONLY_FORBIDDEN]),
     '- [ ] Circuit breaker: 3 tentativas com abordagens DIFERENTES → BLOQUEIO, não a 4ª.',
   ]
   if (args.mode === 'plan') {
@@ -126,10 +135,11 @@ export function composeHandoffPrompt(args: ComposeHandoffArgs): string {
     )
   } else if (args.mode === 'auto-edits') {
     restricoes.push(
-      '- [ ] Modo auto-edits: edições são aplicadas automaticamente; `rm` pede confirmação; `rm -r`, `git reset --hard`, `git clean` e force push estão bloqueados.',
+      provider === 'codex'
+        ? '- [ ] Modo auto-edits: edições no worktree são aplicadas automaticamente. `rm -r`, `git reset --hard`, `git clean` e force push são proibidos, mesmo quando a sandbox deixa passar.'
+        : '- [ ] Modo auto-edits: edições são aplicadas automaticamente; `rm` pede confirmação; `rm -r`, `git reset --hard`, `git clean` e force push estão bloqueados.',
     )
   }
-  const writes = args.mode !== 'plan' && provider === 'claude'
   if (writes && args.workspace) restricoes.push(...workspaceLines(args.workspace))
 
   const reporte = [
