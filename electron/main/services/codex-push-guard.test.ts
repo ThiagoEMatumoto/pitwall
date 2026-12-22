@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Git real, com um remoto em disco: quem diz para onde o push foi é ele.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -88,6 +88,9 @@ it.each<[string, () => void]>([
   ['pushurl', () => config('remote.origin.pushurl', '/outro.git')],
   ['pushInsteadOf', () => config(`url./outro.git.pushInsteadOf`, origin)],
   ['duas urls', () => void git(repo, 'config', '--add', 'remote.origin.url', '/outro.git')],
+  ['push.followTags', () => config('push.followTags', 'true')],
+  ['push.followTags sem valor', () => appendFileSync(join(repo, '.git/config'), '[push]\n\tfollowTags\n')],
+  ['push.recurseSubmodules', () => config('push.recurseSubmodules', 'on-demand')],
   ['mirror', () => config('remote.origin.mirror', 'true')],
   ['origin removido', () => void git(repo, 'remote', 'remove', 'origin')],
   ['branch que aponta para main', () => void git(repo, 'symbolic-ref', 'refs/heads/child/x', 'refs/heads/main')],
@@ -96,6 +99,11 @@ it.each<[string, () => void]>([
   change()
   expect(await pushRisk(named, repo, env)).toMatch(/mesma branch/)
   expect(await pushRisk(explicit, repo, env)).toMatch(/mesma branch/)
+})
+
+it('push.followTags desligado não atrapalha', async () => {
+  config('push.followTags', 'false')
+  expect(await pushRisk(named, repo, env)).toBeNull()
 })
 
 it('pergunta quando a branch não existe, e não confere nada sem push', async () => {
