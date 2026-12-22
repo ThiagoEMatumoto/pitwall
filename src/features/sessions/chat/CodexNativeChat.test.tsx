@@ -45,9 +45,17 @@ vi.mock('../useSession', () => ({
   },
 }))
 vi.mock('../BatonDialog', () => ({ BatonDialog: () => null }))
+vi.mock('@/features/handoffs/AdoptSessionDialog', () => ({
+  AdoptSessionDialog: ({ open, codex }: { open: boolean; codex?: boolean }) =>
+    open ? <p>adotar {codex ? 'codex' : 'claude'}</p> : null,
+}))
 vi.mock('../SessionHeader', () => ({
-  SessionHeader: ({ onToggleMode }: { onToggleMode?: () => void }) =>
-    onToggleMode ? <button>Terminal</button> : null,
+  SessionHeader: (props: { onToggleMode?: () => void; onAdopt?: () => void }) => (
+    <>
+      {props.onToggleMode && <button>Terminal</button>}
+      {props.onAdopt && <button onClick={props.onAdopt}>Tornar sessão filha</button>}
+    </>
+  ),
 }))
 import { Terminal } from '../Terminal'
 
@@ -222,6 +230,13 @@ it('disables stale approval actions on a read failure and keeps messages on exit
   expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
   expect(screen.queryByTestId('codex-approval')).toBeNull()
   expect(screen.getByRole('log')).toHaveTextContent('Olá')
+})
+
+it('offers to turn an idle session into a child', async () => {
+  render(pane())
+  await screen.findByText('Olá')
+  fireEvent.click(screen.getByText('Tornar sessão filha'))
+  expect(screen.getByText('adotar codex')).toBeInTheDocument()
 })
 
 it('records in the conversation what Pitwall decided by itself', async () => {

@@ -22,12 +22,21 @@ interface Props {
   // Sessão candidata a filha (sessions.id) e como ela aparece hoje na UI.
   sessionId: string
   displayTitle: string
+  // Sessão do Codex: volta em modo leitura, e o usuário precisa saber antes.
+  codex?: boolean
   // Chamado só depois da adoção dar certo — é aqui que o caller fecha a pane (a
   // sessão passa a viver no painel da equipe).
   onAdopted?: (result: AdoptedSession) => void
 }
 
-export function AdoptSessionDialog({ open, onClose, sessionId, displayTitle, onAdopted }: Props) {
+export function AdoptSessionDialog({
+  open,
+  onClose,
+  sessionId,
+  displayTitle,
+  codex = false,
+  onAdopted,
+}: Props) {
   const [motherSessionId, setMotherSessionId] = useState<string | null>(null)
   const [task, setTask] = useState('')
   const [busy, setBusy] = useState(false)
@@ -101,7 +110,7 @@ export function AdoptSessionDialog({ open, onClose, sessionId, displayTitle, onA
               <span className="text-[var(--color-text)]">
                 um turno em andamento se perde (o que estiver rodando agora é interrompido)
               </span>
-              .
+              .{codex && ' No Codex, ela volta em modo leitura: investiga, mas não edita arquivos.'}
             </div>
           </div>
         </div>

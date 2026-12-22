@@ -44,6 +44,7 @@ import { registerSessionIpc, resumeChild, spawnSession } from './sessions'
 import * as handoffStore from '../services/handoff-store'
 import { nativeSessions, nativeCodex } from '../services/codex-native'
 import { ptyManager } from '../services/pty-manager'
+import { adoptSession } from '../services/handoff/adopt'
 import { resumeSweptChildren } from '../services/handoff/boot-resume'
 import { childLink, relinkChild } from '../services/handoff/relink'
 import { markBatonReady } from '../services/baton/readiness'
@@ -310,5 +311,58 @@ describe('retomada da filha Codex', () => {
     expect(relinked.childSessionId).not.toBe(child.id)
     expect(handoffStore.childAlias(relinked.childSessionId)).toBe('impl-x')
     expect(stub.calls('thread/resume')).toHaveLength(1)
+  })
+})
+
+describe('adoção de uma sessão Codex aberta à mão', () => {
+  async function openByHand(prompt?: string) {
+    const session = spawnSession({
+      repoId: 'r1',
+      provider: 'codex',
+      codexNative: true,
+      permissionMode: 'default',
+      name: 'minha sessão',
+      initialPrompt: prompt,
+    })
+    await nativeSessions.get(session.id)!.ready
+    return session.id
+  }
+  const adopt = (sessionId: string, mode?: 'auto-edits') =>
+    adoptSession({ sessionId, motherSessionId: 'mae', task: 'revisar o parser', mode })
+  const handoffs = () => seam.db.prepare('SELECT id FROM handoffs').all()
+
+  it('relança a mesma conversa como filha de leitura, com o kickoff da adoção', async () => {
+    const id = await openByHand('oi')
+    const adopted = await adopt(id)
+    expect(ptyManager.isRunning(id)).toBe(false)
+    expect(adopted.handoff).toMatchObject({
+      status: 'running',
+      mode: 'plan',
+      childSessionId: adopted.childSessionId,
+    })
+    expect(handoffStore.workDirOf(adopted.handoff.id)).toBe(repoDir)
+    expect(handoffStore.childAlias(adopted.childSessionId)).toBe(adopted.alias)
+    expect(stub.calls('thread/resume')[0].params).toMatchObject({
+      threadId: threadOf(id),
+      sandbox: 'read-only',
+    })
+    const kickoff = stub.calls('turn/start').at(-1)!.params.input![0].text
+    expect(kickoff).toContain(adopted.alias)
+    expect(kickoff).toContain('handoff_ask')
+    expect(kickoff).not.toContain('SendMessage')
+  })
+
+  it('sem nenhum turno recusa e deixa a sessão viva', async () => {
+    const id = await openByHand()
+    await expect(adopt(id)).rejects.toThrow(/nenhum turno/)
+    expect(ptyManager.isRunning(id)).toBe(true)
+    expect(handoffs()).toEqual([])
+  })
+
+  it('edição num checkout compartilhado recusa antes de encerrar', async () => {
+    const id = await openByHand('oi')
+    await expect(adopt(id, 'auto-edits')).rejects.toThrow(/worktree próprio/)
+    expect(ptyManager.isRunning(id)).toBe(true)
+    expect(handoffs()).toEqual([])
   })
 })

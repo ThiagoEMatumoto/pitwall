@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { CodexNativeState } from '../../../../shared/codex-native'
+import { AdoptSessionDialog } from '@/features/handoffs/AdoptSessionDialog'
 import { endSessionAsked, useIsLinkedChild } from '@/features/handoffs/end-child'
 import { fmtTokens, fmtInt } from '@/features/overview/usage-format'
 import { sessionsApi } from '@/lib/ipc'
@@ -88,6 +89,7 @@ export function CodexNativeChat({
   const { state, failed } = useCodexState(id)
   const [title, setTitle] = useState(session.title)
   const [batonOpen, setBatonOpen] = useState(false)
+  const [adoptOpen, setAdoptOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const linkedChild = useIsLinkedChild(id)
@@ -174,11 +176,20 @@ export function CodexNativeChat({
           onEndSession={() => endSessionAsked(id)}
           linkedChild={linkedChild}
           onPassBaton={idle ? () => setBatonOpen(true) : undefined}
+          onAdopt={idle && !linkedChild ? () => setAdoptOpen(true) : undefined}
           feature={feature}
           sessionId={id}
           repoId={session.repoId}
         />
       )}
+      <AdoptSessionDialog
+        open={adoptOpen}
+        onClose={() => setAdoptOpen(false)}
+        sessionId={id}
+        displayTitle={title || repoLabel}
+        codex
+        onAdopted={() => onClose()}
+      />
       {batonOpen && (
         <BatonDialog
           open

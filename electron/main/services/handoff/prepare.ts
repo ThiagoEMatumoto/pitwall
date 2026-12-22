@@ -39,6 +39,8 @@ export interface PrepareHandoffInput {
   // branch protegida (child-worktree.ts). Só a criação manual liga: a adoção
   // relança a sessão no cwd que ela já tinha.
   autoWorktree?: boolean
+  // Pasta em que a filha já trabalha (adoção). Ausente = a do repo ou da feature.
+  workDir?: string
 }
 
 export interface PreparedHandoff {
@@ -143,7 +145,7 @@ export function prepareHandoff(input: PrepareHandoffInput): PreparedHandoff {
         contextJson: input.context ? JSON.stringify(input.context) : null,
         composedPrompt,
         mode,
-        workDir: workspace?.workDir,
+        workDir: input.workDir ?? workspace?.workDir,
         // Quem chama já spawna a filha (dispatchHandoffChild / relance da adoção).
         // Nascer 'pending' fazia o useHandoffs (gate desligado) aprovar e spawnar
         // OUTRA filha em paralelo: "Nova filha" no mapa subia duas sessões.

@@ -60,6 +60,13 @@ describe('AdoptSessionDialog', () => {
     expect(warning.textContent).toMatch(/turno em andamento se perde/)
   })
 
+  it('no Codex avisa que a filha volta em modo leitura', () => {
+    render(
+      <AdoptSessionDialog open onClose={vi.fn()} sessionId="s" displayTitle="x" codex />,
+    )
+    expect(screen.getByTestId('adopt-restart-warning').textContent).toMatch(/modo leitura/)
+  })
+
   it('confirmar sem mãe escolhida não dispara a adoção', () => {
     setup()
     fireEvent.change(screen.getByTestId('adopt-task'), { target: { value: 'arrumar o auth' } })
