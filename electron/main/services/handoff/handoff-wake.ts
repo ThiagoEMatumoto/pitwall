@@ -679,7 +679,7 @@ function recordSent(
           ? 'wake_failed'
           : // 'on-idle' não recusa por menu/attention (segura na fila); defensivo.
             'not_running'
-  insertRow({ wakeId: randomUUID(), handoffId, mother, reason, outcome, detail: sent.error })
+  insertRow({ wakeId: randomUUID(), handoffId, mother, reason, outcome, detail: sent.detail ?? sent.error })
 }
 
 // Na fila e sem hold: a mãe que é filha em needs_input só sai pelo handoff_wait.

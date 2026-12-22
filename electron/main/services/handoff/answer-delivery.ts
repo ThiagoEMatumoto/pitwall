@@ -167,7 +167,7 @@ async function deliverTo(
     mother: target,
     reason,
     outcome,
-    detail: sent.error,
+    detail: sent.detail ?? sent.error,
   })
   return report
 }
