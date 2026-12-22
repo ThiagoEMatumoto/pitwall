@@ -173,8 +173,13 @@ const clients: CodexNativeClient[] = []
 let repo: string
 beforeEach(() => {
   repo = realpathSync(mkdtempSync(join(tmpdir(), 'codex-client-')))
-  execFileSync('git', ['init', '-q', '-b', 'main', repo])
+  git('init', '-q', '-b', 'main')
+  git('commit', '-q', '--allow-empty', '-m', 'init')
+  git('branch', 'feat/x')
+  git('remote', 'add', 'origin', 'https://example.com/r.git')
 })
+const git = (...args: string[]) =>
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
 afterEach(() => rmSync(repo, { recursive: true, force: true }))
 function setup(command = process.execPath, denylist?: readonly string[]) {
   const onExit = vi.fn()
@@ -297,6 +302,15 @@ it('asks, with the reason, when the session could have written the hooks', async
   expect(JSON.stringify(client.state.messages)).not.toContain('38:')
   client.answer(client.state.approvals[0].id, 'accept')
   await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+})
+it('asks, with the reason, when the git configuration can send the push elsewhere', async () => {
+  git('config', 'push.default', 'upstream')
+  const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)
+  await client.start(editing)
+  await client.send('git add . && git push -u origin feat/x')
+  await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
+  expect(client.state.approvals[0].reason).toMatch(/mesma branch/)
+  expect(JSON.stringify(client.state.messages)).not.toContain('38:')
 })
 it('drops the hook check when the turn is interrupted meanwhile', async () => {
   const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)

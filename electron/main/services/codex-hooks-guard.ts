@@ -25,7 +25,7 @@ export interface HookSetup {
 
 // Só comandos que leem config, refs e objetos: não tocam no índice (fsmonitor), não
 // fazem diff (diff.external, textconv) e não buscam objeto na rede.
-async function git(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): Promise<string> {
+export async function git(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): Promise<string> {
   const { stdout } = await run('git', ['--no-pager', '-c', 'core.fsmonitor=false', ...args], {
     cwd,
     env: { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' },

@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { sep } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
-import { codexCommandPolicy } from './codex-approval-policy'
+import { codexCommandPolicy, codexPushRefs } from './codex-approval-policy'
+import { pushRisk } from './codex-push-guard'
 import { hookRisk, readHookSetup, type HookSetup } from './codex-hooks-guard'
 import type { CodexMessage } from '../../../shared/codex-chat'
 import type {
@@ -587,7 +588,8 @@ export class CodexNativeClient {
       !network &&
       isInside(cwd, this.opts.cwd)
     ) {
-      void this.acceptUnlessHooksChanged(requestId, itemId, view, cwd)
+      const commands = [string(p.command), string(item.command)]
+      void this.acceptUnlessRisky(requestId, itemId, view, cwd, commands)
       return
     }
     this.approvals.set(view.id, { requestId, itemId, view })
@@ -595,14 +597,19 @@ export class CodexNativeClient {
   }
 
   // Every accepted command can run hooks, `git add` included (post-index-change).
-  private async acceptUnlessHooksChanged(
+  // A push also depends on the repository configuration for its destination.
+  private async acceptUnlessRisky(
     requestId: RequestId,
     itemId: string,
     view: CodexApproval,
     cwd: string,
+    commands: string[],
   ) {
     this.checking.set(requestId, itemId)
-    const risk = await hookRisk(await this.hookSetup, cwd, this.opts.env)
+    const { env } = this.opts
+    const risk =
+      (await hookRisk(await this.hookSetup, cwd, env)) ??
+      (await pushRisk(commands.flatMap(codexPushRefs), cwd, env))
     // Resolved, interrupted or closed while git was running.
     if (!this.checking.delete(requestId) || this.interrupting) return
     if (risk) {
