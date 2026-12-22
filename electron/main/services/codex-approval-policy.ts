@@ -234,31 +234,28 @@ function acceptsCommand(words: string[], escaped: ReadonlySet<string>): boolean 
   )
 }
 
-// A linha que o shell vai rodar, sem o embrulho `zsh -lc '…'`.
-function unwrapped(command: string): ShellLine {
-  const line = parseShell(command)
-  const [first] = line.commands
-  if (
-    line.plain &&
-    line.commands.length === 1 &&
+// O comando sem o embrulho `zsh -lc '…'` que o Codex põe; sem ele, o próprio texto.
+export function codexShellScript(command: string): string {
+  const { plain, commands } = parseShell(command)
+  const [first] = commands
+  const wrapped =
+    plain &&
+    commands.length === 1 &&
     first.length === 3 &&
     TRUSTED_SHELL.test(first[0]) &&
     /^-l?c$/.test(first[1])
-  ) {
-    return parseShell(first[2])
-  }
-  return line
+  return wrapped ? first[2] : command
 }
 
 function acceptsLine(command: string): boolean {
-  const { plain, commands, escaped } = unwrapped(command)
+  const { plain, commands, escaped } = parseShell(codexShellScript(command))
   return plain && commands.every((words) => acceptsCommand(words, escaped))
 }
 
 // O que os pushes de uma linha aceita publicam. O texto não basta para o destino: a
 // configuração do repositório também conta (codex-push-guard).
 export function codexPushRefs(command: string): CodexPushRef[] {
-  return unwrapped(command).commands.flatMap(([program, action, ...args]) => {
+  return parseShell(codexShellScript(command)).commands.flatMap(([program, action, ...args]) => {
     if (program !== 'git' || action !== 'push') return []
     const [, ref] = args.filter((arg) => !arg.startsWith('-'))
     return sameBranch(ref ?? '') ?? []

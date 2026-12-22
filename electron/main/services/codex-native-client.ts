@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { sep } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
-import { codexCommandPolicy, codexPushRefs } from './codex-approval-policy'
+import { codexCommandPolicy, codexPushRefs, codexShellScript } from './codex-approval-policy'
 import { pushRisk } from './codex-push-guard'
 import { hookRisk, readHookSetup, type HookSetup } from './codex-hooks-guard'
 import type { CodexMessage } from '../../../shared/codex-chat'
@@ -621,7 +621,7 @@ export class CodexNativeClient {
       this.write({ id: requestId, result: { decision: 'accept' } })
       this.record('notice:' + randomUUID(), {
         role: 'notice',
-        text: 'Permitido automaticamente pelo Pitwall: ' + view.detail,
+        text: 'Permitido automaticamente pelo Pitwall: ' + codexShellScript(view.detail),
       })
     }
     this.update()
@@ -633,7 +633,7 @@ export class CodexNativeClient {
     const verdict = (command: string) => codexCommandPolicy(command, this.opts.denylist)
     const commands = [string(p.command), string(item.command)].filter(Boolean)
     const actions = list(p.commandActions).map((action) => string(object(action).command))
-    const denied = [...actions, ...commands].find((command) => verdict(command) === 'decline')
+    const denied = [...commands, ...actions].find((command) => verdict(command) === 'decline')
     if (denied !== undefined) return { verdict: 'decline' as const, command: denied }
     const accepted = commands.length > 0 && commands.every((c) => verdict(c) === 'accept')
     return { verdict: accepted ? ('accept' as const) : ('ask' as const) }

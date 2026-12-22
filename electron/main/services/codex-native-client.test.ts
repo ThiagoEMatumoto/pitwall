@@ -267,7 +267,7 @@ it('refuses destructive commands of a handoff child by itself and leaves the res
   expect(merge.detail).toBe("/usr/bin/zsh -lc 'git merge x'")
   expect(client.state.status).toBe('waiting')
   expect(client.state.messages.filter((m) => m.role === 'notice')).toEqual([
-    { role: 'notice', text: expect.stringMatching(/recusado.*git push -f origin x/) },
+    { role: 'notice', text: expect.stringMatching(/recusado.*zsh -lc '.*git push -f origin x'/) },
     { role: 'notice', text: expect.stringMatching(/recusado.*rm -rf \*\*\*/) },
   ])
   expect(JSON.stringify(client.state)).not.toContain('SECRET')
@@ -287,7 +287,7 @@ it.each([undefined, DESTRUCTIVE_DENYLIST])(
     expect(JSON.stringify(client.state.messages)).toContain('38:\\"accept\\"')
     expect(client.state.messages).toContainEqual({
       role: 'notice',
-      text: "Permitido automaticamente pelo Pitwall: /usr/bin/zsh -lc 'git push -u origin feat/x'",
+      text: 'Permitido automaticamente pelo Pitwall: git push -u origin feat/x',
     })
   },
 )
@@ -309,7 +309,10 @@ it('asks, with the reason, when the git configuration can send the push elsewher
   await client.start(editing)
   await client.send('git add . && git push -u origin feat/x')
   await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
-  expect(client.state.approvals[0].reason).toMatch(/mesma branch/)
+  expect(client.state.approvals[0]).toMatchObject({
+    reason: expect.stringMatching(/mesma branch/),
+    detail: "/usr/bin/zsh -lc 'git add . && git push -u origin feat/x'",
+  })
   expect(JSON.stringify(client.state.messages)).not.toContain('38:')
 })
 it('drops the hook check when the turn is interrupted meanwhile', async () => {

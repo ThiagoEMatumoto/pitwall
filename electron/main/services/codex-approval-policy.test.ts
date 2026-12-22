@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { codexCommandPolicy, codexPushRefs, parseShell } from './codex-approval-policy'
+import { codexCommandPolicy, codexPushRefs, codexShellScript, parseShell } from './codex-approval-policy'
 import { DESTRUCTIVE_DENYLIST } from './spawn-flags'
 
 const child = (command: string) => codexCommandPolicy(command, DESTRUCTIVE_DENYLIST)
@@ -216,6 +216,14 @@ describe('codexCommandPolicy', () => {
     expect(child(command)).toBe('decline')
     expect(plain(command)).toBe('ask')
   })
+})
+
+it('mostra o comando sem o embrulho do shell', () => {
+  expect(codexShellScript('/bin/bash -lc "git add entrega.txt"')).toBe('git add entrega.txt')
+  expect(codexShellScript('/usr/bin/zsh -lc "git commit -m \\"feat: x\\""')).toBe(
+    'git commit -m "feat: x"',
+  )
+  expect(codexShellScript('git add a')).toBe('git add a')
 })
 
 it('lista as branches que os pushes da linha publicam', () => {
