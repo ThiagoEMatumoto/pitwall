@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, SquareTerminal } from 'lucide-react'
 import type { CodexMessage } from '../../../../shared/codex-chat'
+import type { CodexNativeMessage } from '../../../../shared/codex-native'
 import type { LiveSessionInfo } from '../../../../shared/types/ipc'
 import { Icon } from '@/components/ui/Icon'
 import { sessionsApi } from '@/lib/ipc'
@@ -99,7 +100,7 @@ export function CodexMessages({
   paused,
   hint,
 }: {
-  messages: CodexMessage[] | null
+  messages: CodexNativeMessage[] | null
   paused?: boolean
   hint: string
 }) {
@@ -128,9 +129,19 @@ export function CodexMessages({
             data-testid="chat-rows"
             className="mx-auto flex w-full min-w-0 max-w-[780px] flex-col gap-g4 px-g2 @xs/chatpane:px-g5 @container/chat"
           >
-            {messages.map((message, index) => (
-              <MessageBubble key={index} role={message.role} text={message.text} />
-            ))}
+            {messages.map((message, index) =>
+              message.role === 'notice' ? (
+                <p
+                  key={index}
+                  data-testid="codex-notice"
+                  className="whitespace-pre-wrap break-words text-caption text-text-dim"
+                >
+                  {message.text}
+                </p>
+              ) : (
+                <MessageBubble key={index} role={message.role} text={message.text} />
+              ),
+            )}
           </div>
         </div>
       ) : (

@@ -212,10 +212,18 @@ export function CodexNativeChat({
             className="max-h-[45%] overflow-y-auto border-t border-border bg-surface px-g3 py-g2 text-ui text-text"
           >
             <h3 className="font-medium">
-              {approval.kind === 'command'
-                ? 'Executar comando?'
-                : 'Permitir alterações em arquivos?'}
+              {approval.network
+                ? 'Permitir acesso à rede?'
+                : approval.kind === 'command'
+                  ? 'Executar comando?'
+                  : 'Permitir alterações em arquivos?'}
             </h3>
+            {approval.network && (
+              <p className="break-words">
+                Destino: <span className="break-all font-mono">{approval.network.host}</span>{' '}
+                <span className="text-text-dim">({approval.network.protocol})</span>
+              </p>
+            )}
             {approval.reason && <p className="break-words text-text-dim">{approval.reason}</p>}
             {approval.cwd && (
               <p className="break-all font-mono text-caption text-text-dim">{approval.cwd}</p>

@@ -1,9 +1,16 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
+import { sep } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
+import { codexCommandPolicy } from './codex-approval-policy'
 import type { CodexMessage } from '../../../shared/codex-chat'
-import type { CodexNativeState, CodexModel, CodexApproval } from '../../../shared/codex-native'
+import type {
+  CodexNativeState,
+  CodexNativeMessage,
+  CodexModel,
+  CodexApproval,
+} from '../../../shared/codex-native'
 
 type Options = {
   version?: string
@@ -16,6 +23,8 @@ type Options = {
   onThread: (threadId: string) => void
   beforeSend?: (threadId: string) => void
   redact: (text: string) => string
+  // Handoff child: requests matching these rules are refused without asking.
+  denylist?: readonly string[]
 }
 type StartOptions = {
   threadId?: string
@@ -65,6 +74,16 @@ function sameDirectory(a: unknown, b: string): boolean {
   }
 }
 
+function isInside(path: string, root: string): boolean {
+  try {
+    const base = realpathSync(root)
+    const real = realpathSync(path)
+    return real === base || real.startsWith(base.endsWith(sep) ? base : base + sep)
+  } catch {
+    return false
+  }
+}
+
 function message(item: JsonObject): CodexMessage | null {
   if (item.type === 'agentMessage') {
     if (
@@ -95,13 +114,14 @@ export class CodexNativeClient {
   private readonly calls = new Map<number, Pending>()
   private readonly approvals = new Map<string, Approval>()
   private readonly items = new Map<string, JsonObject>()
-  private readonly messages = new Map<string, CodexMessage>()
+  private readonly messages = new Map<string, CodexNativeMessage>()
   private readonly streams = new Map<string, string>()
   private sequence = 0
   private handshake?: Promise<void>
   private threadId?: string
   private turnId?: string
   private effort?: string
+  private sandbox?: StartOptions['sandbox']
   private starting = false
   private sending = false
   private interrupting = false
@@ -317,6 +337,7 @@ export class CodexNativeClient {
       }
       this.threadId = id
       this.effort = effort
+      this.sandbox = sandbox
       this.state.model = this.opts.redact(string(result.model) || model || '').slice(0, 128) || null
       for (const turn of list(thread.turns).slice(-MAX_MESSAGES).map(object)) {
         const turnId = string(turn.id)
@@ -379,7 +400,10 @@ export class CodexNativeClient {
   private append(turnId: string, item: JsonObject) {
     const msg = message(item)
     if (!msg || !msg.text || !string(item.id)) return
-    const key = turnId + ':' + item.id
+    this.record(turnId + ':' + item.id, msg)
+  }
+
+  private record(key: string, msg: CodexNativeMessage) {
     this.messages.set(key, { role: msg.role, text: this.opts.redact(msg.text).slice(0, MAX_TEXT) })
     if (this.messages.size > MAX_MESSAGES) this.messages.delete(this.messages.keys().next().value!)
     this.state.messages = Array.from(this.messages.values())
@@ -464,6 +488,9 @@ export class CodexNativeClient {
       this.write({ id: requestId, error: { code: -32601, message: 'Unsupported request' } })
       return
     }
+    // "decline" refuses and lets the turn continue; "cancel" would interrupt it.
+    // availableDecisions only lists what a UI may offer (0.179 omits "decline"
+    // there), while the response schema always accepts it.
     const decline = () => this.write({ id: requestId, result: { decision: 'decline' } })
     const itemId = string(p.itemId)
     const item = this.items.get(itemId)
@@ -478,11 +505,20 @@ export class CodexNativeClient {
     )
       return decline()
 
-    // A server may ask for session-wide grants or approval for network/stdio.
+    const policy = command ? this.policyFor(p, item) : null
+    if (policy?.verdict === 'decline') {
+      this.record('notice:' + randomUUID(), {
+        role: 'notice',
+        text: 'Comando destrutivo recusado pelo Pitwall: ' + stripUnsafeDisplay(policy.command),
+      })
+      this.update()
+      return decline()
+    }
+
+    // A server may ask for session-wide grants or approval for stdio.
     // The one-shot command/file UI cannot describe those requests accurately.
     if (
       p.grantRoot != null ||
-      p.networkApprovalContext != null ||
       p.additionalPermissions != null ||
       (Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('accept')) ||
       (p.kind != null && p.kind !== 'command')
@@ -500,18 +536,44 @@ export class CodexNativeClient {
             return [string(action.type), file, string(diff)].filter(Boolean).join('\n')
           })
           .join('\n\n')
+    const { host, protocol } = object(p.networkApprovalContext)
+    const network =
+      p.networkApprovalContext == null
+        ? undefined
+        : { host: string(host), protocol: string(protocol) }
+    // Without a destination there is nothing for the user to judge.
+    if (network && (!network.host || !network.protocol)) return decline()
+    const shown = network ? `${network.protocol} ${network.host}` : ''
+    if (shown.length > 512) return decline()
     const cwd = string(p.cwd) || string(item.cwd) || this.opts.cwd
     if (!detail.trim() || detail.length > MAX_APPROVAL || cwd.length > 4096) return decline()
     // Never offer one-click approval for a different action than the one displayed.
     if (
       stripUnsafeDisplay(detail) !== detail ||
       stripUnsafeDisplay(cwd) !== cwd ||
+      stripUnsafeDisplay(shown) !== shown ||
+      this.opts.redact(shown) !== shown ||
       this.opts.redact(detail) !== detail ||
       this.opts.redact(cwd) !== cwd
     ) {
       this.state.error = 'Pedido recusado porque havia dados ocultos na ação ou na pasta.'
       this.update()
       return decline()
+    }
+    if (
+      policy?.verdict === 'accept' &&
+      this.sandbox === 'workspace-write' &&
+      !network &&
+      isInside(cwd, this.opts.cwd)
+    ) {
+      // Plain "accept": never the amendment, which would store a permanent rule.
+      this.write({ id: requestId, result: { decision: 'accept' } })
+      this.record('notice:' + randomUUID(), {
+        role: 'notice',
+        text: 'Permitido automaticamente pelo Pitwall: ' + detail,
+      })
+      this.update()
+      return
     }
     const id = randomUUID()
     const view: CodexApproval = {
@@ -520,9 +582,22 @@ export class CodexNativeClient {
       detail,
       reason: this.opts.redact(string(p.reason)).slice(0, 2048) || null,
       cwd,
+      ...(network ? { network } : {}),
     }
     this.approvals.set(id, { requestId, itemId, view })
     this.update()
+  }
+
+  // commandActions is a best-effort view of the same command: it can refuse a
+  // request, but only the command that will run can get it accepted.
+  private policyFor(p: JsonObject, item: JsonObject) {
+    const verdict = (command: string) => codexCommandPolicy(command, this.opts.denylist)
+    const commands = [string(p.command), string(item.command)].filter(Boolean)
+    const actions = list(p.commandActions).map((action) => string(object(action).command))
+    const denied = [...actions, ...commands].find((command) => verdict(command) === 'decline')
+    if (denied !== undefined) return { verdict: 'decline' as const, command: denied }
+    const accepted = commands.length > 0 && commands.every((c) => verdict(c) === 'accept')
+    return { verdict: accepted ? ('accept' as const) : ('ask' as const) }
   }
 
   answer(id: string, decision: 'accept' | 'decline') {

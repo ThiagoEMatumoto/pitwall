@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
 import { CodexNativeClient } from './codex-native-client'
+import { DESTRUCTIVE_DENYLIST } from './spawn-flags'
 
 // A real stdio pipe, with the non-experimental v2 envelopes from codex-cli 0.179.
 const stub = `
@@ -27,14 +28,14 @@ rl.on('line', line => {
     data:[{id:'m',model:'m',displayName:'Model',supportedReasoningEfforts:[{reasoningEffort:'low'}],defaultReasoningEffort:'low'}]
   })
   if (method === 'thread/start' || method === 'thread/resume') {
-    if (p.approvalPolicy !== 'on-request' || p.approvalsReviewer !== 'user' || p.sandbox !== 'read-only') process.exit(4)
+    if (p.approvalPolicy !== 'on-request' || p.approvalsReviewer !== 'user') process.exit(4)
     const history = [
       {type:'userMessage',id:'u',content:[{type:'text',text:'Earlier'}]},
       {type:'reasoning',id:'r',summary:['internal']},
       {type:'agentMessage',id:'a',text:'Hidden SECRET'},
     ]
     const cwd = p.model === 'wrong-cwd' ? '/missing-folder' : p.cwd
-    const sandbox = {type:p.model === 'unsafe' ? 'dangerFullAccess' : 'readOnly'}
+    const sandbox = {type:p.model === 'unsafe' ? 'dangerFullAccess' : p.sandbox === 'read-only' ? 'readOnly' : 'workspaceWrite'}
     return reply({cwd,sandbox,approvalPolicy:p.approvalPolicy,approvalsReviewer:p.approvalsReviewer,model:p.model,thread:{id:threadId,turns:p.threadId ? [{id:'v0',items:history,status:'completed'}] : []}})
   }
   if (method === 'turn/start') {
@@ -77,6 +78,48 @@ rl.on('line', line => {
       approval(22,'commandExecution',{itemId:'missing',command:'ls'})
       approval(23,'permissions',{itemId:'p'})
     }
+    // Shape observed with codex-cli 0.179: shell-wrapped, and no "decline" on offer.
+    const offered = command => ({
+      kind:'command',environmentId:null,command:"/usr/bin/zsh -lc '"+command+"'",
+      commandActions:[{type:'unknown',command}],
+      availableDecisions:['accept',{acceptWithExecpolicyAmendment:{execpolicy_amendment:command.split(' ')}},'cancel'],
+    })
+    if (text === 'destructive') {
+      item('commandExecution','push',{command:"/usr/bin/zsh -lc 'git add . && git push -f origin x'",cwd:'/repo'})
+      approval(31,'commandExecution',{itemId:'push',...offered('git add . && git push -f origin x')})
+      item('commandExecution','other',{command:'ls',cwd:'/repo'})
+      approval(32,'commandExecution',{itemId:'other',...offered('ls'),commandActions:[{type:'unknown',command:'rm -rf SECRET'}]})
+      approval(33,'commandExecution',{itemId:'other',...offered('git merge x')})
+    }
+    if (text.startsWith('git ')) {
+      const wrapped = "/usr/bin/zsh -lc '"+text+"'"
+      item('commandExecution','auto',{command:wrapped,cwd:process.cwd()})
+      approval(38,'commandExecution',{itemId:'auto',...offered(text),cwd:process.cwd()})
+    }
+    if (text === 'outside') {
+      item('commandExecution','auto',{command:'git add .',cwd:'/'})
+      approval(38,'commandExecution',{itemId:'auto',command:'git add .',cwd:'/'})
+    }
+    if (text === 'push network') {
+      const command = 'git push origin feat/x', cwd = process.cwd()
+      item('commandExecution','auto',{command,cwd})
+      approval(38,'commandExecution',{itemId:'auto',command,cwd,networkApprovalContext:{host:'github.com',protocol:'https'}})
+    }
+    if (text === 'mismatch') {
+      const cwd = process.cwd()
+      item('commandExecution','auto',{command:'curl x',cwd})
+      approval(38,'commandExecution',{itemId:'auto',command:'git add .',cwd})
+    }
+    if (text === 'network') {
+      item('commandExecution','fetch',{command:'curl https://api.example.com',cwd:'/repo'})
+      approval(34,'commandExecution',{itemId:'fetch',command:null,networkApprovalContext:{host:'SECRET.example.com',protocol:'https'}})
+      approval(35,'commandExecution',{itemId:'fetch',command:null,networkApprovalContext:{protocol:'https'}})
+      approval(36,'commandExecution',{itemId:'fetch',command:null,networkApprovalContext:{host:'api.example.com',protocol:'https'}})
+    }
+    if (text === 'grants') {
+      item('commandExecution','grant',{command:'ls',cwd:'/repo'})
+      approval(37,'commandExecution',{itemId:'grant',grantRoot:'/repo'})
+    }
     if (text === 'cancel') {
       item('commandExecution','x',{command:'ls',cwd:'/repo'})
       approval(24,'commandExecution',{itemId:'x',command:'ls'})
@@ -96,6 +139,18 @@ rl.on('line', line => {
     if (id === 29) done()
     return
   }
+  if ([31,32,34,35].includes(id)) {
+    if (result?.decision !== 'decline') process.exit(10)
+    return
+  }
+  if (id === 33 || id === 36 || id === 38) {
+    event('item/agentMessage/delta',{itemId:'a1',delta:' '+id+':'+JSON.stringify(result.decision)})
+    return done()
+  }
+  if (id === 37) {
+    if (result?.decision !== 'decline') process.exit(11)
+    return done()
+  }
   if (id === 11 && result.decision === 'accept') return
   if (id === 'req-file' && result.decision === 'decline') {
     event('item/completed',{item:{type:'agentMessage',id:'a1',text:'Final SECRET'}})
@@ -111,7 +166,7 @@ rl.on('line', line => {
 `
 
 const clients: CodexNativeClient[] = []
-function setup(command = process.execPath) {
+function setup(command = process.execPath, denylist?: readonly string[]) {
   const onExit = vi.fn()
   const onThread = vi.fn()
   const client = new CodexNativeClient({
@@ -122,6 +177,7 @@ function setup(command = process.execPath) {
     onExit,
     onThread,
     onChange: () => {},
+    denylist,
     redact: (text) => text.replaceAll('SECRET', '***'),
   })
   clients.push(client)
@@ -187,7 +243,79 @@ it('declines actions automatically when any command, path or change is hidden', 
   expect(JSON.stringify(client.state)).not.toContain('SECRET')
 })
 
-it.each(['unsupported', 'cancel'])('does not leave %s approvals actionable', async (text) => {
+it('refuses destructive commands of a handoff child by itself and leaves the rest to the user', async () => {
+  const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)
+  await client.start(options)
+  await client.send('destructive')
+  await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
+  const [merge] = client.state.approvals
+  expect(merge.detail).toBe("/usr/bin/zsh -lc 'git merge x'")
+  expect(client.state.status).toBe('waiting')
+  expect(client.state.messages.filter((m) => m.role === 'notice')).toEqual([
+    { role: 'notice', text: expect.stringMatching(/recusado.*git push -f origin x/) },
+    { role: 'notice', text: expect.stringMatching(/recusado.*rm -rf \*\*\*/) },
+  ])
+  expect(JSON.stringify(client.state)).not.toContain('SECRET')
+  client.answer(merge.id, 'decline')
+  await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+  expect(JSON.stringify(client.state.messages)).toContain('33:\\"decline')
+})
+const editing = { ...options, sandbox: 'workspace-write' } as const
+it.each([undefined, DESTRUCTIVE_DENYLIST])(
+  'accepts a safe push once, on the record, with denylist %s',
+  async (denylist) => {
+    const { client } = setup(undefined, denylist)
+    await client.start(editing)
+    await client.send('git push -u origin feat/x')
+    await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+    expect(client.state.approvals).toEqual([])
+    expect(JSON.stringify(client.state.messages)).toContain('38:\\"accept\\"')
+    expect(client.state.messages).toContainEqual({
+      role: 'notice',
+      text: "Permitido automaticamente pelo Pitwall: /usr/bin/zsh -lc 'git push -u origin feat/x'",
+    })
+  },
+)
+it.each(['outside', 'push network', 'mismatch', 'git merge feat/x'])(
+  'leaves %s to the user',
+  async (text) => {
+    const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)
+    await client.start(editing)
+    await client.send(text)
+    await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
+    expect(client.state.messages.some((m) => m.role === 'notice')).toBe(false)
+  },
+)
+it('never accepts a git write by itself in a read-only session', async () => {
+  const { client } = setup()
+  await client.start(options)
+  await client.send('git add b.txt')
+  await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
+})
+it('asks the user about destructive commands outside of a handoff', async () => {
+  const { client } = setup()
+  await client.start(options)
+  await client.send('destructive')
+  await vi.waitFor(() => expect(client.state.approvals).toHaveLength(3))
+  expect(client.state.error).toBeNull()
+})
+it('shows the host of a network request and approves it only once', async () => {
+  const { client } = setup(undefined, DESTRUCTIVE_DENYLIST)
+  await client.start(options)
+  await client.send('network')
+  await vi.waitFor(() => expect(client.state.approvals).toHaveLength(1))
+  const [request] = client.state.approvals
+  expect(request).toMatchObject({
+    kind: 'command',
+    detail: 'curl https://api.example.com',
+    network: { host: 'api.example.com', protocol: 'https' },
+  })
+  client.answer(request.id, 'accept')
+  await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+  expect(JSON.stringify(client.state.messages)).toContain('36:\\"accept')
+})
+
+it.each(['unsupported', 'grants', 'cancel'])('does not leave %s approvals actionable', async (text) => {
   const { client } = setup()
   await client.start(options)
   await client.send(text)
