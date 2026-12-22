@@ -1888,7 +1888,10 @@ export function registerSessionIpc(): void {
     return resumed instanceof Promise ? resumed.then(woken) : woken(resumed)
   })
   // A mãe acorda pelo MCP (handoff_message), sem aba: a filha volta em 2º plano.
-  setWakeHandoffChild((id) => resumeHandoffChild(id).session)
+  setWakeHandoffChild((id) => {
+    const resumed = resumeChild(id)
+    return resumed instanceof Promise ? resumed.then((r) => r.session) : resumed.session
+  })
 
   ipcMain.handle('sessions:list-by-repo', async (_e, repoId: string): Promise<SessionSummary[]> => {
     const db = getDb()

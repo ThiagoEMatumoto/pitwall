@@ -1372,9 +1372,12 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           }
           // Dormindo = concluída que hibernou. Com a PTY ainda viva (o /exit não
           // saiu) não há o que acordar, e um segundo processo escreveria no mesmo
-          // transcript.
+          // transcript. A filha Codex não hiberna: concluída sem processo (app
+          // reaberto) é o sono dela.
           if (
-            handoff.childAsleep &&
+            (handoff.childAsleep ||
+              (handoff.status === 'done' &&
+                sessionProvider(handoff.childSessionId) === 'codex')) &&
             handoff.childSessionId &&
             !ptyManager.isRunning(handoff.childSessionId)
           ) {

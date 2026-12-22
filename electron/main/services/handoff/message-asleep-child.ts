@@ -7,6 +7,7 @@
 // handoff_report dela agora seria um reportDuplicate que não acorda ninguém, por
 // isso o texto entregue diz a ela como responder. Com Codex numa das pontas não há
 // SendMessage: a mãe lê a resposta no lastText do handoff_result.
+import { nativeCodex } from '../codex-native'
 import { waitPtyReady } from '../dormant-panes'
 import * as handoffStore from '../handoff-store'
 import { sessionsHaveSendMessage } from '../session-provider'
@@ -71,7 +72,7 @@ async function wakeAndSend(
 ): Promise<AsleepChildDelivery> {
   let childSessionId: string
   try {
-    childSessionId = wakeHandoffChild(handoff.id).id
+    childSessionId = (await wakeHandoffChild(handoff.id)).id
   } catch (err) {
     throw new Error(
       `Não deu para acordar a filha do handoff ${handoff.id}: ${err instanceof Error ? err.message : String(err)}. Nada foi entregue.`,
@@ -86,10 +87,13 @@ async function wakeAndSend(
         : `A filha do handoff ${handoff.id} foi acordada, mas a mensagem não foi entregue (${why}).`,
     )
 
-  const ready = await waitPtyReady(childSessionId, {
-    isRunning: (id) => ptyManager.isRunning(id),
-    screen: (id) => (tuiMenuWatch.has(id) ? tuiMenuWatch.rescan(id) : Promise.resolve(null)),
-  })
+  // O Codex nativo não tem tela: quando o wake responde, a conversa já está aberta.
+  const ready = nativeCodex(childSessionId)
+    ? 'ready'
+    : await waitPtyReady(childSessionId, {
+        isRunning: (id) => ptyManager.isRunning(id),
+        screen: (id) => (tuiMenuWatch.has(id) ? tuiMenuWatch.rescan(id) : Promise.resolve(null)),
+      })
   if (ready === 'exited') throw undelivered('o processo dela saiu logo depois de subir', false)
   if (ready === 'timeout') throw undelivered('a TUI dela não ficou pronta a tempo', true)
 

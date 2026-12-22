@@ -359,6 +359,15 @@ describe('handoff_message para a filha concluída que dorme', () => {
     )
   })
 
+  it('filha Codex concluída sem processo acorda mesmo sem marca de hibernação', async () => {
+    getDb()
+      .prepare("UPDATE sessions SET provider = 'codex', hibernated_at = NULL WHERE id = ?")
+      .run(ASLEEP)
+    expect(handoffStore.get(handoffId)?.childAsleep).toBe(false)
+    expect(await message()).toMatchObject({ woke: true, delivered: true, status: 'done' })
+    expect(wake).toHaveBeenCalledOnce()
+  })
+
   it('o seed é uma filha dormindo de verdade: done, vinculada, sem processo', () => {
     expect(handoffStore.get(handoffId)).toMatchObject({
       status: 'done',

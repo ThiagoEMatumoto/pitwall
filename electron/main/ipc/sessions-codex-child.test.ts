@@ -14,6 +14,7 @@ const seam = vi.hoisted(() => ({
   db: null as unknown as import('better-sqlite3').Database,
   handlers: new Map<string, (event: unknown, ...args: never[]) => unknown>(),
   wakes: [] as unknown[][],
+  sent: [] as unknown[],
 }))
 vi.mock('../services/db', () => ({ getDb: () => seam.db, handoffsInterruptedAtOpen: () => [] }))
 vi.mock('../services/handoff/claude-trust', () => ({ preTrustClaudeDirs: () => true }))
@@ -34,6 +35,12 @@ vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: (
 vi.mock('../services/mcp/server', () => ({ getMcpRuntime: () => null }))
 vi.mock('../services/notify', () => ({ broadcast: () => {} }))
 vi.mock('../services/handoff/handoff-wake', () => ({
+  getWakeQueue: () => ({
+    send: (input: unknown) => {
+      seam.sent.push(input)
+      return Promise.resolve({ ok: true, delivered: true })
+    },
+  }),
   wakeMotherFor: (...args: unknown[]) => {
     seam.wakes.push(args)
     return Promise.resolve()
@@ -47,6 +54,7 @@ import { ptyManager } from '../services/pty-manager'
 import { adoptSession } from '../services/handoff/adopt'
 import { resumeSweptChildren } from '../services/handoff/boot-resume'
 import { childLink, relinkChild } from '../services/handoff/relink'
+import { messageAsleepChild } from '../services/handoff/message-asleep-child'
 import { markBatonReady } from '../services/baton/readiness'
 import { spawnHandoffChild } from '../services/handoff/spawn-child'
 import { ensureChildWorkspace } from '../services/handoff/child-worktree'
@@ -82,6 +90,7 @@ beforeEach(() => {
   db.prepare("INSERT INTO sessions (id,repo_id,status,started_at) VALUES ('mae','r1','running',1)").run()
   db.prepare("INSERT INTO app_prefs (key,value) VALUES ('codex_command',?)").run(stub.command)
   seam.wakes.length = 0
+  seam.sent.length = 0
   registerSessionIpc()
 })
 
@@ -295,6 +304,26 @@ describe('retomada da filha Codex', () => {
     await vi.waitFor(() => expect(handoffStore.get(h.id)?.childSessionId).toBe(woken.sessionId))
   })
 
+  it('mensagem da mãe acorda a que já entregou e segue pela fila, sem esperar tela', async () => {
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan')
+    await nativeSessions.get(child.id)!.ready
+    handoffStore.report(h.id, 'feito')
+    await stop(child.id)
+    const sent = await messageAsleepChild(handoffStore.get(h.id)!, 'e o caso Y?', 'mae')
+    expect(sent).toMatchObject({ childAlias: 'impl-x', delivered: true })
+    expect(ptyManager.isRunning(sent.childSessionId)).toBe(true)
+    expect(seam.sent).toEqual([
+      {
+        sessionId: sent.childSessionId,
+        text: expect.stringContaining('e o caso Y?'),
+        when: 'on-idle',
+        fromSessionId: 'mae',
+      },
+    ])
+    expect(handoffStore.get(h.id)?.status).toBe('done')
+  })
+
   it('re-vincular reinicia só a viva que subiu sem a trava de filha', async () => {
     const h = createHandoff('plan')
     const child = dispatch(h.id, 'plan')
@@ -346,6 +375,8 @@ describe('adoção de uma sessão Codex aberta à mão', () => {
       threadId: threadOf(id),
       sandbox: 'read-only',
     })
+    expect(adopted.handoff.composedPrompt).toContain('handoff_ask')
+    expect(adopted.handoff.composedPrompt).not.toContain('SendMessage')
     const kickoff = stub.calls('turn/start').at(-1)!.params.input![0].text
     expect(kickoff).toContain(adopted.alias)
     expect(kickoff).toContain('handoff_ask')
