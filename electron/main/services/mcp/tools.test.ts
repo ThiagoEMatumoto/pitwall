@@ -1038,12 +1038,12 @@ describe('mcp tools — session_handoff sem gate', () => {
             mode: 'auto-edits',
             provider: 'codex',
           })
-        const first = handoffStore.workDirOf(dispatch().handoffId)!
+        const first = handoffStore.workDirOf(dispatch().handoffId!)!
         expect(first.startsWith(join(repo, '.worktrees', 'child-'))).toBe(true)
         expect(spawned[0]).toMatchObject({ provider: 'codex', permissionMode: 'acceptEdits' })
         expect(spawned[0].systemPromptText).toContain(first)
         // Duas filhas Codex no mesmo repo não disputam a pasta.
-        expect(handoffStore.workDirOf(dispatch().handoffId)).not.toBe(first)
+        expect(handoffStore.workDirOf(dispatch().handoffId!)).not.toBe(first)
       } finally {
         rmSync(base, { recursive: true, force: true })
       }
