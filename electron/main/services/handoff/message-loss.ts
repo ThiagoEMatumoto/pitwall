@@ -28,6 +28,8 @@ const FINAL = {
   'session-gone': 'a sessão da filha encerrou',
   cancelled: 'foi descartada da fila',
   'app-restart': 'o Pitwall reiniciou antes de ela sair',
+  // Nem entrou na fila; o motivo específico vai em note.
+  refused: 'a entrega foi recusada',
 } as const
 
 export type ParkedReason = keyof typeof PARKED
@@ -64,7 +66,7 @@ export interface RecordedLoss {
 }
 
 // null = o item não era uma mensagem à filha (aviso à mãe, resposta a quem escalou).
-export function recordLoss(queueId: string, why: LossReason): RecordedLoss | null {
+export function recordLoss(queueId: string, why: LossReason, note?: string): RecordedLoss | null {
   const rows = getDb()
     .prepare(
       `SELECT handoff_id, event, detail FROM handoff_events
@@ -80,7 +82,7 @@ export function recordLoss(queueId: string, why: LossReason): RecordedLoss | nul
     handoffStore.recordEvent(
       queued.handoff_id,
       'message_undelivered',
-      JSON.stringify({ queueId, why }),
+      JSON.stringify({ queueId, why, note }),
     )
   }
   return { handoffId: queued.handoff_id, link: JSON.parse(queued.detail) as MessageLink, before }
@@ -96,7 +98,7 @@ interface Loss extends LostMessage {
 function losses(handoffId: string): Loss[] {
   const rows = getDb()
     .prepare(
-      `SELECT json_extract(u.detail, '$.why') AS why, u.at, q.detail AS link
+      `SELECT json_extract(u.detail, '$.why') AS why, json_extract(u.detail, '$.note') AS note, u.at, q.detail AS link
          FROM handoff_events u
          JOIN handoff_events q ON q.handoff_id = u.handoff_id AND q.event = 'message_queued'
           AND json_extract(q.detail, '$.queueId') = json_extract(u.detail, '$.queueId')
@@ -108,15 +110,15 @@ function losses(handoffId: string): Loss[] {
              WHERE later.handoff_id = u.handoff_id AND later.event = 'message_undelivered'
                AND json_extract(later.detail, '$.queueId') = json_extract(u.detail, '$.queueId')
                AND later.rowid > u.rowid)
-          AND (d.outcome IN ('expired', 'cancelled', 'not_running')
+          AND (d.outcome IN ('expired', 'cancelled', 'not_running', 'no_screen', 'wake_failed')
             OR (d.outcome = 'held' AND d.detail = json_extract(u.detail, '$.why')))
           AND (r.resolved_at IS NULL OR r.resolved_at <= u.at)
         ORDER BY u.at DESC, u.rowid DESC LIMIT ${SHOWN}`,
     )
-    .all(handoffId) as Array<{ why: LossReason; at: number; link: string }>
-  return rows.reverse().map(({ why, at, link }) => {
+    .all(handoffId) as Array<{ why: LossReason; note: string | null; at: number; link: string }>
+  return rows.reverse().map(({ why, note, at, link }) => {
     const { text, requestId, by } = JSON.parse(link) as MessageLink
-    const reason = isParked(why) ? PARKED[why] : FINAL[why]
+    const reason = note ?? (isParked(why) ? PARKED[why] : FINAL[why])
     return { text, requestId, reason, at, resend: !isParked(why), why, by }
   })
 }
@@ -155,5 +157,5 @@ function noticeLine(l: Loss): string {
       ? 'Ela não entra mais. Se o pedido estiver aberto em handoff_result, responda de novo por handoff_answer.'
       : 'Ela não entra mais: se ainda valer, reenvie por handoff_message.'
   const at = new Date(l.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  return `${what} não chegou à filha (${at}): ${l.reason}. ${next} Texto: "${text}"`
+  return `${what} não chegou à filha (${at}): ${l.reason.replace(/\.$/, '')}. ${next} Texto: "${text}"`
 }

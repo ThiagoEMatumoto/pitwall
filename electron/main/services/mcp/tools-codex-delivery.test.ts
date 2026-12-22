@@ -58,7 +58,7 @@ async function callAs(caller: string, name: string, args: unknown) {
 }
 
 // Terminal: conversa conhecida (ou não) e o que a CLI respondeu.
-const terminals = new Map<string, { submit: CliSubmit } | { refused: string } | { held: 'thread-ambiguous' }>()
+const terminals = new Map<string, { submit: CliSubmit; delay?: number } | { refused: string } | { held: 'thread-ambiguous' }>()
 let submitted: Array<{ id: string; text: string }> = []
 let proved: string[] = []
 let queue: PromptQueue
@@ -139,6 +139,7 @@ beforeEach(() => {
             threadId: `thread-${id}`,
             submit: async (text) => {
               submitted.push({ id, text })
+              if (t.delay) await new Promise((done) => setTimeout(done, t.delay))
               return t.submit
             },
           }
@@ -238,16 +239,32 @@ describe('handoff_answer para filha Codex', () => {
   it.each([
     ['sem conversa ainda', null],
     ['CLI com erro', { submit: 'rejected' as const }],
-  ])('Terminal %s: undelivered, com a resposta gravada', async (_name, terminal) => {
+  ])('Terminal %s: undelivered, e o pedido volta a ficar aberto', async (_name, terminal) => {
     if (terminal) terminals.set(CHILD, terminal)
     const handoffId = seed()
     const requestId = ask(handoffId)
     const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
     expect(res.delivery).toBe('undelivered')
-    expect(res.deliveryDetail).toMatch(/gravada/)
-    expect(res.requestStatus).toBe('answered')
-    expect(requestStore.get(requestId)?.answer).toBe('zod')
+    expect(res).toMatchObject({
+      status: 'needs_input',
+      requestStatus: 'open',
+      openRequestIds: [requestId],
+      deliveryDetail: expect.stringMatching(/voltou a ficar aberto/),
+    })
+    expect(requestStore.get(requestId)).toMatchObject({ status: 'open', answer: null })
+    expect(await callAs(MOTHER, 'handoff_result', { handoffId })).toMatchObject({
+      undelivered: [{ text: 'zod', requestId, resend: true }],
+    })
+    // A mãe leu a recusa no retorno: nada a acorda.
+    await vi.advanceTimersByTimeAsync(POLL_MS)
     expect(ledger()).toMatchObject([{ outcome: 'no_screen' }])
+
+    // Com o canal de volta, a mesma resposta sai.
+    terminals.set(CHILD, { submit: 'accepted' })
+    submitted = []
+    const again = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(again).toMatchObject({ requestStatus: 'answered', delivery: 'queued' })
+    expect(submitted.map((m) => m.id)).toEqual([CHILD])
   })
 
   it('CLI travou: undelivered e o ledger guarda a dúvida', async () => {
@@ -418,6 +435,41 @@ describe('mensagem da mãe que termina sem entrega', () => {
     return result.undelivered as Lost[] | undefined
   }
   const notices = () => submitted.filter((s) => s.id === MOTHER).map((s) => s.text)
+  // A CLI demora mais que a janela do retorno, e só então responde.
+  const slowAnswer = async (submit: CliSubmit, tool = 'handoff_answer') => {
+    terminals.set(MOTHER, { submit: 'accepted' })
+    terminals.set(CHILD, { submit, delay: 30_000 })
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const call = callAs(MOTHER, tool, { handoffId, requestId, text: 'zod' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await call).toMatchObject({ requestStatus: 'answered', delivery: 'queued' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    return { handoffId, requestId }
+  }
+
+  it.each(['handoff_answer', 'handoff_message'])(
+    '%s recusada depois do retorno: reabre o pedido e avisa a mãe uma vez',
+    async (tool) => {
+      const { handoffId, requestId } = await slowAnswer('rejected', tool)
+      expect(await lost(handoffId)).toMatchObject([
+        { text: 'zod', requestId, resend: true, reason: expect.stringMatching(/canal seguro/) },
+      ])
+      expect(requestStore.get(requestId)?.status).toBe('open')
+      expect(notices()).toEqual([expect.stringMatching(/reason="undelivered"[^]*zod/)])
+      proved = notices()
+      await vi.advanceTimersByTimeAsync(EXPIRE)
+      expect(notices()).toHaveLength(1)
+    },
+  )
+
+  it('sem confirmação depois do retorno: avisa sem mandar reenviar, e o pedido fica', async () => {
+    const { handoffId, requestId } = await slowAnswer('uncertain')
+    expect(await lost(handoffId)).toMatchObject([{ resend: false }])
+    expect(requestStore.get(requestId)?.status).toBe('answered')
+    expect(notices()).toEqual([expect.stringMatching(/[Nn]ão reenvie/)])
+  })
+
   const holdChild = () => {
     terminals.set(MOTHER, { submit: 'accepted' })
     terminals.set(CHILD, { held: 'thread-ambiguous' })

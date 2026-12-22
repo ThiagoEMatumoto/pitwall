@@ -993,7 +993,8 @@ function answerAsMother(
   }
   // Retry da mesma resposta: devolve o gravado sem entregar de novo à filha.
   const answered = resolved.request
-  const delivery = resolved.replayed ? null : deliverAnswer(answered)
+  let reads = true
+  const delivery = resolved.replayed ? null : deliverAnswer(answered, () => reads)
   const updated = handoffStore.get(args.handoffId)!
   notify.broadcast('handoff:updated', updated)
   if (updated.childSessionId) {
@@ -1014,29 +1015,42 @@ function answerAsMother(
       deliveryDetail: 'Este pedido já estava respondido: a resposta gravada não foi reenviada.',
     })
   }
-  return withinReportWindow(delivery).then((report) =>
-    ok({
-      ...result,
+  return withinReportWindow(delivery, () => (reads = false)).then((report) => {
+    if (report.delivery !== 'undelivered') return ok({ ...result, ...report })
+    // A recusa reabriu o pedido (answer-delivery): o estado de antes da entrega mentiria.
+    const requestStatus = requestStore.get(args.requestId)?.status ?? answered.status
+    const why =
+      requestStatus === 'open'
+        ? 'A resposta não chegou à filha e o pedido voltou a ficar aberto: responda de novo quando houver canal.'
+        : 'A resposta está gravada no pedido, mas a entrega à filha não se confirmou.'
+    return ok({
+      status: handoffStore.get(args.handoffId)?.status,
+      requestStatus,
+      openRequestIds: requestStore.listOpen({ handoffId: args.handoffId }).map((r) => r.id),
       ...report,
-      ...(report.delivery === 'undelivered' && {
-        deliveryDetail: `A resposta está gravada no pedido, mas a entrega à filha não se confirmou. ${report.deliveryDetail}`,
-      }),
-    }),
-  )
+      deliveryDetail: `${why} ${report.deliveryDetail}`,
+    })
+  })
 }
 
 // Acordar uma pane dormindo leva até 2 min, mais que o prazo de uma chamada MCP.
 const DELIVERY_REPORT_MS = 20_000
 
-function withinReportWindow(delivery: Promise<DeliveryReport>): Promise<DeliveryReport> {
+function withinReportWindow(
+  delivery: Promise<DeliveryReport>,
+  onTimeout: () => void,
+): Promise<DeliveryReport> {
   let timer: NodeJS.Timeout
   const pending = new Promise<DeliveryReport>((resolve) => {
     timer = setTimeout(
-      () =>
+      () => {
+        onTimeout()
         resolve({
           delivery: 'queued',
-          deliveryDetail: 'A entrega ainda está em andamento. Não reenvie; confira handoff_result.',
-        }),
+          deliveryDetail:
+            'A entrega ainda está em andamento. Não reenvie: você será avisada se ela falhar.',
+        })
+      },
       DELIVERY_REPORT_MS,
     )
   })

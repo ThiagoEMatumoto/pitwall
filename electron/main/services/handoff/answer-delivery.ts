@@ -85,9 +85,13 @@ export function trackQueued(
 }
 
 // Uma por mensagem: a mãe só é acordada na primeira notícia, nunca pelo que o usuário fez,
-// e o aviso em si não passa por aqui (não tem link).
-function messageLost(queueId: string, why: LossReason): void {
-  const loss = recordLoss(queueId, why)
+// e o aviso em si não passa por aqui (não tem link). known = ela lê isto no retorno.
+function messageLost(
+  queueId: string,
+  why: LossReason,
+  opts: { note?: string; known?: boolean } = {},
+): void {
+  const loss = recordLoss(queueId, why, opts.note)
   if (!loss || loss.before === why) return
   const { handoffId, link, before } = loss
   // Descartar o que talvez tenha entrado não prova que a filha ficou sem a resposta.
@@ -97,7 +101,14 @@ function messageLost(queueId: string, why: LossReason): void {
     link.requestId !== null &&
     requestStore.reopenRequest(link.requestId, handoffStore.get(handoffId)?.childSessionId ?? null)
   lossHook(handoffId)
-  if (before || why === 'cancelled') return
+  if (!before && why !== 'cancelled' && !opts.known) wakeAboutLoss(handoffId, link, reopened)
+}
+
+function wakeAboutLoss(
+  handoffId: string,
+  link: Pick<MessageLink, 'by' | 'requestId'>,
+  reopened: boolean,
+): void {
   // O que o usuário escreveu volta para ele; a mãe só entra se o pedido for dela.
   if (link.by === 'human') {
     if (!reopened || requestStore.get(link.requestId!)?.resolver === 'human_only') return
@@ -159,23 +170,40 @@ function targetsOf(r: HandoffRequest): string[] {
   return [...new Set([r.askerSessionId, r.escalatedBy].filter((s): s is string => !!s))]
 }
 
-async function deliverTo(
-  r: HandoffRequest,
-  target: string,
-  text: string,
-): Promise<DeliveryReport> {
+// Só a resposta que vai à filha: a mãe que perguntou ao humano não é avisada de si mesma.
+function childLink(r: HandoffRequest): Omit<MessageLink, 'queueId'> | null {
+  if (r.askerSessionId && r.askerSessionId === handoffStore.get(r.handoffId)?.motherSessionId)
+    return null
+  return {
+    text: [r.answer, r.answerNote].filter(Boolean).join('\n') || '(sem texto)',
+    requestId: r.id,
+    by: r.answeredBy ?? 'mother',
+  }
+}
+
+interface Attempt {
+  report: DeliveryReport
+  // A linha do ledger de uma entrega que nem entrou na fila.
+  refused?: { wakeId: string; why: LossReason }
+}
+
+async function deliverTo(r: HandoffRequest, target: string, text: string): Promise<Attempt> {
+  const wakeId = randomUUID()
   const reason = r.status === 'rejected' ? 'rejected' : 'answered'
   const queue = getWakeQueue()
   if (!queue) {
     insertRow({
-      wakeId: randomUUID(),
+      wakeId,
       handoffId: r.handoffId,
       mother: target,
       reason,
       outcome: 'not_running',
       detail: 'no-queue',
     })
-    return deliveryReport({ ok: false, error: 'not-running' })
+    return {
+      report: deliveryReport({ ok: false, error: 'not-running' }),
+      refused: { wakeId, why: 'refused' },
+    }
   }
   const asked = target
   const resolved = await sendByConversation(queue, target, text)
@@ -183,14 +211,17 @@ async function deliverTo(
   target = resolved.to
   if (resolved.wakeError) {
     insertRow({
-      wakeId: randomUUID(),
+      wakeId,
       handoffId: r.handoffId,
       mother: target,
       reason,
       outcome: 'wake_failed',
       detail: resolved.wakeError,
     })
-    return deliveryReport({ ok: false, error: 'wake-failed' })
+    return {
+      report: deliveryReport({ ok: false, error: 'wake-failed' }),
+      refused: { wakeId, why: 'refused' },
+    }
   }
   const report = deliveryReport(sent)
   if (sent.ok && sent.delivered) {
@@ -202,22 +233,15 @@ async function deliverTo(
       outcome: 'delivered',
       deliveredAt: Date.now(),
     })
-    return report
+    return { report }
   }
   if (sent.ok) {
-    const toChild = asked === r.askerSessionId && asked !== handoffStore.get(r.handoffId)?.motherSessionId
     trackQueued(
       { ...sent.queued, sessionId: target },
       { handoffId: r.handoffId, reason },
-      toChild
-        ? {
-            text: [r.answer, r.answerNote].filter(Boolean).join('\n') || '(sem texto)',
-            requestId: r.id,
-            by: r.answeredBy ?? 'mother',
-          }
-        : null,
+      asked === r.askerSessionId ? childLink(r) : null,
     )
-    return report
+    return { report }
   }
   const outcome: WakeOutcome =
     sent.error === 'no-screen'
@@ -228,14 +252,30 @@ async function deliverTo(
           ? 'wake_failed'
           : 'not_running'
   insertRow({
-    wakeId: randomUUID(),
+    wakeId,
     handoffId: r.handoffId,
     mother: target,
     reason,
     outcome,
     detail: sent.detail ?? sent.error,
   })
-  return report
+  return {
+    report,
+    refused: { wakeId, why: sent.error === 'cancelled' ? 'cancelled' : 'refused' },
+  }
+}
+
+// A entrega terminou sem chegar à filha. Quem ainda espera o retorno lê ali; quem já ouviu
+// 'queued' é acordado. Recusada, o pedido reabre; sem confirmação, pode ter entrado.
+function settleUndelivered(r: HandoffRequest, { report, refused }: Attempt, known: boolean): void {
+  const link = childLink(r)
+  if (report.delivery !== 'undelivered' || !link) return
+  if (!refused) {
+    if (!known) wakeAboutLoss(r.handoffId, link, false)
+    return
+  }
+  linkMessage(r.handoffId, { ...link, queueId: refused.wakeId })
+  messageLost(refused.wakeId, refused.why, { note: report.deliveryDetail, known })
 }
 
 // O alvo gravado no pedido é um sessions.id; a conversa pode ter voltado em outra
@@ -283,27 +323,36 @@ async function sendByConversation(
 }
 
 // Nunca lança: a resposta já está gravada; isto é notificação. Devolve como ficou a
-// entrega a quem perguntou (a quem escalou, só o ledger registra).
-export async function deliverAnswer(r: HandoffRequest): Promise<DeliveryReport> {
+// entrega a quem perguntou (a quem escalou, só o ledger registra). callerReads = a mãe
+// ainda lê este retorno (o prazo da chamada MCP não passou).
+export async function deliverAnswer(
+  r: HandoffRequest,
+  callerReads: () => boolean = () => false,
+): Promise<DeliveryReport> {
   try {
     const pendingCount = requestStore.listOpen({ handoffId: r.handoffId }).length
     const text = formatAnswerEnvelope(r, pendingCount)
     const targets = targetsOf(r)
     if (targets.length === 0) {
       // Pedido sem destinatário (dado legado): a falta fica no ledger, não some.
+      const wakeId = randomUUID()
       insertRow({
-        wakeId: randomUUID(),
+        wakeId,
         handoffId: r.handoffId,
         mother: handoffStore.get(r.handoffId)?.childSessionId ?? null,
         reason: r.status === 'rejected' ? 'rejected' : 'answered',
         outcome: 'not_running',
         detail: 'no-target',
       })
-      return deliveryReport({ ok: false, error: 'not-running' })
+      const report = deliveryReport({ ok: false, error: 'not-running' })
+      settleUndelivered(r, { report, refused: { wakeId, why: 'refused' } }, callerReads())
+      return report
     }
     const asker = await deliverTo(r, targets[0], text)
     for (const target of targets.slice(1)) await deliverTo(r, target, text)
-    return asker
+    // Por último: enquanto a de quem escalou não termina, o prazo de quem chamou corre.
+    settleUndelivered(r, asker, callerReads())
+    return asker.report
   } catch (err) {
     console.error('[answer-delivery] entrega da resposta falhou:', err)
     return {

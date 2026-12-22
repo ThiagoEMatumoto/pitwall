@@ -38,7 +38,7 @@ import * as requestStore from '../handoff-requests'
 import { setPref } from '../prefs-store'
 import { tuiMenuWatch } from '../tui-menu-watch'
 import { setSpawnHandoffChild } from '../handoff/spawn-child'
-import { __resetForTests } from '../handoff/handoff-wake'
+import { __resetForTests, setHandoffWakeQueue } from '../handoff/handoff-wake'
 import { buildTools, type McpNotify, type McpRequestContext, type ToolResult } from './tools'
 
 const MOTHER = 'mother-1'
@@ -101,6 +101,12 @@ const decision = (handoffId: string) => ({
 
 beforeEach(() => {
   __resetForTests()
+  // Filha alcançável: sem canal, a resposta é recusada e o pedido volta a ficar aberto.
+  setHandoffWakeQueue({
+    send: async () => ({ ok: true, delivered: true }),
+    replaceText: () => false,
+    cancel: () => false,
+  })
   injectIntoChild.mockClear()
   const db = getDb()
   for (const t of ['handoff_requests', 'handoff_wake_deliveries', 'handoff_events', 'handoffs', 'sessions'])
