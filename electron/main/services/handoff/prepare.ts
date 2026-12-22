@@ -29,6 +29,8 @@ export interface PrepareHandoffInput {
   task: string
   featureId?: string | null
   mode?: HandoffMode
+  // CLI da filha: decide os canais e as regras do briefing. Ausente = claude.
+  provider?: AgentProviderId
   // Contexto livre persistido em handoffs.context_json. A adoção usa pra
   // registrar de qual sessão veio a filha (a origem some do resto do modelo:
   // child_session_id passa a apontar pra sessão RELANÇADA).
@@ -131,6 +133,7 @@ export function prepareHandoff(input: PrepareHandoffInput): PreparedHandoff {
     handoffId: id,
     alias,
     mode,
+    provider: input.provider,
     motherProvider: motherRow?.provider,
     workspace,
   })

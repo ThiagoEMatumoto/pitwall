@@ -349,5 +349,18 @@ describe('adoptionKickoff', () => {
     expect(note).toContain('renata-auth')
     expect(note).toContain('handoffId: h-1')
     expect(note).toContain('handoff_report')
+    expect(note).toContain('SendMessage')
+  })
+
+  it('com mãe Codex não há SendMessage: a conversa passa pelo MCP', () => {
+    const note = adoptionKickoff({
+      alias: 'renata-auth',
+      handoffId: 'h-1',
+      task: 'arrumar o auth',
+      peer: false,
+    })
+    expect(note).toContain('ADOTADA')
+    expect(note).toContain('handoff_ask')
+    expect(note).not.toContain('SendMessage')
   })
 })
