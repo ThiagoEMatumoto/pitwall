@@ -273,20 +273,25 @@ async function terminal() {
   const d = new Date(parseInt(thread.slice(0, 8) + thread.slice(9, 13), 16)), two = v => String(v).padStart(2, '0')
   const dir = path.join(home, 'sessions', String(d.getFullYear()), two(d.getMonth() + 1), two(d.getDate()))
   const rollout = path.join(dir, 'rollout-' + d.toISOString().slice(0, 19).replaceAll(':', '-') + '-' + thread + '.jsonl')
+  // Como a codex-cli 0.179.0: leitura e escrita, aberto enquanto a conversa estiver
+  // carregada. É por ele que o Pitwall acha a conversa do processo.
+  let file = resumed ? fs.openSync(rollout, 'a+') : null
+  const write = row => fs.appendFileSync(file, JSON.stringify(row) + '\n')
   function append(template, text, trigger) {
     for (const line of template.trim().split('\n')) {
       const row = JSON.parse(line, (_k, v) => v === '@@TEXT@@' ? text : v)
       row.timestamp = new Date().toISOString()
       if (row.payload.turn_attribution) row.payload.turn_attribution.turn_trigger = trigger
-      fs.appendFileSync(rollout, JSON.stringify(row) + '\n')
+      write(row)
     }
   }
   let current = false
   function turn(text, trigger) {
-    if (!fs.existsSync(rollout)) {
+    if (file === null) {
       // A conversa só existe no disco a partir do primeiro turno.
       fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(rollout, JSON.stringify({ timestamp: new Date().toISOString(), type: 'session_meta', payload: { id: thread, cwd: process.cwd(), source: 'cli', originator: process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE } }) + '\n')
+      file = fs.openSync(rollout, 'a+')
+      write({ timestamp: new Date().toISOString(), type: 'session_meta', payload: { id: thread, cwd: process.cwd(), source: 'cli', originator: process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE } })
     }
     append(__USER_TURN__, text, trigger)
     trace('message', { via: trigger, thread, text })
