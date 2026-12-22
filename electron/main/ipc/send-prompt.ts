@@ -151,7 +151,7 @@ function noticeLostMessage(snapshot: PromptQueueSnapshot): void {
     title: 'Mensagem não entregue',
     body:
       ev.kind === 'expired'
-        ? `Passou 30 min na fila sem a sessão terminar: "${ev.text.slice(0, 80)}"`
+        ? `Passou 30 min na fila sem poder ser entregue: "${ev.text.slice(0, 80)}"`
         : `A sessão encerrou antes de terminar o turno: "${ev.text.slice(0, 80)}"`,
   })
 }
