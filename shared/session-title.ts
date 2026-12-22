@@ -1,8 +1,7 @@
 // Título de EXIBIÇÃO de uma sessão não-filha (sessions.auto_title, migration 068).
 // Nunca é o endereço: o `-n` (peer messaging) e sessions.title seguem intactos.
-// 'llm' = gerado do 1º prompt pelo Pitwall; 'self' = a própria sessão via MCP
-// (session_title_set), que vence o 'llm'.
-export type AutoTitleSource = 'llm' | 'self'
+// O título da própria sessão via MCP vence o gerado pelo Claude ou extraído localmente.
+export type AutoTitleSource = 'llm' | 'prompt' | 'self'
 
 export const AUTO_TITLE_MAX_CHARS = 48
 

@@ -28,6 +28,10 @@ async function launchProfile() {
 }
 
 async function checkConversation(page: Page, resumes: number) {
+  await page
+    .getByTestId('session-pane')
+    .getByRole('button', { name: /Revisão da entrega$/ })
+    .waitFor()
   await page.getByRole('button', { name: 'Mudar para Chat' }).last().click()
   const chat = page.getByTestId('codex-chat')
   await chat.getByText('Turno inicial', { exact: true }).waitFor()
@@ -38,6 +42,8 @@ async function checkConversation(page: Page, resumes: number) {
   const live = await page.evaluate(() => window.api.sessions.listLiveGlobal())
   assert.equal(live.length, 1)
   assert.equal(live[0].provider, 'codex')
+  assert.equal(live[0].autoTitle, 'Revisão da entrega')
+  assert.equal(live[0].autoTitleSource, 'prompt')
   const { openPanes } = await page.evaluate(() => window.api.workspace.getBootState())
   assert.equal(openPanes.length, 1)
   const [pane] = openPanes
@@ -65,8 +71,10 @@ if(argv.includes('resume')){
  if(argv.at(-1)!==id || !fs.existsSync(log)) process.exit(2)
 }else{
  emit('session_meta',{source:'cli',id,cwd:process.cwd(),originator:process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE})
+ emit('event_msg',{type:'user_message',message:'Revisão da entrega.'})
 }
 emit('response_item',{type:'message',role:'assistant',content:[{type:'output_text',text:argv.includes('resume')?'Turno retomado':'Turno inicial'}]})
+console.log('Codex ready')
 setInterval(()=>{},5000)
 `,
     { mode: 0o700 },
@@ -102,7 +110,6 @@ setInterval(()=>{},5000)
         repoId: 'repo',
         provider: 'codex',
         permissionMode: 'plan',
-        name: 'Revisão da entrega',
       }),
     )
     const history = () => page.evaluate(() => window.api.sessions.codexHistory())
@@ -111,7 +118,15 @@ setInterval(()=>{},5000)
         page,
         'primeiro turno',
         async () =>
-          (await page.evaluate((s) => window.api.sessions.codexMessages(s), first.id)).length === 1,
+          (await page.evaluate((s) => window.api.sessions.codexMessages(s), first.id)).length === 2,
+      ),
+    )
+    assert(
+      await waitFor(page, 'título automático do terminal', async () =>
+        page.evaluate(
+          async () =>
+            (await window.api.sessions.listLiveGlobal())[0]?.autoTitle === 'Revisão da entrega',
+        ),
       ),
     )
     assert.equal((await history()).length, 0)

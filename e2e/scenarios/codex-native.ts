@@ -194,7 +194,6 @@ try {
       'true',
     )
     await page.getByTestId('spawn-codex-chat').click()
-    await page.getByPlaceholder('opcional').first().fill('Revisão da entrega')
     await page.getByTestId('spawn-codex-model').selectOption(model)
     const effort = page.getByTestId('spawn-codex-effort')
     assert.equal(await effort.inputValue(), 'low')
@@ -224,7 +223,13 @@ try {
     )
     assert(queued.ok && !queued.delivered, JSON.stringify(queued))
     assert.equal(queued.queued.heldReason, 'menu-open')
+    await page
+      .getByTestId('session-pane')
+      .getByRole('button', { name: /Confira as alterações$/ })
+      .waitFor()
     const [waiting] = await page.evaluate(() => window.api.sessions.listLiveGlobal())
+    assert.equal(waiting.autoTitle, 'Confira as alterações')
+    assert.equal(waiting.autoTitleSource, 'prompt')
     assert.equal(waiting.status, 'waiting')
     assert.equal(waiting.attentionReason, 'permission')
     assert.deepEqual(events(), [
@@ -256,6 +261,10 @@ try {
     const restored = await checkPane(page)
     assert.notEqual(restored.id, first.id)
     assert.equal(restored.paneId, first.paneId)
+    await page
+      .getByTestId('session-pane')
+      .getByRole('button', { name: /Confira as alterações$/ })
+      .waitFor()
     await send(page, afterRestart)
     await page
       .getByTestId('codex-native-chat')

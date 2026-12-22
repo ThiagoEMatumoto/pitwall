@@ -1,18 +1,8 @@
-// Quando gerar o título automático de uma sessão não-filha (fonte 'llm').
-//
-// O gatilho é o rebuild do grafo de sessões (ipc/session-graph.ts), que já roda
-// a cada mudança de atividade e quando o índice acha um transcript novo: consider()
-// recebe os nós e só age em quem é candidata E já tem 1º prompt. É idempotente
-// (uma geração por conversa, trava por cc_session_id) e barata (readFirstPrompt
-// cacheia o positivo para sempre e o miss de sessão viva por 30s).
-//
-// Nunca em massa: só sessão viva, no máximo AUTO_TITLE_MAX_CONCURRENT ao mesmo
-// tempo. Falha não grava e re-tenta uma vez depois de AUTO_TITLE_RETRY_MS. Os
-// contadores (stats) saem em log estruturado a cada desfecho: uma supressão total
-// aparece como attempts subindo com succeeded parado.
+// O grafo dispara o título inicial. Claude resume o primeiro pedido, Codex
+// usa apenas a conversa local. Um título explícito da sessão via MCP vence.
 import type { SessionGraphNode } from '../../../shared/types/session-graph'
 import type { SessionTitleResult } from './session-purpose'
-import { isChildSessionNode } from '../../../shared/session-title'
+import { isChildSessionNode, type AutoTitleSource } from '../../../shared/session-title'
 
 export const AUTO_TITLE_MAX_CONCURRENT = 2
 export const AUTO_TITLE_RETRY_MS = 5 * 60_000
@@ -33,8 +23,7 @@ export type AutoTitleNode = Pick<
 export function isAutoTitleCandidate(n: AutoTitleNode): boolean {
   return (
     n.status !== 'ended' &&
-    n.provider === 'claude' &&
-    !!n.ccSessionId &&
+    (n.provider === 'codex' || !!n.ccSessionId) &&
     n.titleSource !== 'manual' &&
     !n.autoTitle?.trim() &&
     !isChildSessionNode(n)
@@ -51,11 +40,17 @@ export interface AutoTitleStats {
 }
 
 export interface AutoTitlerDeps {
+  readCodexTitle: (sessionId: string) => Promise<string | null>
   readPrompt: (ccSessionId: string) => string | null
   summarize: (ccSessionId: string) => Promise<SessionTitleResult>
   // true = gravou (o store recusa se já há manual/self).
-  save: (sessionId: string, title: string) => boolean
-  onSaved: (sessionId: string, ccSessionId: string, title: string) => void
+  save: (sessionId: string, title: string, source: AutoTitleSource) => boolean
+  onSaved: (
+    sessionId: string,
+    ccSessionId: string | null,
+    title: string,
+    source: AutoTitleSource,
+  ) => void
   now?: () => number
   log?: (event: string, data: Record<string, unknown>) => void
 }
@@ -73,6 +68,7 @@ const defaultLog = (event: string, data: Record<string, unknown>) =>
 export function createAutoTitler(deps: AutoTitlerDeps): AutoTitler {
   const now = deps.now ?? Date.now
   const log = deps.log ?? defaultLog
+  const queuedCodex = new Set<string>()
   const running = new Map<string, Promise<void>>()
   // Conversas encerradas para este processo do app: gravou, foi recusada ou desistiu.
   const done = new Set<string>()
@@ -81,7 +77,27 @@ export function createAutoTitler(deps: AutoTitlerDeps): AutoTitler {
 
   const stats = (): AutoTitleStats => ({ ...counters, running: running.size })
 
-  async function generate(sessionId: string, cc: string): Promise<void> {
+  function persist(sessionId: string, cc: string | null, title: string) {
+    const source = cc ? 'llm' : 'prompt'
+    done.add(cc ?? sessionId)
+    if (!deps.save(sessionId, title, source)) {
+      counters.discarded++
+      log('discarded', { sessionId, ...stats() })
+      return
+    }
+    counters.succeeded++
+    deps.onSaved(sessionId, cc, title, source)
+    log('saved', { sessionId, ...stats() })
+  }
+
+  async function generate(sessionId: string, cc: string | null): Promise<void> {
+    if (!cc) {
+      const title = await deps.readCodexTitle(sessionId)
+      if (!title) return
+      counters.attempts++
+      persist(sessionId, null, title)
+      return
+    }
     const result = await deps
       .summarize(cc)
       .catch((err): SessionTitleResult => ({ ok: false, error: String(err) }))
@@ -95,38 +111,58 @@ export function createAutoTitler(deps: AutoTitlerDeps): AutoTitler {
       log('failed', { sessionId, error: result.error, try: count, ...stats() })
       return
     }
-    done.add(cc)
-    if (!deps.save(sessionId, result.title)) {
-      counters.discarded++
-      log('discarded', { sessionId, ...stats() })
-      return
+    persist(sessionId, cc, result.title)
+  }
+
+  function start(id: string, cc: string | null) {
+    const key = cc ?? id
+    const job = generate(id, cc)
+      .catch(() => {
+        counters.failed++
+        log('failed', { sessionId: id, ...stats() })
+      })
+      .finally(() => {
+        running.delete(key)
+        drainCodex()
+      })
+    running.set(key, job)
+  }
+
+  // An empty terminal must not occupy the same slot on every graph refresh.
+  function drainCodex() {
+    for (const id of queuedCodex) {
+      if (running.size >= AUTO_TITLE_MAX_CONCURRENT) break
+      queuedCodex.delete(id)
+      start(id, null)
     }
-    counters.succeeded++
-    deps.onSaved(sessionId, cc, result.title)
-    log('saved', { sessionId, ...stats() })
   }
 
   function consider(nodes: readonly AutoTitleNode[]): void {
+    queuedCodex.clear()
     for (const n of nodes) {
-      if (running.size >= AUTO_TITLE_MAX_CONCURRENT) return
       if (!isAutoTitleCandidate(n)) continue
-      const cc = n.ccSessionId!
-      if (done.has(cc) || running.has(cc)) continue
+      if (n.provider === 'codex') {
+        if (!done.has(n.sessionId) && !running.has(n.sessionId)) queuedCodex.add(n.sessionId)
+        continue
+      }
+      const cc = n.ccSessionId
+      if (!cc || running.size >= AUTO_TITLE_MAX_CONCURRENT || done.has(cc) || running.has(cc))
+        continue
       const prev = tries.get(cc)
       if (prev && now() - prev.lastAt < AUTO_TITLE_RETRY_MS) continue
       if (!deps.readPrompt(cc)) continue
       tries.set(cc, { count: (prev?.count ?? 0) + 1, lastAt: now() })
       counters.attempts++
-      const job = generate(n.sessionId, cc).finally(() => running.delete(cc))
-      running.set(cc, job)
+      start(n.sessionId, cc)
     }
+    drainCodex()
   }
 
   return {
     consider,
     stats,
     idle: async () => {
-      await Promise.all([...running.values()])
+      while (running.size) await Promise.all([...running.values()])
     },
   }
 }

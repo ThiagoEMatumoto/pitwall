@@ -1,3 +1,4 @@
+import type { AutoTitleSource } from '../../../shared/session-title'
 // Mapeamento puro da linha do LEFT JOIN sessions→repos→projects pros campos de
 // repo/projeto do LiveSessionInfo. Fora do handler IPC pra ser testável sem
 // Electron (mesmo padrão de blank-repo.ts / untracked-folders.ts).
@@ -11,7 +12,7 @@ export interface LiveSessionJoinRow {
   session_title_source: 'manual' | 'auto' | null
   // sessions.auto_title (068): título de exibição de sessão não-filha.
   session_auto_title?: string | null
-  session_auto_title_source?: 'llm' | 'self' | null
+  session_auto_title_source?: AutoTitleSource | null
   repo_id: string | null
   repo_project_id: string | null
   repo_label: string | null

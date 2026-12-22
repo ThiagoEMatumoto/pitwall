@@ -1,3 +1,4 @@
+import type { AutoTitleSource } from '../session-title'
 import type { AgentProviderId, HandoffStatus } from './ipc'
 
 // As sessões como um sistema conectado: quem delegou pra quem, quem herdou o
@@ -19,10 +20,9 @@ export interface SessionGraphNode {
   cliName?: string | null
   // sessions.title_source: 'manual' = o humano renomeou (vence o auto-título).
   titleSource?: 'manual' | 'auto' | null
-  // Título de exibição (sessions.auto_title, 068): só sessão não-filha ganha;
-  // 'self' = a própria sessão via session_title_set, 'llm' = gerado do 1º prompt.
+  // Título de exibição (sessions.auto_title, 068): só sessão não-filha ganha.
   autoTitle?: string | null
-  autoTitleSource?: 'llm' | 'self' | null
+  autoTitleSource?: AutoTitleSource | null
   projectId: string | null
   repoId: string | null
   repoLabel: string | null

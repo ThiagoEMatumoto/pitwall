@@ -315,6 +315,17 @@ describe('canvas-store — auto-título (068)', () => {
     expect(autoRow('n')).toMatchObject({ auto_title: null })
   })
 
+  it('a late Codex prompt title never overrides a manual or self title', () => {
+    seedSession('n')
+    store.setSessionManualTitle('n', 'Manual')
+    expect(store.setSessionAutoTitle('n', 'Prompt', 'prompt', 1)).toBe(false)
+    store.setSessionManualTitle('n', '')
+    expect(store.setSessionAutoTitle('n', 'Prompt', 'prompt', 2)).toBe(true)
+    store.setSessionAutoTitle('n', 'Via MCP', 'self', 3)
+    expect(store.setSessionAutoTitle('n', 'Prompt', 'prompt', 4)).toBe(false)
+    expect(autoRow('n')).toMatchObject({ auto_title: 'Via MCP' })
+  })
+
   it('retomar herda o auto-título da conversa', () => {
     seedSession('old')
     store.setSessionAutoTitle('old', 'Corrige login', 'self', 7)

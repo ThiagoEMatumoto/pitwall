@@ -303,7 +303,7 @@ export function setSessionSummary(sessionId: string, summary: string, at: number
   )
 }
 
-// 'llm' só preenche o vazio e nunca passa por cima de um rename manual; 'self'
+// O título inicial só preenche o vazio e nunca passa por cima de um rename manual; 'self'
 // (a própria sessão via MCP) sobrescreve — a tool recusa manual antes. true = gravou.
 export function setSessionAutoTitle(
   sessionId: string,
@@ -312,7 +312,7 @@ export function setSessionAutoTitle(
   at: number,
 ): boolean {
   const guard =
-    source === 'llm'
+    source !== 'self'
       ? " AND auto_title IS NULL AND (title_source IS NULL OR title_source <> 'manual')"
       : ''
   const res = getDb()

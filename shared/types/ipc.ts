@@ -1,3 +1,4 @@
+import type { AutoTitleSource } from '../session-title'
 import type {
   ImportMotherPinsInput,
   MotherPin,
@@ -1510,7 +1511,7 @@ export interface LiveSessionInfo {
   // Título de exibição (sessions.auto_title, só não-filha): vence o nome do CLI,
   // perde para o rename manual. Nunca é o endereço (`-n`).
   autoTitle?: string | null
-  autoTitleSource?: 'llm' | 'self' | null
+  autoTitleSource?: AutoTitleSource | null
 }
 
 // Broadcast 'session:renamed': rename manual pela UI. title null = nome limpo,
@@ -1525,7 +1526,7 @@ export interface SessionAutoTitledEvent {
   sessionId: string
   ccSessionId: string | null
   autoTitle: string
-  autoTitleSource: 'llm' | 'self'
+  autoTitleSource: AutoTitleSource
 }
 
 // Batch de atualização de atividade de TODAS as sessões indexadas, emitido pelo

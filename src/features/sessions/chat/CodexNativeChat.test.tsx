@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { CodexNativeState } from '../../../../shared/codex-native'
-import type { Session } from '../../../../shared/types/ipc'
+import type { LiveSessionInfo, Session } from '../../../../shared/types/ipc'
 
 const api = vi.hoisted(() => {
   const inert = new Proxy(
@@ -17,6 +17,7 @@ const api = vi.hoisted(() => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    rename: vi.fn(async () => {}),
     codexSend: vi.fn(async () => {}),
     codexInterrupt: vi.fn(async () => {}),
     codexAnswer: vi.fn(async () => {}),
@@ -50,14 +51,23 @@ vi.mock('@/features/handoffs/AdoptSessionDialog', () => ({
     open ? <p>adotar {codex ? 'codex' : 'claude'}</p> : null,
 }))
 vi.mock('../SessionHeader', () => ({
-  SessionHeader: (props: { onToggleMode?: () => void; onAdopt?: () => void }) => (
+  SessionHeader: (props: React.ComponentProps<typeof import('../SessionHeader').SessionHeader>) => (
     <>
+      {props.isNamed && (
+        <button
+          title={props.titleHint ?? undefined}
+          onClick={() => props.onCommitRename('Meu título')}
+        >
+          {props.displayTitle}
+        </button>
+      )}
       {props.onToggleMode && <button>Terminal</button>}
       {props.onAdopt && <button onClick={props.onAdopt}>Tornar sessão filha</button>}
     </>
   ),
 }))
 import { Terminal } from '../Terminal'
+import { useAppStore } from '@/store/appStore'
 
 const session: Session = {
   id: 'native',
@@ -72,6 +82,21 @@ const session: Session = {
   startedAt: 0,
   endedAt: null,
 }
+const live: LiveSessionInfo = {
+  id: session.id,
+  ccSessionId: session.id,
+  provider: 'codex',
+  codexNative: true,
+  name: null,
+  title: null,
+  status: 'idle',
+  repo: null,
+  projectName: null,
+  projectIcon: null,
+  projectColor: null,
+  lastActivityAt: null,
+  lastText: null,
+}
 const idle: CodexNativeState = {
   status: 'idle',
   model: 'demo-model',
@@ -80,12 +105,13 @@ const idle: CodexNativeState = {
   error: null,
   activityAt: 1,
 }
-function pane(chrome: 'full' | 'bare' = 'full') {
+function pane(chrome: 'full' | 'bare' = 'full', onTitleChange?: (title: string) => void) {
   return (
     <Terminal
       session={session}
       mode="terminal"
       chrome={chrome}
+      onTitleChange={onTitleChange}
       repoLabel="repo"
       repoPath="/tmp"
       projectName="demo"
@@ -102,6 +128,7 @@ async function update(state: CodexNativeState, id = session.id) {
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  useAppStore.setState({ liveSessions: [] })
   api.codexNativeState.mockResolvedValue(idle)
 })
 
@@ -130,6 +157,39 @@ it('gives the tab the session name on open, without repeating it when the host r
   expect(onTitleChange.mock.calls).toEqual([['otavio-revise-entrega']])
   view.rerender(named('marina-revise-entrega'))
   expect(onTitleChange).toHaveBeenLastCalledWith('marina-revise-entrega')
+})
+
+it('updates the native header and tab when Codex gets a title, then honors a manual rename', async () => {
+  const onTitleChange = vi.fn()
+  render(pane('full', onTitleChange))
+  await screen.findByText('Olá')
+  expect(onTitleChange).toHaveBeenLastCalledWith('repo')
+  act(() => useAppStore.setState({ liveSessions: [{ ...live, autoTitle: 'Ajustar filtros' }] }))
+  const rename = screen.getByRole('button', { name: 'Ajustar filtros' })
+  expect(rename).toHaveAttribute('title', expect.stringContaining('automático'))
+  expect(onTitleChange).toHaveBeenLastCalledWith('Ajustar filtros')
+  fireEvent.click(rename)
+  await screen.findByRole('button', { name: 'Meu título' })
+  expect(api.rename).toHaveBeenCalledWith(session.id, 'Meu título')
+  act(() => useAppStore.setState({ liveSessions: [{ ...live, autoTitle: 'Novo tema' }] }))
+  expect(screen.getByRole('button', { name: 'Meu título' })).not.toHaveAttribute('title')
+  expect(onTitleChange).toHaveBeenLastCalledWith('Meu título')
+})
+
+it('keeps the manual name or child alias even when an earlier automatic title is present', async () => {
+  useAppStore.setState({ liveSessions: [{ ...live, autoTitle: 'Título anterior' }] })
+  render(
+    <Terminal
+      session={{ ...session, title: 'otavio-revise-entrega', titleSource: 'manual' }}
+      repoLabel="repo"
+      repoPath="/tmp"
+      projectName="demo"
+      onClose={vi.fn()}
+    />,
+  )
+  await screen.findByText('Olá')
+  expect(screen.getByRole('button', { name: 'otavio-revise-entrega' })).not.toHaveAttribute('title')
+  expect(screen.queryByText('Título anterior')).toBeNull()
 })
 
 it('opens in chat even when the host requests a terminal, and sends a native turn', async () => {

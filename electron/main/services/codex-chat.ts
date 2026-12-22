@@ -1,3 +1,6 @@
+import { normalizeAutoTitle } from '../../../shared/session-title'
+import type { CodexNativeMessage } from '../../../shared/codex-native'
+import { cleanPrompt } from './session-purpose'
 import { open } from 'node:fs/promises'
 import type { CodexMessage } from '../../../shared/codex-chat'
 import { scrubHistory } from './baton/local-briefing'
@@ -58,6 +61,24 @@ function readLine(line: string): { message: CodexMessage; event: boolean } | nul
     return null
   if (!message.text || GENERATED.test(message.text)) return null
   return { message, event }
+}
+
+// Both the native client and the terminal reader already redact configured secrets.
+// Never send Codex prompts to the Claude title generator.
+export function codexPromptTitle(messages: readonly CodexNativeMessage[]): string | null {
+  for (const { role, text } of messages) {
+    if (role !== 'user' || GENERATED.test(text.trim())) continue
+    const cleaned = cleanPrompt(scrubHistory(text))
+    if (!cleaned || /^(?:<|\/\w|\[oculto\]|\[REDACTED\]|https?:\/\/)/i.test(cleaned)) continue
+    const request = cleaned
+      .replace(/https?:\/\/\S+/gi, '[link]')
+      .replace(/(?<!\S)\S+@\S+/g, '[email]')
+      .replace(/^(?:(?:oi|olá)[,!]?\s+)?(?:por favor[, ]+|você pode\s+|poderia\s+|please\s+)/i, '')
+    const title = normalizeAutoTitle(request.split(/[.!?](?:\s|$)/, 1)[0])
+    if (title && !/^(?:\[email\]|oi|olá|sim|ok|continue|pode seguir)$/i.test(title))
+      return title.charAt(0).toUpperCase() + title.slice(1)
+  }
+  return null
 }
 
 function parseMessages(tail: string): CodexMessage[] {

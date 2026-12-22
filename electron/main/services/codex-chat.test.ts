@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { codexTranscriptPath } from './codex-thread'
-import { readCodexMessages } from './codex-chat'
+import { readCodexMessages, codexPromptTitle } from './codex-chat'
 
 vi.mock('./codex-thread', () => ({ codexTranscriptPath: vi.fn() }))
 vi.mock('./custom-env', () => ({
@@ -116,4 +116,27 @@ it('aceita eventos públicos item_completed e descarta raciocínio e canais priv
     { role: 'user', text: 'Teste' },
     { role: 'assistant', text: 'Resultado' },
   ])
+})
+
+it('selects a useful human request instead of generated instructions or secrets', async () => {
+  await writeFile(
+    path,
+    [
+      response('user', '# AGENTS.md instructions for /workspace'),
+      response('user', '<environment_context>setup</environment_context>'),
+      response('user', 'password=segredo'),
+      response('assistant', 'Pronto'),
+      response('user', 'Por favor, revise o login no Safari.'),
+      response('user', 'continue'),
+    ].join('\n'),
+  )
+  expect(codexPromptTitle(await readCodexMessages('a'))).toBe('Revise o login no Safari')
+  expect(codexPromptTitle([{ role: 'user', text: '<pitwall-handoff-update>private' }])).toBeNull()
+  expect(codexPromptTitle([{ role: 'user', text: 'token=segredo' }])).toBeNull()
+  expect(codexPromptTitle([{ role: 'user', text: '/model' }])).toBeNull()
+})
+
+it('keeps addresses and private links out of visible titles', () => {
+  const text = 'Revise o acesso de pessoa@example.org em https://example.org/private'
+  expect(codexPromptTitle([{ role: 'user', text }])).toBe('Revise o acesso de [email] em [link]')
 })
