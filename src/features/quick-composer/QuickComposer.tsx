@@ -129,7 +129,13 @@ const HELD_LABEL: Record<NonNullable<QueuedPrompt['heldReason']>, string> = {
   'input-dirty': 'segurada: texto não enviado no prompt',
 }
 
-function QueueChips({ queue, targets }: { queue: PromptQueueSnapshot; targets: SendTarget[] }) {
+export function QueueChips({
+  queue,
+  targets,
+}: {
+  queue: PromptQueueSnapshot
+  targets: SendTarget[]
+}) {
   if (queue.items.length === 0) return null
   return (
     <div data-testid="quick-queue" className="flex flex-wrap gap-1.5">
@@ -147,14 +153,18 @@ function QueueChips({ queue, targets }: { queue: PromptQueueSnapshot; targets: S
             {q.heldReason && (
               <span className="text-[var(--color-warning)]">{HELD_LABEL[q.heldReason]}</span>
             )}
-            <button
-              type="button"
-              aria-label="Cancelar mensagem na fila"
-              onClick={() => void sendToApi.cancel(q.id)}
-              className="rounded-full p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
-            >
-              <Icon as={X} size={10} />
-            </button>
+            {q.accepted ? (
+              <span className="pr-1 text-[var(--color-text-dim)]">Codex já recebeu</span>
+            ) : (
+              <button
+                type="button"
+                aria-label="Cancelar mensagem na fila"
+                onClick={() => void sendToApi.cancel(q.id)}
+                className="rounded-full p-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-danger)]"
+              >
+                <Icon as={X} size={10} />
+              </button>
+            )}
           </span>
         )
       })}
