@@ -577,6 +577,7 @@ async function openChild(page: Page, alias: string) {
   await page.locator('div.fixed.min-w-40 button', { hasText: alias }).first().click()
   const chat = page.getByTestId('codex-native-chat')
   await chat.waitFor()
+  await page.locator('.dv-default-tab', { hasText: alias }).waitFor()
   return chat
 }
 
