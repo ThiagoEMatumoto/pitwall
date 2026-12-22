@@ -229,6 +229,15 @@ function rows(): Row[] {
     .all() as Row[]
 }
 
+// As outras sessões do Pitwall que abriram esta mesma conversa (cada retomada cria uma).
+export function codexPriorSessions(sessionId: string): string[] {
+  const item = lookup(sessionId)
+  if (!item) return []
+  return rows()
+    .filter((r) => r.id !== sessionId && origin(r)?.session === item.o.session)
+    .map((r) => r.id)
+}
+
 export async function codexHistory(running: (id: string) => boolean): Promise<CodexHistoryItem[]> {
   // Uma sessão recém-encerrada já pode ter publicado o primeiro turno.
   days.clear()

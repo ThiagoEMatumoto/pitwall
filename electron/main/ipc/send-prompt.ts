@@ -10,6 +10,7 @@ import { notify } from '../services/notifications'
 import { tuiMenuWatch } from '../services/tui-menu-watch'
 import { PromptQueue } from '../services/prompt-queue'
 import { codexCliQueue } from '../services/codex-queue'
+import { codexPriorSessions } from '../services/codex-thread'
 import { createPromptQueueStore, deliveryProof } from '../services/prompt-queue-store'
 import { getDormantPanes, setDormantSyncHook } from '../services/dormant-panes'
 import { liveConversationOf } from '../services/conversation-holder'
@@ -228,10 +229,11 @@ export function wakeParkedTargets(): void {
 
 // A PTY que acabou de subir é de uma conversa com itens de antes do kill/reboot?
 // É o mesmo ponto em que o espelho da tela nasce (spawn): resume e wake passam por ele.
-// A fila resolve a conversa pela mesma fonte do enqueue (liveCcOf + linha sessions).
+// A fila resolve a conversa pela mesma fonte do enqueue (liveCcOf + linha sessions). O
+// Codex não tem cc: são as sessões anteriores da conversa que ligam os itens a esta.
 function onPtySpawn(sessionId: string, prior?: string[]): void {
   try {
-    promptQueue.onSessionLive(sessionId, prior)
+    promptQueue.onSessionLive(sessionId, prior ?? codexPriorSessions(sessionId))
   } catch (err) {
     console.error('[prompt-queue] reentrega no spawn falhou:', err)
   }

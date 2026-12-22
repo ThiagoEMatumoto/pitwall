@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   codexHistory,
   codexOriginator,
+  codexPriorSessions,
   codexResumeTarget,
   codexRolloutPath,
   codexTerminalThread,
@@ -111,6 +112,19 @@ it('retoma após meia-noite, mantém a política e impede duas instâncias da me
     { sessionId: b, project: 'App', title: 'Dev', available: true, startedAt: started + 1000 },
   ])
   expect(await codexResumeTarget(b, () => false)).toMatchObject({ threadId: thread, prior: [b, a] })
+})
+
+it('lista as outras sessões da mesma conversa, e nada para outro provedor', () => {
+  const [a, b, c, other] = Array.from({ length: 4 }, () => randomUUID())
+  add(a)
+  add(b, a)
+  add(c, a)
+  add(other)
+  expect(codexPriorSessions(c).sort()).toEqual([a, b].sort())
+  expect(codexPriorSessions(other)).toEqual([])
+  db.prepare("UPDATE sessions SET provider='claude' WHERE id=?").run(c)
+  expect(codexPriorSessions(c)).toEqual([])
+  expect(codexPriorSessions(randomUUID())).toEqual([])
 })
 
 it('resolves a stale workspace ID only within its original Codex conversation', async () => {

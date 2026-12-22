@@ -16,6 +16,7 @@ const seam = vi.hoisted(() => ({
   // Conversas de Terminal que a fila da CLI alcança.
   cliThreads: new Set<string>(),
   cliSent: [] as Array<{ id: string; text: string }>,
+  ptyOn: new Map<string, Array<(e: never) => void>>(),
 }))
 
 vi.mock('../services/codex-queue', () => ({
@@ -29,6 +30,11 @@ vi.mock('../services/codex-queue', () => ({
           },
         }
       : null,
+}))
+
+vi.mock('../services/codex-thread', async (original) => ({
+  ...(await original<typeof import('../services/codex-thread')>()),
+  codexPriorSessions: (id: string) => (id === CODEX ? ['codex-anterior'] : []),
 }))
 
 vi.mock('electron', () => ({
@@ -52,7 +58,11 @@ vi.mock('../services/db', () => ({
   }),
 }))
 vi.mock('../services/pty-manager', () => ({
-  ptyManager: { isRunning: (id: string) => !seam.dead.has(id), on: () => {} },
+  ptyManager: {
+    isRunning: (id: string) => !seam.dead.has(id),
+    on: (event: string, fn: (e: never) => void) =>
+      seam.ptyOn.set(event, [...(seam.ptyOn.get(event) ?? []), fn]),
+  },
 }))
 vi.mock('../services/handoff/inject', () => ({
   injectIntoSession: (id: string, text: string) => seam.writes.push({ id, text }),
@@ -76,7 +86,13 @@ vi.mock('../services/session-activity', () => ({
   setPromptQueueTurnHook: () => {},
 }))
 
-import { promptQueue, sendFromUser, sendWakingDormant, wakeParkedTargets } from './send-prompt'
+import {
+  promptQueue,
+  registerSendPromptIpc,
+  sendFromUser,
+  sendWakingDormant,
+  wakeParkedTargets,
+} from './send-prompt'
 import { nativeSessions } from '../services/codex-native'
 import { DormantPanes, setDormantPanes } from '../services/dormant-panes'
 import { onSessionLinkPulse } from '../services/session-link-pulse'
@@ -150,6 +166,26 @@ describe('promptQueue wiring — Codex com canal', () => {
     })
     expect(sent).toEqual(['oi'])
     expect(seam.writes).toHaveLength(0)
+  })
+})
+
+// A retomada no Terminal troca o sessions.id e o Codex não tem cc: é pela conversa que
+// os itens de antes do kill acham a sessão nova.
+describe('retomada de uma conversa do Codex', () => {
+  it('o spawn do Terminal e o native-ready do Chat levam as sessões anteriores', () => {
+    registerSendPromptIpc()
+    const live = vi.spyOn(promptQueue, 'onSessionLive').mockImplementation(() => {})
+    const emit = (event: string, e: object) =>
+      seam.ptyOn.get(event)!.forEach((fn) => fn(e as never))
+    emit('spawn', { sessionId: CODEX })
+    emit('spawn', { sessionId: 'claude-pty' })
+    emit('native-ready', { sessionId: 'native', prior: ['native-anterior'] })
+    expect(live.mock.calls).toEqual([
+      [CODEX, ['codex-anterior']],
+      ['claude-pty', []],
+      ['native', ['native-anterior']],
+    ])
+    live.mockRestore()
   })
 })
 
