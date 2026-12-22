@@ -27,7 +27,12 @@ export interface CliQueueRefusal {
   refused: string
 }
 
-const AMBIGUOUS =
+// O Codex está abrindo ou trocando de conversa: a mensagem espera na fila do Pitwall.
+export interface CliQueueHold {
+  held: 'thread-ambiguous'
+}
+
+const UNDECIDABLE =
   'Esta sessão do Codex abriu mais de uma conversa (/new, /fork ou edição de uma mensagem anterior), e o Pitwall não sabe qual está na tela. Nada foi enviado. Peça ao usuário para levar o texto ao terminal dela.'
 
 function codexCommand(): string[] {
@@ -66,19 +71,25 @@ async function absoluteBin(bin: string): Promise<string> {
   }
 }
 
+async function target(sessionId: string, ptyPid: number | null) {
+  const thread = await codexTerminalThread(sessionId, ptyPid)
+  if (thread === 'ambiguous') return { held: 'thread-ambiguous' as const }
+  return thread === 'undecidable' ? { refused: UNDECIDABLE } : thread
+}
+
 // null = não é Codex no Terminal, ou a conversa ainda não tem id (nenhum turno).
 export async function codexCliQueue(
   sessionId: string,
   ptyPid: number | null,
   timeout = SUBMIT_TIMEOUT_MS,
-): Promise<CliQueue | CliQueueRefusal | null> {
-  if (!(await codexTerminalThread(sessionId, ptyPid))) return null
+): Promise<CliQueue | CliQueueRefusal | CliQueueHold | null> {
+  const first = await target(sessionId, ptyPid)
+  if (!first || !('threadId' in first)) return first
   const [command, ...args] = codexCommand()
   const bin = await absoluteBin(command.replace(/^~(?=\/)/, homedir()))
   // Achar o binário pode levar segundos: a conversa é escolhida depois, junto do envio.
-  const thread = await codexTerminalThread(sessionId, ptyPid)
-  if (!thread) return null
-  if (thread === 'ambiguous') return { refused: AMBIGUOUS }
+  const thread = await target(sessionId, ptyPid)
+  if (!thread || !('threadId' in thread)) return thread
   const { threadId, cwd } = thread
   return {
     threadId,

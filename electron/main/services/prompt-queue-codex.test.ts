@@ -47,6 +47,8 @@ function makeQueue() {
     thread: rollout.threadId as string | null,
     submit: 'accepted' as CliSubmit,
     refused: null as string | null,
+    held: false,
+    lookups: 0,
   }
   const submitted: string[] = []
   const delivered: string[] = []
@@ -59,8 +61,11 @@ function makeQueue() {
     screen: async () => null,
     nativeStatus: () => false,
     handoffAsking: () => state.asking,
-    cliQueue: async () =>
-      state.refused
+    cliQueue: async () => (
+      state.lookups++,
+      state.held
+        ? { held: 'thread-ambiguous' as const }
+        : state.refused
         ? { refused: state.refused }
         : state.thread
         ? {
@@ -70,7 +75,8 @@ function makeQueue() {
               return state.submit
             },
           }
-        : null,
+        : null
+    ),
     write,
     delivered: (id) => delivered.push(id),
     emit: (s) => {
@@ -120,15 +126,115 @@ describe('PromptQueue — Codex no Terminal', () => {
     expect(q.submitted).toEqual([])
   })
 
-  it('destino que ficou ambíguo com mensagem na fila: ela espera, sem ser enviada', async () => {
+  describe('conversa ainda sem definição (/new, /resume, primeira abertura)', () => {
+    const HELD = { ok: true, delivered: false, queued: { heldReason: 'thread-ambiguous' } }
+
+    it('segura com o motivo e entrega uma vez, em ordem, na conversa que sobrar', async () => {
+      const q = makeQueue()
+      q.state.held = true
+      expect(await q.send('um')).toMatchObject(HELD)
+      expect(await q.send('dois')).toMatchObject(HELD)
+      await vi.advanceTimersByTimeAsync(POLL_MS * 3)
+      expect(q.submitted).toEqual([])
+      expect(rows()).toEqual([
+        { state: 'queued', cc: null },
+        { state: 'queued', cc: null },
+      ])
+
+      // A antiga fechou e a nova ganhou o primeiro turno.
+      const next = createRollout(dir, Date.now() + 1)
+      q.state.thread = next.threadId
+      q.state.held = false
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(q.submitted).toEqual(['um'])
+      expect(q.snap().items.map((i) => i.heldReason)).toEqual([null, null])
+      expect(rows()[0]).toEqual({ state: 'delivering', cc: next.threadId })
+      next.append(queuedTurn(Date.now(), 'um'))
+      await vi.advanceTimersByTimeAsync(POLL_MS * 2)
+      expect(q.submitted).toEqual(['um', 'dois'])
+      next.append(queuedTurn(Date.now(), 'dois'))
+      await vi.advanceTimersByTimeAsync(POLL_MS * 5)
+      expect(q.submitted).toEqual(['um', 'dois'])
+      expect(q.events.map((e) => e.kind)).toEqual(['delivered', 'delivered'])
+      expect(q.snap().items).toEqual([])
+    })
+
+    it('mudou entre a aceitação e o envio: o item volta a esperar, sem marca de entrega', async () => {
+      const q = makeQueue()
+      q.state.asking = true
+      await q.send('oi')
+      expect(q.snap().items[0].heldReason).toBeNull()
+      q.state.asking = false
+      q.state.held = true
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(q.snap().items).toMatchObject([{ heldReason: 'thread-ambiguous' }])
+      expect(rows()).toEqual([{ state: 'queued', cc: null }])
+    })
+
+    it('o usuário pode cancelar', async () => {
+      const q = makeQueue()
+      q.state.held = true
+      await q.send('oi')
+      expect(q.queue.cancel(q.snap().items[0].id)).toBe(true)
+      q.state.held = false
+      await vi.advanceTimersByTimeAsync(POLL_MS * 2)
+      expect(q.submitted).toEqual([])
+      expect(rows()).toEqual([])
+    })
+
+    it('a sessão encerrou: deixa de segurar e só sai se a conversa voltar', async () => {
+      const q = makeQueue()
+      q.state.held = true
+      await q.send('oi')
+      q.state.running = false
+      q.queue.onSessionExit(SID)
+      expect(q.snap().items).toMatchObject([{ heldReason: null, recovery: 'awaiting-session' }])
+      const before = q.state.lookups
+      await vi.advanceTimersByTimeAsync(POLL_MS * 5)
+      expect(q.state.lookups).toBe(before)
+      expect(q.submitted).toEqual([])
+    })
+
+    it('sobrevive a um reinício e continua segurada até haver uma conversa', async () => {
+      const first = makeQueue()
+      first.state.held = true
+      await first.send('oi')
+      first.queue.suspendForShutdown()
+
+      const boot = makeQueue()
+      boot.state.held = true
+      boot.queue.restore()
+      boot.queue.onSessionLive(SID, [SID])
+      await vi.advanceTimersByTimeAsync(POLL_MS * 2)
+      expect(boot.snap().items).toMatchObject([{ heldReason: 'thread-ambiguous' }])
+      boot.state.held = false
+      await vi.advanceTimersByTimeAsync(POLL_MS * 2)
+      expect(boot.submitted).toEqual(['oi'])
+    })
+
+    it('não fica para sempre: expira como qualquer item da fila', async () => {
+      const q = makeQueue()
+      q.state.held = true
+      await q.send('oi')
+      await vi.advanceTimersByTimeAsync(PROMPT_TTL_MS + POLL_MS)
+      expect(q.events.map((e) => e.kind)).toEqual(['expired'])
+      expect(rows()).toEqual([])
+    })
+  })
+
+  it('só consulta o processo quando a resposta decide algo', async () => {
     const q = makeQueue()
     q.state.asking = true
     await q.send('oi')
+    const before = q.state.lookups
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3)
+    expect(q.state.lookups).toBe(before)
     q.state.asking = false
-    q.state.refused = 'mais de uma conversa'
     await vi.advanceTimersByTimeAsync(POLL_MS)
-    expect(q.submitted).toEqual([])
-    expect(q.snap().items).toHaveLength(1)
+    const sent = q.state.lookups
+    expect(q.submitted).toEqual(['oi'])
+    await vi.advanceTimersByTimeAsync(POLL_MS * 3)
+    expect(q.state.lookups).toBe(sent)
   })
 
   it('aceita pela fila fica pendente; só o rollout a torna entregue', async () => {

@@ -74,6 +74,8 @@ export function resultNotice(
   t: Pick<SendTarget, 'alias' | 'status'>,
 ): string {
   if (res.ok && res.delivered) return `Enviado para @${t.alias}.`
+  if (res.ok && res.queued.heldReason === 'thread-ambiguous')
+    return `Na fila de @${t.alias} — esperando o Codex abrir a conversa.`
   if (res.ok)
     return `Na fila de @${t.alias} — entrega quando ela terminar o turno, sem menu na tela.`
   if (res.error === 'menu-open')
@@ -127,6 +129,7 @@ const HELD_LABEL: Record<NonNullable<QueuedPrompt['heldReason']>, string> = {
   'menu-open': 'segurada: menu aberto',
   unparsed: 'segurada: tela não reconhecida',
   'input-dirty': 'segurada: texto não enviado no prompt',
+  'thread-ambiguous': 'segurada: esperando o Codex abrir a conversa',
 }
 
 export function QueueChips({

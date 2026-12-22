@@ -13,7 +13,7 @@ vi.mock('@/store/appStore', () => ({
   useAppStore: (sel: (s: unknown) => unknown) => sel({ liveSessions: [], panes: [] }),
 }))
 
-const { QueueChips } = await import('./QuickComposer')
+const { QueueChips, resultNotice } = await import('./QuickComposer')
 
 const item = (over: Partial<QueuedPrompt> = {}): QueuedPrompt => ({
   id: 'q1',
@@ -43,5 +43,23 @@ describe('QueueChips', () => {
     show(item({ accepted: true }))
     expect(cancelButton()).toBeNull()
     expect(screen.getByText('Codex já recebeu')).toBeInTheDocument()
+  })
+})
+
+describe('mensagem segurada até o Codex abrir a conversa', () => {
+  const held = item({ heldReason: 'thread-ambiguous' })
+
+  it('o chip diz o que falta e continua cancelável', () => {
+    show(held)
+    expect(screen.getByText(/esperando o Codex abrir a conversa/)).toBeInTheDocument()
+    expect(cancelButton()).toBeInTheDocument()
+  })
+
+  it('o aviso do envio não promete o fim do turno', () => {
+    const notice = resultNotice(
+      { ok: true, delivered: false, queued: held },
+      { alias: 'dev', status: 'idle' },
+    )
+    expect(notice).toBe('Na fila de @dev — esperando o Codex abrir a conversa.')
   })
 })

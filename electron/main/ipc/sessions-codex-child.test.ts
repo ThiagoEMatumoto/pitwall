@@ -17,6 +17,7 @@ const seam = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: never[]) => unknown>(),
   wakes: [] as unknown[][],
   sent: [] as unknown[],
+  heldReason: null as string | null,
   mcp: null as null | { url: string; token: string; port: number },
 }))
 vi.mock('../services/db', () => ({ getDb: () => seam.db, handoffsInterruptedAtOpen: () => [] }))
@@ -41,6 +42,8 @@ vi.mock('../services/handoff/handoff-wake', () => ({
   getWakeQueue: () => ({
     send: (input: unknown) => {
       seam.sent.push(input)
+      if (seam.heldReason)
+        return { ok: true, delivered: false, queued: { heldReason: seam.heldReason } }
       return Promise.resolve({ ok: true, delivered: true })
     },
   }),
@@ -95,6 +98,7 @@ beforeEach(() => {
   db.prepare("INSERT INTO app_prefs (key,value) VALUES ('codex_command',?)").run(stub.command)
   seam.wakes.length = 0
   seam.sent.length = 0
+  seam.heldReason = null
   seam.mcp = null
   vi.stubEnv('CODEX_HOME', join(root, 'codex-home'))
   registerSessionIpc()
@@ -462,6 +466,20 @@ setInterval(() => {}, 1000)`,
       ptyManager.getPid(sent.childSessionId),
     )
     expect(thread).toMatchObject({ threadId: expect.any(String) })
+    await stop(sent.childSessionId)
+  })
+
+  it('acordada com a conversa ainda abrindo: na fila, com o motivo', async () => {
+    const { id, childId } = await baton()
+    handoffStore.markRunning(id, childId)
+    handoffStore.report(id, 'feito')
+    resumingTui(0)
+    seam.heldReason = 'thread-ambiguous'
+    const sent = await messageAsleepChild(handoffStore.get(id)!, 'e o caso Y?', 'mae')
+    expect(sent).toMatchObject({
+      delivered: false,
+      deliveryDetail: expect.stringContaining('trocando de conversa'),
+    })
     await stop(sent.childSessionId)
   })
 

@@ -15,6 +15,7 @@ import { sessionProvider, sessionsHaveSendMessage } from '../session-provider'
 import { listOpen } from '../handoff-requests'
 import { ptyManager } from '../pty-manager'
 import { tuiMenuWatch } from '../tui-menu-watch'
+import { deliveryReport } from './delivery-report'
 import { attr, sanitizeBody } from './envelope-text'
 import { getWakeQueue } from './handoff-wake'
 import { wakeHandoffChild } from './spawn-child'
@@ -27,6 +28,8 @@ export interface AsleepChildDelivery {
   childAlias: string | null
   // false = na fila: entra quando a TUI da filha ficar ociosa.
   delivered: boolean
+  // Por que ainda não entrou, quando não é só o fim do turno.
+  deliveryDetail?: string
 }
 
 // O que a filha lê ao acordar. O apelido da mãe é o `to` do SendMessage; sem ele
@@ -146,5 +149,11 @@ async function wakeAndSend(
     ...(fromSessionId ? { fromSessionId } : {}),
   })
   if (!sent.ok) throw undelivered(sent.detail ?? sent.error, ptyManager.isRunning(childSessionId))
-  return { childSessionId, childAlias, delivered: sent.delivered }
+  const waiting = !sent.delivered && sent.queued.heldReason === 'thread-ambiguous'
+  return {
+    childSessionId,
+    childAlias,
+    delivered: sent.delivered,
+    ...(waiting && { deliveryDetail: deliveryReport(sent).deliveryDetail }),
+  }
 }

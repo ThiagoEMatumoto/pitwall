@@ -634,7 +634,9 @@ const ComposerDock = forwardRef<ComposerHandle, Props>(function Composer(
         ? `Não deu pra enviar para @${target.alias} (${sendRefusalReason(res.error, res.detail)}).`
         : res.delivered
           ? `Enviado para @${target.alias}.`
-          : `Na fila de @${target.alias} — entrega quando ela terminar o turno.`
+          : res.queued.heldReason === 'thread-ambiguous'
+            ? `Na fila de @${target.alias} — esperando o Codex abrir a conversa.`
+            : `Na fila de @${target.alias} — entrega quando ela terminar o turno.`
       return res.ok
     })
     if (ok) clearDraft(value)

@@ -11,7 +11,7 @@ import type {
   SendPromptResult,
   SendPromptWhen,
 } from '../../../shared/types/send-prompt'
-import type { CliQueue, CliQueueRefusal } from './codex-queue'
+import type { CliQueue, CliQueueHold, CliQueueRefusal } from './codex-queue'
 import type { PersistedPrompt, PromptQueueStore, TranscriptProof } from './prompt-queue-store'
 import { promptQueuePersistFailures } from './prompt-queue-store'
 
@@ -59,9 +59,9 @@ interface NativeChat {
 export interface PromptQueueDeps {
   nativeChat?(sessionId: string): NativeChat | undefined
   // Codex no Terminal: a fila da própria CLI, o único canal que não digita no PTY.
-  // null = outro provedor, ou conversa sem id ainda; refused = o destino não é certo.
-  // Só é consultada sem espelho.
-  cliQueue?(sessionId: string): Promise<CliQueue | CliQueueRefusal | null>
+  // null = outro provedor, ou conversa sem id ainda; refused = o destino não é certo
+  // nem vai ficar; held = ainda não é, e a mensagem espera. Só é consultada sem espelho.
+  cliQueue?(sessionId: string): Promise<CliQueue | CliQueueRefusal | CliQueueHold | null>
   isRunning(sessionId: string): boolean
   // null = sem arquivo de status (sessão subindo ou fora do índice).
   status(sessionId: string): LiveStatus | null
@@ -110,8 +110,8 @@ interface Confirming {
 }
 
 type Verdict =
-  'deliver' | 'busy' | 'menu-open' | 'attention' | 'unparsed' | 'no-screen' | 'input-dirty'
-type HoldVerdict = 'menu-open' | 'unparsed' | 'input-dirty'
+  'deliver' | 'busy' | 'attention' | 'no-screen' | HoldVerdict
+type HoldVerdict = NonNullable<QueuedPrompt['heldReason']>
 
 export function deliveryVerdict(
   status: LiveStatus | null,
@@ -155,7 +155,7 @@ const REFUSAL: Partial<Record<Verdict, SendPromptError>> = {
 }
 
 const isHold = (v: Verdict): v is HoldVerdict =>
-  v === 'menu-open' || v === 'unparsed' || v === 'input-dirty'
+  v === 'menu-open' || v === 'unparsed' || v === 'input-dirty' || v === 'thread-ambiguous'
 
 // De onde a mensagem saiu e quem a escreveu: só o aviso da entrega lê.
 type Origin = Pick<SendPromptInput, 'fromSessionId' | 'by'>
@@ -312,10 +312,12 @@ export class PromptQueue {
       raw,
       ephemeral,
     })
-    const isHead = this.items.find((i) => i.sessionId === sessionId) === item
-    if (isHead && (await this.tryDeliver(sessionId, item))) {
+    const head = this.items.find((i) => i.sessionId === sessionId)
+    if (head === item && (await this.tryDeliver(sessionId, item))) {
       return { ok: true, delivered: true }
     }
+    // Atrás de uma que espera a conversa abrir, a espera é a mesma.
+    if (head !== item && head?.heldReason === 'thread-ambiguous') this.hold(item, head.heldReason)
     // A PTY pode morrer (ou o item ser cancelado) durante a releitura da tela: sair
     // da fila não é entrega. O evento terminal já saiu antes de o chamador saber o id.
     if (item.outcome === 'delivered') return { ok: true, delivered: true }
@@ -855,8 +857,13 @@ export class PromptQueue {
       }
       const chat = this.deps.nativeChat?.(sessionId)
       const scan = chat ? null : await this.deps.screen(sessionId)
-      const found = chat || scan || head.raw ? null : await this.deps.cliQueue?.(sessionId)
-      const cli = found && 'refused' in found ? null : found
+      // Com pergunta em aberto a resposta não muda nada: não lê o processo à toa.
+      const found =
+        chat || scan || head.raw || this.askingFor(sessionId, head.bypassAttention)
+          ? null
+          : await this.deps.cliQueue?.(sessionId)
+      const cli = found && 'submit' in found ? found : null
+      const held = found && 'held' in found ? found.held : null
       const asking = this.askingFor(sessionId, head.bypassAttention)
       const status = this.deps.status(sessionId)
       const verdict = cli
@@ -864,20 +871,24 @@ export class PromptQueue {
           asking
           ? 'attention'
           : 'deliver'
-        : chat && !head.raw
-          ? chatVerdict(status, asking)
-          : deliveryVerdict(status, scan, asking)
+        : held && !asking
+          ? held
+          : chat && !head.raw
+            ? chatVerdict(status, asking)
+            : deliveryVerdict(status, scan, asking)
       // A mensagem pode ter sido cancelada enquanto a tela era relida.
       if (!this.items.includes(head)) return false
       if (isHold(verdict)) {
         this.hold(head, verdict)
         return false
       }
-      if (head.holding) {
-        head.holding = false
-        head.heldReason = null
-        this.publish()
+      // Só a espera pela conversa segura também as de trás: soltam juntas.
+      const holding = this.items.filter((i) => i.sessionId === sessionId && i.holding)
+      for (const item of holding) {
+        item.holding = false
+        item.heldReason = null
       }
+      if (holding.length > 0) this.publish()
       if (verdict !== 'deliver') return false
       // O /exit da hibernação pode ter saído durante a releitura da tela.
       if (this.deps.isHibernating?.(sessionId)) return false
@@ -978,6 +989,9 @@ export class PromptQueue {
         sessionId,
         total: this.counters.refusedMenuOpen,
       })
+    }
+    if (verdict === 'thread-ambiguous') {
+      this.deps.warn({ event: 'prompt_queue_thread_ambiguous', sessionId })
     }
     if (verdict === 'input-dirty') {
       this.counters.refusedInputDirty++

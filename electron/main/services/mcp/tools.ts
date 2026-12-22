@@ -1347,6 +1347,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
               delivered: delivery.delivered,
               queued: !delivery.delivered,
               delivery: delivery.delivered ? 'delivered' : 'queued',
+              ...(delivery.deliveryDetail && { deliveryDetail: delivery.deliveryDetail }),
               childAlias: delivery.childAlias,
               openRequestIds,
               ...(openRequestIds.length > 0 && {
@@ -1397,7 +1398,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
                 queued: !woken.delivered,
                 delivery: woken.delivered ? 'delivered' : 'queued',
                 childAlias: woken.childAlias,
-                note: `A filha dormia e foi acordada em segundo plano. ${woken.delivered ? 'A mensagem foi entregue.' : 'A mensagem está na fila e entra quando a TUI dela ficar ociosa.'} O handoff continua done e não foi reaberto: ${reply}. Trabalho novo pede um novo session_handoff.`,
+                note: `A filha dormia e foi acordada em segundo plano. ${woken.delivered ? 'A mensagem foi entregue.' : (woken.deliveryDetail ?? 'A mensagem está na fila e entra quando a TUI dela ficar ociosa.')} O handoff continua done e não foi reaberto: ${reply}. Trabalho novo pede um novo session_handoff.`,
               })
             })
           }

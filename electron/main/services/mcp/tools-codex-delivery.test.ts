@@ -58,7 +58,7 @@ async function callAs(caller: string, name: string, args: unknown) {
 }
 
 // Terminal: conversa conhecida (ou não) e o que a CLI respondeu.
-const terminals = new Map<string, { submit: CliSubmit } | { refused: string }>()
+const terminals = new Map<string, { submit: CliSubmit } | { refused: string } | { held: 'thread-ambiguous' }>()
 let submitted: Array<{ id: string; text: string }> = []
 let proved: string[] = []
 let queue: PromptQueue
@@ -133,7 +133,7 @@ beforeEach(() => {
     nativeStatus: () => false,
     cliQueue: async (id) => {
       const t = terminals.get(id)
-      if (t && 'refused' in t) return { refused: t.refused }
+      if (t && !('submit' in t)) return t
       return t
         ? {
             threadId: `thread-${id}`,
@@ -299,7 +299,24 @@ describe('handoff_message para filha Codex', () => {
     expect(handoffStore.get(handoffId)?.status).toBe('needs_input')
   })
 
-  it('Terminal com mais de uma conversa: as duas tools dizem por que não foi', async () => {
+  it('Terminal trocando de conversa: as duas tools dizem que está na fila, e por quê', async () => {
+    terminals.set(CHILD, { held: 'thread-ambiguous' })
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('queued')
+    expect(res.deliveryDetail).toMatch(/primeiro turno/)
+    const sent = await callAs(MOTHER, 'handoff_message', { handoffId, text: 'oi' })
+    expect(sent).toMatchObject({ delivered: false, delivery: 'queued' })
+    expect(sent.deliveryDetail).toMatch(/primeiro turno/)
+    expect(submitted).toEqual([])
+    expect(ledger().at(-1)).toMatchObject({ outcome: 'held', detail: 'thread-ambiguous' })
+    terminals.set(CHILD, { submit: 'accepted' })
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(submitted.map((s) => s.text)).toEqual([expect.stringContaining('zod')])
+  })
+
+  it('Terminal sem como saber a conversa: as duas tools dizem por que não foi', async () => {
     terminals.set(CHILD, { refused: 'mais de uma conversa' })
     const handoffId = seed()
     const requestId = ask(handoffId)
@@ -322,6 +339,28 @@ describe('handoff_message para filha Codex', () => {
 
 describe('aviso à mãe Codex', () => {
   const settle = () => vi.advanceTimersByTimeAsync(0)
+
+  it('Terminal trocando de conversa: o aviso espera e chega depois', async () => {
+    terminals.set(MOTHER, { held: 'thread-ambiguous' })
+    const handoffId = seed()
+    await callAs(CHILD, 'handoff_ask', { handoffId, question: 'qual lib?' })
+    await settle()
+    expect(ledger()).toMatchObject([{ outcome: 'held', detail: 'thread-ambiguous' }])
+    terminals.set(MOTHER, { submit: 'accepted' })
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(submitted.map((s) => s.id)).toEqual([MOTHER])
+    proved = submitted.map((s) => s.text)
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(ledger()).toMatchObject([{ outcome: 'delivered' }])
+  })
+
+  it('Terminal sem como saber a conversa: o ledger guarda o motivo', async () => {
+    terminals.set(MOTHER, { refused: 'mais de uma conversa' })
+    const handoffId = seed()
+    await callAs(CHILD, 'handoff_ask', { handoffId, question: 'qual lib?' })
+    await settle()
+    expect(ledger()).toMatchObject([{ outcome: 'no_screen', detail: 'mais de uma conversa' }])
+  })
 
   it('Chat: a pergunta da filha abre um turno na mãe', async () => {
     const mother = native(MOTHER)

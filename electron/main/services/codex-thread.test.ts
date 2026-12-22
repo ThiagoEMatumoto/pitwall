@@ -235,7 +235,7 @@ it.each<[string, (id: string) => Promise<unknown>]>([
   expect(await codexTerminalThread(id, 1, NO_PROC)).toEqual({ threadId: thread, cwd: home })
   expect(await codexTranscriptPath(id)).toBe(path)
   await change(id)
-  expect(await codexTerminalThread(id, 1, NO_PROC)).toBe('ambiguous')
+  expect(await codexTerminalThread(id, 1, NO_PROC)).toBe('undecidable')
   // O histórico e a retomada seguem na conversa já identificada.
   expect(await codexTranscriptPath(id)).toBe(path)
   expect(await codexResumeTarget(id, () => false)).toMatchObject({ threadId: thread })
@@ -251,7 +251,7 @@ it('conta também o /new feito depois de retomar, e ignora outras sessões e sub
   await write(original, { parent_thread_id: thread, forked_from_id: thread })
   expect(await codexTerminalThread(resumed, 1, NO_PROC)).toEqual({ threadId: thread, cwd: home })
   await write(resumed)
-  expect(await codexTerminalThread(resumed, 1, NO_PROC)).toBe('ambiguous')
+  expect(await codexTerminalThread(resumed, 1, NO_PROC)).toBe('undecidable')
 })
 
 // Árvore de /proc com o shape medido em sessões reais (codex 0.179): a PTY é o próprio
@@ -320,6 +320,53 @@ describe('conversa aberta pelo processo do Codex', () => {
     await rm(join(proc, String(PTY)), { recursive: true })
     await run(PTY, 1, 'codex', [next.path])
     expect(await at(id)).toEqual({ threadId: next.thread, cwd: home })
+  })
+
+  // Shape medido na TUI 0.179: a trava da conversa abre com ela, o rollout só no 1º turno.
+  const lock = (thread: string) => join(home, 'thread-writer-locks', `${thread}.lock`)
+  async function reopen(rollouts: string[], locks: string[]) {
+    await rm(join(proc, String(PTY)), { recursive: true, force: true })
+    await run(PTY, 1, 'codex', rollouts)
+    for (const [i, path] of locks.entries()) {
+      await symlink(path, join(proc, String(PTY), 'fd', String(50 + i)))
+      await writeFile(join(proc, String(PTY), 'fdinfo', String(50 + i)), 'flags:\t02100002\n')
+    }
+  }
+
+  it('/new sem turno: só a antiga tem rollout, mas não é ela que está na tela', async () => {
+    const [old, next] = [await write(id), await write(id)]
+    const coordination = join(home, 'thread-writer-locks', '.coordination.lock')
+    await reopen([old.path], [lock(old.thread), coordination])
+    expect(await at(id)).toEqual({ threadId: old.thread, cwd: home })
+    await reopen([old.path], [lock(old.thread), lock(next.thread)])
+    expect(await at(id)).toBe('ambiguous')
+    await reopen([old.path, next.path], [lock(old.thread), lock(next.thread)])
+    expect(await at(id)).toBe('ambiguous')
+    await reopen([next.path], [lock(next.thread)])
+    expect(await at(id)).toEqual({ threadId: next.thread, cwd: home })
+  })
+
+  it('/resume: espera a anterior fechar', async () => {
+    const [left, resumed] = [await write(id), await write(randomUUID())]
+    await reopen([left.path, resumed.path], [lock(left.thread), lock(resumed.thread)])
+    expect(await at(id)).toBe('ambiguous')
+    await reopen([resumed.path], [lock(resumed.thread)])
+    expect(await at(id)).toEqual({ threadId: resumed.thread, cwd: home })
+  })
+
+  it('subagente: com trava e rollout não atrapalha; só com a trava, ainda não se sabe', async () => {
+    const main = await write(id)
+    const sub = await write(id, subagent(main.thread))
+    await reopen([main.path], [lock(main.thread), lock(sub.thread)])
+    expect(await at(id)).toBe('ambiguous')
+    await reopen([main.path, sub.path], [lock(main.thread), lock(sub.thread)])
+    expect(await at(id)).toEqual({ threadId: main.thread, cwd: home })
+  })
+
+  it('sessão nova sem nenhum turno, mesmo sem a pasta de conversas', async () => {
+    await rm(join(home, 'sessions'), { recursive: true })
+    await reopen([], [lock(randomUUID())])
+    expect(await at(id)).toBe('ambiguous')
   })
 
   it('/fork do usuário é conversa principal', async () => {

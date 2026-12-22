@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const seam = vi.hoisted(() => ({
   command: '',
-  thread: null as { threadId: string; cwd: string } | 'ambiguous' | null,
+  thread: null as { threadId: string; cwd: string } | 'ambiguous' | 'undecidable' | null,
   onLookup: null as null | (() => void),
 }))
 vi.mock('./db', () => ({
@@ -34,7 +34,7 @@ function fakeCodex(body: string): void {
 }
 async function cliQueue(timeout?: number) {
   const cli = await codexCliQueue('s1', 1, timeout)
-  if (!cli || 'refused' in cli) throw new Error('sem fila')
+  if (!cli || !('submit' in cli)) throw new Error('sem fila')
   return cli
 }
 const argv = () => readFileSync(join(dir, 'argv'), 'utf8').split('\0').slice(0, -1)
@@ -78,9 +78,31 @@ describe('codexCliQueue', () => {
     expect(await codexCliQueue('s1', 1)).toBeNull()
   })
 
-  it('mais de uma conversa na mesma sessão: recusa com o motivo, sem chamar a CLI', async () => {
-    fakeCodex('exit 0')
+  it('conversa ainda sem definição: pede para segurar, sem procurar o binário', async () => {
+    seam.command = 'codex-de-teste'
+    const mark = join(dir, 'procurou')
+    const shell = join(dir, 'shell')
+    writeFileSync(shell, `#!/bin/sh\ntouch '${mark}'\n`)
+    chmodSync(shell, 0o755)
+    vi.stubEnv('SHELL', shell)
     seam.thread = 'ambiguous'
+    expect(await codexCliQueue('s1', 1)).toEqual({ held: 'thread-ambiguous' })
+    expect(existsSync(mark)).toBe(false)
+  })
+
+  it('um /new enquanto o binário é procurado: segura', async () => {
+    fakeCodex('exit 0')
+    let lookups = 0
+    seam.onLookup = () => {
+      if (++lookups === 2) seam.thread = 'ambiguous'
+    }
+    expect(await codexCliQueue('s1', 1)).toEqual({ held: 'thread-ambiguous' })
+    expect(existsSync(join(dir, 'argv'))).toBe(false)
+  })
+
+  it('sem como saber qual conversa está aberta: recusa com o motivo, sem chamar a CLI', async () => {
+    fakeCodex('exit 0')
+    seam.thread = 'undecidable'
     expect(await codexCliQueue('s1', 1)).toEqual({ refused: expect.stringMatching(/mais de uma/) })
     expect(existsSync(join(dir, 'argv'))).toBe(false)
   })

@@ -2,7 +2,7 @@ import { constants, readdirSync } from 'node:fs'
 import { open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { openCodexRollouts } from './codex-open-rollouts'
+import { openCodexFiles, type OpenCodexFiles } from './codex-open-rollouts'
 import { getDb } from './db'
 import { parseSpawnArgs } from './spawn-args'
 import type { CodexHistoryItem } from '../../../shared/types/ipc'
@@ -138,9 +138,10 @@ async function indexDay(dir: string): Promise<Thread[]> {
   return index
 }
 
-function sessionsDir(): string {
-  return join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions')
+function codexDir(name: string): string {
+  return join(process.env.CODEX_HOME || join(homedir(), '.codex'), name)
 }
+const sessionsDir = (): string => codexDir('sessions')
 
 function dayDir(root: string, at: number, offset: number): string {
   const d = new Date(at)
@@ -244,7 +245,13 @@ const isNested = ({ parent, source }: Meta) =>
   (typeof source === 'object' && source !== null && 'subagent' in source)
 
 // A conversa principal entre os rollouts abertos. Um que não dá para ler pode ser ela.
-async function mainThread(paths: string[]): Promise<string | 'ambiguous' | null> {
+// Depois de um /new só a trava da conversa nova abre: o rollout dela vem no primeiro
+// turno, e até lá o único aberto é o da anterior, que já saiu da tela.
+async function mainThread({
+  rollouts: paths,
+  locks,
+}: OpenCodexFiles): Promise<string | 'ambiguous' | null> {
+  if (locks.some((id) => !paths.some((path) => path.includes(`-${id}.jsonl`)))) return 'ambiguous'
   const read = await Promise.all(paths.map((path) => meta(path).catch(() => null)))
   if (read.some((m) => !m)) return 'ambiguous'
   const mains = (read as Meta[]).filter((m) => !isNested(m))
@@ -258,13 +265,13 @@ async function mainThread(paths: string[]): Promise<string | 'ambiguous' | null>
 async function markedThread(
   sessionId: string,
   { o, cwd }: { o: CodexOrigin; cwd: string },
-): Promise<string | 'ambiguous' | null> {
+): Promise<string | 'undecidable' | null> {
   // Retomada, a sessão tem marca própria; a conversa retomada guarda a da origem.
   const markers = [codexOriginator(o.session), codexOriginator(sessionId)]
   const mine = (await threadsSince(o.started)).filter(
     (t) => t.source === 'cli' && markers.includes(t.marker),
   )
-  if (mine.length > 1) return 'ambiguous'
+  if (mine.length > 1) return 'undecidable'
   const [thread] = mine
   if (!thread || thread.forked) return null
   return (await realpath(thread.cwd)) === (await realpath(cwd)) ? thread.id : null
@@ -272,19 +279,26 @@ async function markedThread(
 
 // A conversa aberta num Terminal do Pitwall, para ENTREGAR uma mensagem. Quem diz é o
 // processo do Codex (`ptyPid` = o da PTY), com ou sem a marca da sessão: o /resume abre uma
-// conversa de outra origem. null = outro provedor, Chat nativo, processo encerrado, ou
-// nenhum turno ainda (o Codex só publica a conversa no primeiro).
+// conversa de outra origem.
+// 'ambiguous' = passageiro: o Codex está abrindo ou trocando de conversa, e segundos ou um
+// primeiro turno resolvem. 'undecidable' = sem o processo para perguntar, e as marcas no
+// disco não desempatam mais. null = outro provedor, Chat nativo, processo encerrado, ou
+// nenhum turno ainda numa CLI sem travas.
 export async function codexTerminalThread(
   sessionId: string,
   ptyPid: number | null,
   procRoot = '/proc',
-): Promise<{ threadId: string; cwd: string } | 'ambiguous' | null> {
+): Promise<{ threadId: string; cwd: string } | 'ambiguous' | 'undecidable' | null> {
   const item = lookup(sessionId)
   if (!item || item.args.codexNative || ptyPid === null) return null
   try {
-    const open = openCodexRollouts(ptyPid, await realpath(sessionsDir()), procRoot)
+    const [sessions, locks] = await Promise.all(
+      ['sessions', 'thread-writer-locks'].map(codexDir).map((d) => realpath(d).catch(() => d)),
+    )
+    const open = openCodexFiles(ptyPid, { sessions, locks }, procRoot)
     const thread = open ? await mainThread(open) : await markedThread(sessionId, item)
-    return thread === null || thread === 'ambiguous' ? thread : { threadId: thread, cwd: item.cwd }
+    if (thread === null || thread === 'ambiguous' || thread === 'undecidable') return thread
+    return { threadId: thread, cwd: item.cwd }
   } catch {
     return null
   }
