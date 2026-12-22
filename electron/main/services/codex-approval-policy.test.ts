@@ -1,6 +1,7 @@
 // @vitest-environment node
+import { execFileSync, spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { codexCommandPolicy } from './codex-approval-policy'
+import { codexCommandPolicy, codexPushRefs, parseShell } from './codex-approval-policy'
 import { DESTRUCTIVE_DENYLIST } from './spawn-flags'
 
 const child = (command: string) => codexCommandPolicy(command, DESTRUCTIVE_DENYLIST)
@@ -13,6 +14,8 @@ const ACCEPT = [
   "bash -c 'git add -A && git commit -m \"x\" && git push -u origin feat/x'",
   'git add .',
   'git add -- a.txt "my file.txt"',
+  'git commit -m "feat: \\"x\\" e \\$y"',
+  `/usr/bin/zsh -lc 'git commit -m "feat: x" -m "linha 1\nlinha 2"'`,
   'git commit -m "rm old; git push --force && echo | > later"',
   "git commit -am 'feat: x' -m 'body\nwith lines'",
   'git commit --message="feat: x" --signoff',
@@ -20,6 +23,9 @@ const ACCEPT = [
   'git push origin feat/x',
   'git push -u origin child/fix-a-1234abcd',
   'git push --set-upstream origin feature-main',
+  'git push -u origin child/x:child/x',
+  'git push origin child/x:refs/heads/child/x',
+  'git push origin refs/heads/child/x:refs/heads/child/x',
   "gh pr create --title 'feat: x' --body 'text' --base main",
   'gh pr create --fill --draft',
 ]
@@ -63,6 +69,7 @@ const ASK = [
   'git push https://example.com/r.git feat/x',
   'git push origin feat/x feat/y',
   'git push origin feat/x:feat/y',
+  'git push origin refs/heads/feat/x',
   'git push --no-verify origin feat/x',
   // PR em outro repositório
   'gh pr create -R other/repo --fill',
@@ -88,6 +95,7 @@ const ASK = [
   'git commit {-m,x,-n}',
   'git add ~/x',
   'git add =x',
+  "git add ''=x",
   'git push origin feat/{x,main}',
   'git push origin $BRANCH',
   'git commit -F - <<EOF\nx\nEOF',
@@ -107,6 +115,27 @@ const ASK = [
   `zsh -lc "zsh -lc 'git add .'"`,
   "fish -c 'git add .'",
   'bash script.sh',
+  // barra invertida, controle e quebra de linha só na mensagem do commit, e a barra que
+  // junta linhas nem lá
+  'git commit -m x "\\\n--amend" "\\\n--no-verify"',
+  '/usr/bin/zsh -lc \'git commit -m x "\\\n--amend" "\\\n--no-verify"\'',
+  'git commit -m "a\\\nb"',
+  'git commit "-\\\nm" x',
+  'git commit \\\n -m x',
+  'git commit -m x a\\ b.txt',
+  'git commit -m a\\ b \'c\nd\'',
+  'git add "\\\n--force" .env',
+  'git add "a\\b"',
+  "git add 'a\\b'",
+  "git add 'a\nb'",
+  'git add\ta',
+  'git add a#1',
+  "git commit -m 'a\rb'",
+  "git commit -m 'a\u202eb'",
+  "git commit -m 'a\u2028b'",
+  'git push origin "\\\nfeat/x"',
+  "gh pr create --title a --body 'b\nc'",
+  'gh pr create --title a --body b "\\\n--repo=o/r"',
   // sem análise segura
   '$CMD x',
   'echo $(rm x)',
@@ -157,6 +186,11 @@ const DENY = [
   'git push --exec /tmp/x origin feat/x',
   'git push origin main',
   'git push -u origin master',
+  'git push origin production',
+  'git push origin prod:prod',
+  'git push origin feat/x:refs/heads/Production',
+  'git push origin main:main',
+  'git push origin "\\\nmain"',
   'git push origin HEAD:main',
   'git push origin feat/x:refs/heads/staging',
   'git push origin heads/develop',
@@ -182,4 +216,48 @@ describe('codexCommandPolicy', () => {
     expect(child(command)).toBe('decline')
     expect(plain(command)).toBe('ask')
   })
+})
+
+it('lista as branches que os pushes da linha publicam', () => {
+  expect(
+    codexPushRefs("/usr/bin/zsh -lc 'git add . && git push -u origin a && git push origin b:refs/heads/b'"),
+  ).toEqual([
+    { branch: 'a', explicit: false },
+    { branch: 'b', explicit: true },
+  ])
+  expect(codexPushRefs('git commit -m x')).toEqual([])
+})
+
+// O parser só pode dizer `plain` do que o shell lê igual. `-f` tira a configuração do
+// usuário do teste.
+const SHELLS = ['zsh', 'bash', 'sh'].filter((shell) => !spawnSync(shell, ['-c', ':']).error)
+it.each(SHELLS)('lê os argumentos como o %s', (shell) => {
+  const pieces = [
+    ...['a', 'b', '-n', '--amend', ' ', ' ', '\t', '\n', '\\', '\\\n', '\\"', '\\\\', '\\$'],
+    ...['"', '"', '"', '"', "'", "'", '$', '`', '!', '#', '=', '~', '*', '%', 'é', '\r', ',', ':', '@', '^'],
+  ]
+  let seed = 7
+  const next = (max: number) => (seed = (seed * 48271) % 2147483647) % max
+  const lines = Array.from({ length: 40_000 }, () =>
+    Array.from({ length: 2 + next(9) }, () => pieces[next(pieces.length)]).join(''),
+  )
+  const read = lines
+    .map((line) => ({ line, parsed: parseShell("printf '%s\\0' x " + line) }))
+    .filter(({ parsed }) => parsed.plain && parsed.commands.length === 1)
+  expect(read.length).toBeGreaterThan(1000)
+  expect(read.filter(({ line }) => line.includes('\\')).length).toBeGreaterThan(100)
+  for (let i = 0; i < read.length; i += 500) {
+    const batch = read.slice(i, i + 500)
+    const script = batch.map(({ line }) => `printf '%s\\0' x ${line}\nprintf '\\036'`).join('\n')
+    const out = execFileSync(shell, [...(shell === 'zsh' ? ['-f'] : []), '-c', script], {
+      encoding: 'utf8',
+    })
+    const seen = out.split('\u001e')
+    batch.forEach(({ line, parsed }, n) => {
+      expect({ line, args: seen[n].split('\0').slice(0, -1) }).toEqual({
+        line,
+        args: parsed.commands[0].slice(2),
+      })
+    })
+  }
 })

@@ -2,7 +2,8 @@
 // humano. O Codex só entrega o texto, embrulhado no shell (`/usr/bin/zsh -lc '...'`).
 //
 //  - accept: TODOS os comandos da linha estão na lista curta (git add, git commit,
-//    git push de branch de trabalho, gh pr create), lidos por argv.
+//    git push de branch de trabalho, gh pr create), lidos por argv. O push ainda depende
+//    da configuração do git (codex-push-guard).
 //  - decline: algum comando casa com a denylist recebida (só a filha de handoff tem).
 //  - ask: todo o resto, inclusive o que não dá para analisar com segurança.
 import { PROTECTED_BRANCHES } from './spawn-flags'
@@ -34,12 +35,21 @@ interface ShellLine {
   commands: string[][]
   // Só palavras, aspas e `&&`: nada que o shell expanda, redirecione ou substitua.
   plain: boolean
+  // Palavras escritas com barra invertida ou quebra de linha: a leitura vale, mas elas
+  // só passam sozinhas como mensagem de commit.
+  escaped: ReadonlySet<string>
 }
 
-function parseShell(source: string): ShellLine {
+// Controle, formatação invisível e os separadores de linha do Unicode, fora o \n.
+const UNUSUAL_CHARS = /[^\P{C}\n]|[\p{Zl}\p{Zp}]/u
+
+// Exportada para o teste que a compara com os shells de verdade.
+export function parseShell(source: string): ShellLine {
   const commands: string[][] = [[]]
-  let plain = true
+  const escaped = new Set<string>()
+  let plain = !UNUSUAL_CHARS.test(source)
   let word: string | null = null
+  let wordEscaped = false
   let redirectTarget = false
   const append = (text: string) => {
     word = (word ?? '') + text
@@ -48,16 +58,20 @@ function parseShell(source: string): ShellLine {
     if (word === null) return
     if (redirectTarget) redirectTarget = false
     else commands[commands.length - 1].push(word)
+    if (wordEscaped) escaped.add(word)
     word = null
+    wordEscaped = false
   }
-  const stopped = (): ShellLine => ({ commands, plain: false })
+  const stopped = (): ShellLine => ({ commands, plain: false, escaped })
   for (let i = 0; i < source.length; i++) {
     const c = source[i]
     const next = source[i + 1]
     if (c === "'") {
       const end = source.indexOf("'", i + 1)
       if (end < 0) return stopped()
-      append(source.slice(i + 1, end))
+      const text = source.slice(i + 1, end)
+      if (/[\\\n]/.test(text)) wordEscaped = true
+      append(text)
       i = end
     } else if (c === '"') {
       append('')
@@ -67,12 +81,23 @@ function parseShell(source: string): ShellLine {
           if (source[i + 1] === '(') return stopped()
           plain = false
         }
-        if (source[i] === '\\' && /["\\$`\n]/.test(source[i + 1] ?? '')) i++
+        if (source[i] === '\\' || source[i] === '\n') wordEscaped = true
+        if (source[i] === '\\' && source[i + 1] === '\n') {
+          // O shell apaga as duas: `"\⏎--amend"` é a flag `--amend`.
+          plain = false
+          i++
+          continue
+        }
+        if (source[i] === '\\' && /["\\$`]/.test(source[i + 1] ?? '')) i++
         append(source[i])
       }
     } else if (c === '\\') {
       if (next === undefined) return stopped()
-      if (next !== '\n') append(next)
+      if (next === '\n') plain = false
+      else {
+        wordEscaped = true
+        append(next)
+      }
       i++
     } else if (c === '`' || ('$<>='.includes(c) && next === '(') || (c === '<' && next === '<')) {
       return stopped()
@@ -99,14 +124,14 @@ function parseShell(source: string): ShellLine {
     } else if (c === ' ' || c === '\t') {
       endWord()
     } else {
-      // Expansões (variável, glob, chaves, til, `=cmd` do zsh) e os espaços que o
-      // shell lê como letra.
-      if ('$*?[]{}~!^'.includes(c) || (c === '=' && word === null) || /\s/.test(c)) plain = false
+      // Expansões (variável, glob, chaves, til, `=cmd` e `#` do zsh) e os espaços que
+      // o shell lê como letra.
+      if ('$*?[]{}~!^#'.includes(c) || (c === '=' && !word) || /\s/.test(c)) plain = false
       append(c)
     }
   }
   endWord()
-  return { commands, plain }
+  return { commands, plain, escaped }
 }
 
 function basename(word: string): string {
@@ -133,12 +158,15 @@ const COMMIT_FLAGS = new Set(['--all', '--quiet', '--signoff', '--verbose', '--a
 
 // Lista do que passa, e não do que barra: o git aceita abreviações (`--no-veri`)
 // e flags curtas agrupadas (`-anm`).
-function acceptsCommit(args: string[]): boolean {
+function acceptsCommit(args: string[], escaped: ReadonlySet<string>): boolean {
   let message = false
+  let paths = false
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
-    if (arg === '--') break
-    if (arg === '--message' || /^-[aqsv]*m$/.test(arg)) {
+    if (escaped.has(arg)) return false
+    if (paths) continue
+    if (arg === '--') paths = true
+    else if (arg === '--message' || /^-[aqsv]*m$/.test(arg)) {
       if (args[++i] === undefined) return false
       message = true
     } else if (arg.startsWith('--message=') || /^-[aqsv]*m/.test(arg)) message = true
@@ -147,13 +175,32 @@ function acceptsCommit(args: string[]): boolean {
   return message
 }
 
+// Só desta política: a das filhas (PROTECTED_BRANCHES) vale para o worktree também.
+const PROTECTED = new Set<string>([...PROTECTED_BRANCHES, 'production', 'prod'])
 const PUSH_UPSTREAM = new Set(['-u', '--set-upstream'])
 // Não destroem nada, mas quem decide é o humano.
 const PUSH_ASK_FLAGS = new Set(['--no-verify', '-n', '--dry-run', '-q', '--quiet', '-v', '--verbose'])
 
 function isProtected(ref: string): boolean {
-  const branch = ref.replace(/^refs\//, '').replace(/^heads\//, '').toLowerCase()
-  return (PROTECTED_BRANCHES as readonly string[]).includes(branch)
+  return PROTECTED.has(ref.replace(/^refs\//, '').replace(/^heads\//, '').toLowerCase())
+}
+
+export interface CodexPushRef {
+  branch: string
+  // `x:x` em vez de `x`: a configuração do git não escolhe o destino.
+  explicit: boolean
+}
+
+// `x`, `x:x` e as formas com refs/heads/. null = outro destino, ou não dá para saber.
+function sameBranch(ref: string): CodexPushRef | null {
+  const [source, target, ...rest] = ref.split(':')
+  const explicit = target !== undefined
+  const short = (name: string) => (explicit ? name.replace(/^refs\/heads\//, '') : name)
+  const branch = short(source)
+  if (rest.length || (explicit && short(target) !== branch)) return null
+  const named =
+    /^[A-Za-z0-9][\w./-]*$/.test(branch) && !/^(?:HEAD$|refs\/|heads\/|tags\/)|\.\./.test(branch)
+  return named ? { branch, explicit } : null
 }
 
 // 'unsafe' = force, delete, várias branches, destino protegido ou flag que não
@@ -166,18 +213,16 @@ function pushVerdict(args: string[]): 'accept' | 'ask' | 'unsafe' {
     return /^[+:]/.test(ref) || ref.includes('*') || isProtected(target)
   }
   if (flags.some((flag) => !PUSH_ASK_FLAGS.has(flag)) || refs.some(unsafeRef)) return 'unsafe'
-  const named =
-    refs.length === 1 &&
-    /^[A-Za-z0-9][\w./-]*$/.test(refs[0]) &&
-    !/^(?:HEAD$|refs\/|heads\/|tags\/)|\.\./.test(refs[0])
+  const named = refs.length === 1 && sameBranch(refs[0]) !== null
   return remote === 'origin' && named && !flags.length ? 'accept' : 'ask'
 }
 
-function acceptsCommand(words: string[]): boolean {
+function acceptsCommand(words: string[], escaped: ReadonlySet<string>): boolean {
   const [program, ...args] = words
+  if (program === 'git' && args[0] === 'commit') return acceptsCommit(args.slice(1), escaped)
+  if (words.some((word) => escaped.has(word))) return false
   if (program === 'git') {
     if (args[0] === 'add') return acceptsAdd(args.slice(1))
-    if (args[0] === 'commit') return acceptsCommit(args.slice(1))
     return args[0] === 'push' && pushVerdict(args.slice(1)) === 'accept'
   }
   // --repo abriria o PR em outro repositório.
@@ -189,8 +234,9 @@ function acceptsCommand(words: string[]): boolean {
   )
 }
 
-function acceptsLine(command: string): boolean {
-  let line = parseShell(command)
+// A linha que o shell vai rodar, sem o embrulho `zsh -lc '…'`.
+function unwrapped(command: string): ShellLine {
+  const line = parseShell(command)
   const [first] = line.commands
   if (
     line.plain &&
@@ -199,9 +245,24 @@ function acceptsLine(command: string): boolean {
     TRUSTED_SHELL.test(first[0]) &&
     /^-l?c$/.test(first[1])
   ) {
-    line = parseShell(first[2])
+    return parseShell(first[2])
   }
-  return line.plain && line.commands.every(acceptsCommand)
+  return line
+}
+
+function acceptsLine(command: string): boolean {
+  const { plain, commands, escaped } = unwrapped(command)
+  return plain && commands.every((words) => acceptsCommand(words, escaped))
+}
+
+// O que os pushes de uma linha aceita publicam. O texto não basta para o destino: a
+// configuração do repositório também conta (codex-push-guard).
+export function codexPushRefs(command: string): CodexPushRef[] {
+  return unwrapped(command).commands.flatMap(([program, action, ...args]) => {
+    if (program !== 'git' || action !== 'push') return []
+    const [, ref] = args.filter((arg) => !arg.startsWith('-'))
+    return sameBranch(ref ?? '') ?? []
+  })
 }
 
 // `Bash(git reset --hard:*)`: programa e subcomando na ordem, flags em qualquer posição.
