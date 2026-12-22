@@ -160,7 +160,7 @@ export const promptQueue = new PromptQueue({
   isRunning: (id) => ptyManager.isRunning(id),
   status: statusOf,
   nativeChat: nativeCodex,
-  cliQueue: (id) => codexCliQueue(id),
+  cliQueue: (id) => codexCliQueue(id, ptyManager.getPid(id)),
   screen: screenOf,
   nativeStatus: (id) => !sessionActivityService.isPtyTracked(id),
   handoffAsking: (id) => {

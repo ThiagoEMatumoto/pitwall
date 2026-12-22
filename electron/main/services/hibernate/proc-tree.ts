@@ -58,17 +58,15 @@ function isBrowser(comm: string, cmdline: string): boolean {
   return BROWSER_NAMES.has(comm) || BROWSER_NAMES.has(basename(cmdline.split(' ')[0] ?? ''))
 }
 
-export function inspectProcTree(rootPid: number, procRoot = '/proc'): ProcTreeVerdict {
-  if (process.platform !== 'linux' && procRoot === '/proc') {
-    return { ok: false, blocker: 'no-procfs' }
-  }
+// null = sem procfs.
+function childrenByParent(procRoot: string): Map<number, ProcInfo[]> | null {
+  if (process.platform !== 'linux' && procRoot === '/proc') return null
   let entries: string[]
   try {
     entries = readdirSync(procRoot)
   } catch {
-    return { ok: false, blocker: 'no-procfs' }
+    return null
   }
-  if (!readStat(procRoot, rootPid)) return { ok: false, blocker: 'root-gone' }
   const children = new Map<number, ProcInfo[]>()
   for (const name of entries) {
     if (!/^\d+$/.test(name)) continue
@@ -78,6 +76,25 @@ export function inspectProcTree(rootPid: number, procRoot = '/proc'): ProcTreeVe
     list.push(info)
     children.set(info.ppid, list)
   }
+  return children
+}
+
+// O processo e tudo que roda embaixo dele. [] = ele já saiu; null = sem procfs.
+export function processTree(rootPid: number, procRoot = '/proc'): number[] | null {
+  const children = childrenByParent(procRoot)
+  if (!children) return null
+  if (!readStat(procRoot, rootPid)) return []
+  const pids = [rootPid]
+  for (let i = 0; i < pids.length; i++) {
+    for (const { pid } of children.get(pids[i]) ?? []) if (!pids.includes(pid)) pids.push(pid)
+  }
+  return pids
+}
+
+export function inspectProcTree(rootPid: number, procRoot = '/proc'): ProcTreeVerdict {
+  const children = childrenByParent(procRoot)
+  if (!children) return { ok: false, blocker: 'no-procfs' }
+  if (!readStat(procRoot, rootPid)) return { ok: false, blocker: 'root-gone' }
   for (const child of children.get(rootPid) ?? []) {
     const cmdline = readCmdline(procRoot, child.pid)
     if (BASH_TOOL_RE.test(cmdline)) return { ok: false, blocker: `shell:${child.comm}` }

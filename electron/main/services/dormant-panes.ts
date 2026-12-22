@@ -53,7 +53,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 export interface PtyReadyDeps {
   isRunning(sessionId: string): boolean
-  screen(sessionId: string): Promise<ScreenScan | null>
+  // null = ainda não. A tela no Claude; no Codex, que não tem espelho, a conversa aberta.
+  screen(sessionId: string): Promise<unknown>
   readyTimeoutMs?: number
   readyPollMs?: number
 }

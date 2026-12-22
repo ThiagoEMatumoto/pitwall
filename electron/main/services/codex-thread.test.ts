@@ -1,10 +1,12 @@
 // @vitest-environment node
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   codexHistory,
   codexOriginator,
@@ -15,6 +17,8 @@ import {
   codexTranscriptPath,
 } from './codex-thread'
 
+// Sem /proc (macOS): vale a marca da sessão no cabeçalho.
+const NO_PROC = '/sem-proc'
 let db: Database.Database
 let home: string
 let day: string
@@ -186,14 +190,14 @@ it('binds native resume to the server id and never falls back to a terminal in t
 it('codexTerminalThread devolve o id só depois do primeiro turno e nunca para o Chat', async () => {
   const id = randomUUID()
   add(id)
-  expect(await codexTerminalThread(id)).toBeNull()
+  expect(await codexTerminalThread(id, 1, NO_PROC)).toBeNull()
   const { thread } = await write(id)
-  expect(await codexTerminalThread(id)).toEqual({ threadId: thread, cwd: home })
+  expect(await codexTerminalThread(id, 1, NO_PROC)).toEqual({ threadId: thread, cwd: home })
   db.prepare('UPDATE sessions SET spawn_args=? WHERE id=?').run(
     JSON.stringify({ cwd: home, codexNative: true }),
     id,
   )
-  expect(await codexTerminalThread(id)).toBeNull()
+  expect(await codexTerminalThread(id, 1, NO_PROC)).toBeNull()
 })
 
 it('codexRolloutPath acha o arquivo pelo id da conversa (UUIDv7 leva a data)', async () => {
@@ -228,10 +232,10 @@ it.each<[string, (id: string) => Promise<unknown>]>([
   const id = randomUUID()
   add(id)
   const { thread, path } = await write(id)
-  expect(await codexTerminalThread(id)).toEqual({ threadId: thread, cwd: home })
+  expect(await codexTerminalThread(id, 1, NO_PROC)).toEqual({ threadId: thread, cwd: home })
   expect(await codexTranscriptPath(id)).toBe(path)
   await change(id)
-  expect(await codexTerminalThread(id)).toBe('ambiguous')
+  expect(await codexTerminalThread(id, 1, NO_PROC)).toBe('ambiguous')
   // O histórico e a retomada seguem na conversa já identificada.
   expect(await codexTranscriptPath(id)).toBe(path)
   expect(await codexResumeTarget(id, () => false)).toMatchObject({ threadId: thread })
@@ -245,7 +249,128 @@ it('conta também o /new feito depois de retomar, e ignora outras sessões e sub
   const { thread } = await write(original)
   await write(other)
   await write(original, { parent_thread_id: thread, forked_from_id: thread })
-  expect(await codexTerminalThread(resumed)).toEqual({ threadId: thread, cwd: home })
+  expect(await codexTerminalThread(resumed, 1, NO_PROC)).toEqual({ threadId: thread, cwd: home })
   await write(resumed)
-  expect(await codexTerminalThread(resumed)).toBe('ambiguous')
+  expect(await codexTerminalThread(resumed, 1, NO_PROC)).toBe('ambiguous')
+})
+
+// Árvore de /proc com o shape medido em sessões reais (codex 0.179): a PTY é o próprio
+// codex, que mantém abertos para escrita o rollout da conversa e os dos subagentes.
+describe('conversa aberta pelo processo do Codex', () => {
+  const PTY = 100
+  let proc: string
+  async function run(pid: number, ppid: number, comm: string, open: string[] = [], flags = '02102002') {
+    const dir = join(proc, String(pid))
+    await mkdir(join(dir, 'fd'), { recursive: true })
+    await mkdir(join(dir, 'fdinfo'), { recursive: true })
+    await writeFile(join(dir, 'stat'), `${pid} (${comm}) S ${ppid} 0 0`)
+    await symlink('socket:[1]', join(dir, 'fd', '3'))
+    for (const [i, path] of open.entries()) {
+      await symlink(path, join(dir, 'fd', String(10 + i)))
+      await writeFile(join(dir, 'fdinfo', String(10 + i)), `pos:\t0\nflags:\t${flags}\nmnt_id:\t1\n`)
+    }
+  }
+  const at = (id: string) => codexTerminalThread(id, PTY, proc)
+  const subagent = (parent: string) => ({
+    parent_thread_id: parent,
+    forked_from_id: parent,
+    source: { subagent: { thread_spawn: { parent_thread_id: parent } } },
+  })
+  let id: string
+  beforeEach(async () => {
+    proc = join(home, 'proc')
+    id = randomUUID()
+    add(id)
+    await run(1, 0, 'electron')
+  })
+
+  it('a conversa atual, com os subagentes abertos', async () => {
+    const main = await write(id)
+    const sub = await write(id, subagent(main.thread))
+    await run(PTY, 1, 'codex', [main.path, sub.path])
+    expect(await at(id)).toEqual({ threadId: main.thread, cwd: home })
+  })
+
+  it('acha o codex abaixo do shell da PTY, e não o de outra aba', async () => {
+    const main = await write(id)
+    const other = await write(randomUUID())
+    await run(PTY, 1, 'zsh')
+    await run(101, PTY, 'node')
+    await run(102, 101, 'codex', [main.path])
+    await run(200, 1, 'codex', [other.path])
+    expect(await at(id)).toEqual({ threadId: main.thread, cwd: home })
+  })
+
+  it.each([
+    ['de outra sessão do Pitwall', {}],
+    ['aberta fora do Pitwall, em outra pasta', { originator: 'codex-tui', cwd: '/tmp' }],
+    ['do VS Code', { originator: 'codex_vscode', source: 'vscode' }],
+  ])('/resume para uma conversa %s: vai para a que está na tela', async (_name, meta) => {
+    await write(id)
+    const resumed = await write(randomUUID(), meta)
+    await run(PTY, 1, 'codex', [resumed.path])
+    expect(await at(id)).toEqual({ threadId: resumed.thread, cwd: home })
+  })
+
+  it('/new: a nova quando só ela está aberta, e nada enquanto não tem turno', async () => {
+    await write(id)
+    await run(PTY, 1, 'codex')
+    expect(await at(id)).toBeNull()
+    const next = await write(id)
+    await rm(join(proc, String(PTY)), { recursive: true })
+    await run(PTY, 1, 'codex', [next.path])
+    expect(await at(id)).toEqual({ threadId: next.thread, cwd: home })
+  })
+
+  it('/fork do usuário é conversa principal', async () => {
+    const forked = await write(id, { forked_from_id: randomUUID() })
+    await run(PTY, 1, 'codex', [forked.path])
+    expect(await at(id)).toEqual({ threadId: forked.thread, cwd: home })
+  })
+
+  it('duas principais abertas, ou uma que não dá para ler: não escolhe', async () => {
+    const [a, b] = [await write(id), await write(id)]
+    await run(PTY, 1, 'codex', [a.path, b.path])
+    expect(await at(id)).toBe('ambiguous')
+    await rm(join(proc, String(PTY)), { recursive: true })
+    await run(PTY, 1, 'codex', [a.path, b.path + ' (deleted)'])
+    expect(await at(id)).toBe('ambiguous')
+  })
+
+  it('ignora quem só lê um rollout', async () => {
+    const [mine, read] = [await write(id), await write(randomUUID())]
+    await run(PTY, 1, 'codex', [mine.path])
+    await run(101, PTY, 'tail', [read.path], '0100000')
+    expect(await at(id)).toEqual({ threadId: mine.thread, cwd: home })
+  })
+
+  it('processo morto: nada a entregar, mesmo com a marca no disco', async () => {
+    await write(id)
+    expect(await at(id)).toBeNull()
+    expect(await codexTerminalThread(id, null, proc)).toBeNull()
+  })
+
+  it('sem permissão para ver os arquivos do processo: vale a marca', async () => {
+    const main = await write(id)
+    await run(PTY, 1, 'codex', [main.path])
+    await chmod(join(proc, String(PTY), 'fd'), 0)
+    expect(await at(id)).toEqual({ threadId: main.thread, cwd: home })
+    await chmod(join(proc, String(PTY), 'fd'), 0o700)
+  })
+
+  it.skipIf(process.platform !== 'linux')('lê o /proc de verdade', async () => {
+    const [mine, resumed] = [await write(id), await write(randomUUID())]
+    const child = spawn(
+      'sh',
+      ['-c', '"$0" -e "$1" "$2"; :', process.execPath, "require('fs').openSync(process.argv[1],'a+');console.log(1);setInterval(()=>{},1e3)", resumed.path],
+      { stdio: ['ignore', 'pipe', 'ignore'], detached: true },
+    )
+    try {
+      await once(child.stdout, 'data')
+      expect(await codexTerminalThread(id, child.pid!)).toEqual({ threadId: resumed.thread, cwd: home })
+      expect(mine.thread).not.toBe(resumed.thread)
+    } finally {
+      process.kill(-child.pid!)
+    }
+  })
 })

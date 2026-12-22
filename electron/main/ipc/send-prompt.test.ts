@@ -60,6 +60,7 @@ vi.mock('../services/db', () => ({
 vi.mock('../services/pty-manager', () => ({
   ptyManager: {
     isRunning: (id: string) => !seam.dead.has(id),
+    getPid: () => 1,
     on: (event: string, fn: (e: never) => void) =>
       seam.ptyOn.set(event, [...(seam.ptyOn.get(event) ?? []), fn]),
   },

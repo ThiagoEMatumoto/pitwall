@@ -69,9 +69,10 @@ async function absoluteBin(bin: string): Promise<string> {
 // null = não é Codex no Terminal, ou a conversa ainda não tem id (nenhum turno).
 export async function codexCliQueue(
   sessionId: string,
+  ptyPid: number | null,
   timeout = SUBMIT_TIMEOUT_MS,
 ): Promise<CliQueue | CliQueueRefusal | null> {
-  const thread = await codexTerminalThread(sessionId)
+  const thread = await codexTerminalThread(sessionId, ptyPid)
   if (!thread) return null
   if (thread === 'ambiguous') return { refused: AMBIGUOUS }
   const { threadId, cwd } = thread

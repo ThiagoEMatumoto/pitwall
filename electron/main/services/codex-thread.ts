@@ -2,6 +2,7 @@ import { constants, readdirSync } from 'node:fs'
 import { open, readdir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { openCodexRollouts } from './codex-open-rollouts'
 import { getDb } from './db'
 import { parseSpawnArgs } from './spawn-args'
 import type { CodexHistoryItem } from '../../../shared/types/ipc'
@@ -53,6 +54,14 @@ function nativeThread(row: Row) {
   }
 }
 
+interface Meta {
+  id: string
+  cwd: string
+  originator: unknown
+  source: unknown
+  parent: boolean
+  forked: boolean
+}
 type Thread = {
   path: string
   id: string
@@ -62,7 +71,7 @@ type Thread = {
   forked: boolean
 }
 // undefined = a primeira linha ainda não está completa no disco.
-async function header(path: string): Promise<Thread | null | undefined> {
+async function meta(path: string): Promise<Meta | null | undefined> {
   if ((await realpath(path)) !== path) return null
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
@@ -73,26 +82,33 @@ async function header(path: string): Promise<Thread | null | undefined> {
     const { type, payload: p } = JSON.parse(buffer.toString('utf8', 0, end))
     if (
       type !== 'session_meta' ||
-      (p.source !== 'cli' && p.source !== 'vscode') ||
-      p.parent_thread_id ||
       typeof p.id !== 'string' ||
       !uuid.test(p.id) ||
       !path.endsWith('-' + p.id + '.jsonl') ||
-      typeof p.cwd !== 'string' ||
-      !p.originator?.startsWith('pitwall_')
+      typeof p.cwd !== 'string'
     )
       return null
     return {
-      path,
       id: p.id,
       cwd: p.cwd,
-      marker: p.originator,
+      originator: p.originator,
       source: p.source,
+      parent: !!p.parent_thread_id,
       forked: !!p.forked_from_id,
     }
   } finally {
     await file.close()
   }
+}
+
+// Só as conversas abertas pelo Pitwall, fora as dos subagentes.
+async function header(path: string): Promise<Thread | null | undefined> {
+  const read = await meta(path)
+  if (!read) return read
+  const { id, cwd, originator, source, parent, forked } = read
+  if (parent || (source !== 'cli' && source !== 'vscode')) return null
+  if (typeof originator !== 'string' || !originator.startsWith('pitwall_')) return null
+  return { path, id, cwd, marker: originator, source, forked }
 }
 
 // Uma leitura compartilhada por dia de abertura, inclusive com várias abas.
@@ -219,27 +235,52 @@ async function threadsSince(started: number): Promise<Thread[]> {
   return threads
 }
 
-// A conversa aberta num Terminal do Pitwall, para ENTREGAR uma mensagem: relida do disco
-// a cada vez. O /new, o /fork e a edição de uma mensagem antiga abrem outra conversa com
-// a marca da mesma sessão, em qualquer dia, e nada diz qual está na tela: 'ambiguous'.
-// null = outro provedor, Chat nativo, ou nenhum turno ainda (o Codex só publica a
-// conversa no primeiro).
+// Subagente tem pai, ou a origem dele no lugar de um nome ('cli', 'vscode').
+const isSubagent = ({ parent, source }: Meta) =>
+  parent || (typeof source === 'object' && source !== null && 'subagent' in source)
+
+// A conversa principal entre os rollouts abertos. Um que não dá para ler pode ser ela.
+async function mainThread(paths: string[]): Promise<string | 'ambiguous' | null> {
+  const read = await Promise.all(paths.map((path) => meta(path).catch(() => null)))
+  if (read.some((m) => !m)) return 'ambiguous'
+  const mains = (read as Meta[]).filter((m) => !isSubagent(m))
+  if (mains.length > 1) return 'ambiguous'
+  return mains[0]?.id ?? null
+}
+
+// Sem o processo para perguntar: o /new, o /fork e a edição de uma mensagem antiga abrem
+// outra conversa com a marca da mesma sessão, em qualquer dia, e nada diz qual está na
+// tela.
+async function markedThread(
+  sessionId: string,
+  { o, cwd }: { o: CodexOrigin; cwd: string },
+): Promise<string | 'ambiguous' | null> {
+  // Retomada, a sessão tem marca própria; a conversa retomada guarda a da origem.
+  const markers = [codexOriginator(o.session), codexOriginator(sessionId)]
+  const mine = (await threadsSince(o.started)).filter(
+    (t) => t.source === 'cli' && markers.includes(t.marker),
+  )
+  if (mine.length > 1) return 'ambiguous'
+  const [thread] = mine
+  if (!thread || thread.forked) return null
+  return (await realpath(thread.cwd)) === (await realpath(cwd)) ? thread.id : null
+}
+
+// A conversa aberta num Terminal do Pitwall, para ENTREGAR uma mensagem. Quem diz é o
+// processo do Codex (`ptyPid` = o da PTY), com ou sem a marca da sessão: o /resume abre uma
+// conversa de outra origem. null = outro provedor, Chat nativo, processo encerrado, ou
+// nenhum turno ainda (o Codex só publica a conversa no primeiro).
 export async function codexTerminalThread(
   sessionId: string,
+  ptyPid: number | null,
+  procRoot = '/proc',
 ): Promise<{ threadId: string; cwd: string } | 'ambiguous' | null> {
   const item = lookup(sessionId)
-  if (!item || item.args.codexNative) return null
-  // Retomada, a sessão tem marca própria; a conversa retomada guarda a da origem.
-  const markers = [codexOriginator(item.o.session), codexOriginator(sessionId)]
+  if (!item || item.args.codexNative || ptyPid === null) return null
   try {
-    const mine = (await threadsSince(item.o.started)).filter(
-      (t) => t.source === 'cli' && markers.includes(t.marker),
-    )
-    if (mine.length > 1) return 'ambiguous'
-    const [thread] = mine
-    if (!thread || thread.forked) return null
-    if ((await realpath(thread.cwd)) !== (await realpath(item.cwd))) return null
-    return { threadId: thread.id, cwd: item.cwd }
+    const open = openCodexRollouts(ptyPid, await realpath(sessionsDir()), procRoot)
+    const thread = open ? await mainThread(open) : await markedThread(sessionId, item)
+    return thread === null || thread === 'ambiguous' ? thread : { threadId: thread, cwd: item.cwd }
   } catch {
     return null
   }

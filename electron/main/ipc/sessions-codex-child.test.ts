@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { migrations } from '../services/migrations/index'
-import { codexOriginator } from '../services/codex-thread'
+import { codexOriginator, codexTerminalThread } from '../services/codex-thread'
 import { createRollout } from '../services/test-support/codex-rollout'
 import { installCodexStub } from '../services/test-support/codex-app-server'
 
@@ -430,6 +430,39 @@ describe('filha Claude que passou o bastão para o Codex', () => {
     expect(ptyManager.isRunning(session.id)).toBe(true)
     expect(handoffStore.get(id)?.status).toBe('done')
     await stop(session.id)
+  })
+
+  // A TUI do Codex abre o rollout da conversa retomada antes de qualquer turno.
+  function resumingTui(delay: number) {
+    const script = join(root, 'tui.cjs')
+    writeFileSync(
+      script,
+      `const fs = require('node:fs'), root = ${JSON.stringify(join(root, 'codex-home'))}
+const id = process.argv[process.argv.indexOf('resume') + 1]
+const file = fs.readdirSync(root, { recursive: true }).find((f) => f.endsWith(id + '.jsonl'))
+setTimeout(() => fs.openSync(root + '/' + file, 'a+'), ${delay})
+setInterval(() => {}, 1000)`,
+    )
+    seam.db
+      .prepare("UPDATE app_prefs SET value=? WHERE key='codex_command'")
+      .run(`${process.execPath} ${script}`)
+  }
+
+  it('mensagem da mãe acorda a que já entregou, sem esperar por uma tela', async () => {
+    const { id, childId } = await baton()
+    handoffStore.markRunning(id, childId)
+    handoffStore.report(id, 'feito')
+    resumingTui(700)
+    const sent = await messageAsleepChild(handoffStore.get(id)!, 'e o caso Y?', 'mae')
+    expect(sent.delivered).toBe(true)
+    expect(seam.sent).toMatchObject([{ sessionId: sent.childSessionId, when: 'on-idle' }])
+    // Só foi para a fila quando já havia uma conversa para receber.
+    const thread = await codexTerminalThread(
+      sent.childSessionId,
+      ptyManager.getPid(sent.childSessionId),
+    )
+    expect(thread).toMatchObject({ threadId: expect.any(String) })
+    await stop(sent.childSessionId)
   })
 
   it('re-vincular a viva não a reinicia como filha autônoma', async () => {

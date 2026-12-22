@@ -30,7 +30,7 @@ function fakeCodex(body: string): void {
   chmodSync(seam.command, 0o755)
 }
 async function cliQueue(timeout?: number) {
-  const cli = await codexCliQueue('s1', timeout)
+  const cli = await codexCliQueue('s1', 1, timeout)
   if (!cli || 'refused' in cli) throw new Error('sem fila')
   return cli
 }
@@ -68,13 +68,13 @@ describe('codexCliQueue', () => {
 
   it('sem conversa identificada (nenhum turno ainda) não há fila', async () => {
     seam.thread = null
-    expect(await codexCliQueue('s1')).toBeNull()
+    expect(await codexCliQueue('s1', 1)).toBeNull()
   })
 
   it('mais de uma conversa na mesma sessão: recusa com o motivo, sem chamar a CLI', async () => {
     fakeCodex('exit 0')
     seam.thread = 'ambiguous'
-    expect(await codexCliQueue('s1')).toEqual({ refused: expect.stringMatching(/mais de uma/) })
+    expect(await codexCliQueue('s1', 1)).toEqual({ refused: expect.stringMatching(/mais de uma/) })
     expect(existsSync(join(dir, 'argv'))).toBe(false)
   })
 

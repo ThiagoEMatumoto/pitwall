@@ -92,6 +92,22 @@ const rows = () =>
   }>
 
 describe('PromptQueue — Codex no Terminal', () => {
+  it('a prova é procurada na conversa que recebeu cada mensagem', async () => {
+    const q = makeQueue()
+    await q.send('primeira')
+    // /resume na TUI: a sessão agora está em outra conversa.
+    const other = createRollout(dir, Date.now() + 1)
+    q.state.thread = other.threadId
+    other.append(queuedTurn(Date.now(), 'primeira'))
+    await vi.advanceTimersByTimeAsync(POLL_MS * 2)
+    expect(q.events).toEqual([])
+    rollout.append(queuedTurn(Date.now(), 'primeira'))
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(q.events.map((e) => e.kind)).toEqual(['delivered'])
+    await q.send('segunda')
+    expect(rows().at(-1)).toEqual({ state: 'delivering', cc: other.threadId })
+  })
+
   it('destino ambíguo: recusa com o motivo e não guarda nada', async () => {
     const q = makeQueue()
     q.state.refused = 'mais de uma conversa'
