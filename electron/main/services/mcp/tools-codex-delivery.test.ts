@@ -58,7 +58,7 @@ async function callAs(caller: string, name: string, args: unknown) {
 }
 
 // Terminal: conversa conhecida (ou não) e o que a CLI respondeu.
-const terminals = new Map<string, { submit: CliSubmit }>()
+const terminals = new Map<string, { submit: CliSubmit } | { refused: string }>()
 let submitted: Array<{ id: string; text: string }> = []
 let proved: string[] = []
 let queue: PromptQueue
@@ -133,6 +133,7 @@ beforeEach(() => {
     nativeStatus: () => false,
     cliQueue: async (id) => {
       const t = terminals.get(id)
+      if (t && 'refused' in t) return { refused: t.refused }
       return t
         ? {
             threadId: `thread-${id}`,
@@ -296,6 +297,18 @@ describe('handoff_message para filha Codex', () => {
       /Não deu para entregar/,
     )
     expect(handoffStore.get(handoffId)?.status).toBe('needs_input')
+  })
+
+  it('Terminal com mais de uma conversa: as duas tools dizem por que não foi', async () => {
+    terminals.set(CHILD, { refused: 'mais de uma conversa' })
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    await expect(callAs(MOTHER, 'handoff_message', { handoffId, text: 'zod' })).rejects.toThrow(
+      /Não deu para entregar: mais de uma conversa/,
+    )
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('undelivered')
+    expect(res.deliveryDetail).toMatch(/mais de uma conversa/)
   })
 
   it('CLI travou: undelivered, e a pergunta continua aberta', async () => {

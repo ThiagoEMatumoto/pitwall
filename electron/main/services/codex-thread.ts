@@ -53,21 +53,28 @@ function nativeThread(row: Row) {
   }
 }
 
-type Thread = { path: string; id: string; cwd: string; marker: string; source: string }
-async function header(path: string): Promise<Thread | null> {
+type Thread = {
+  path: string
+  id: string
+  cwd: string
+  marker: string
+  source: string
+  forked: boolean
+}
+// undefined = a primeira linha ainda não está completa no disco.
+async function header(path: string): Promise<Thread | null | undefined> {
   if ((await realpath(path)) !== path) return null
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     if (!(await file.stat()).isFile()) return null
     const { buffer, bytesRead } = await file.read(Buffer.alloc(128 * 1024), 0, 128 * 1024, 0)
     const end = buffer.subarray(0, bytesRead).indexOf(10)
-    if (end < 0) return null
+    if (end < 0) return undefined
     const { type, payload: p } = JSON.parse(buffer.toString('utf8', 0, end))
     if (
       type !== 'session_meta' ||
       (p.source !== 'cli' && p.source !== 'vscode') ||
       p.parent_thread_id ||
-      p.forked_from_id ||
       typeof p.id !== 'string' ||
       !uuid.test(p.id) ||
       !path.endsWith('-' + p.id + '.jsonl') ||
@@ -75,7 +82,14 @@ async function header(path: string): Promise<Thread | null> {
       !p.originator?.startsWith('pitwall_')
     )
       return null
-    return { path, id: p.id, cwd: p.cwd, marker: p.originator, source: p.source }
+    return {
+      path,
+      id: p.id,
+      cwd: p.cwd,
+      marker: p.originator,
+      source: p.source,
+      forked: !!p.forked_from_id,
+    }
   } finally {
     await file.close()
   }
@@ -133,7 +147,9 @@ export async function findCodexThread(
     const root = await realpath(sessionsDir())
     const marker = codexOriginator(o.session)
     const matches = (t: Thread) =>
-      t.marker === marker && (nativeThreadId ? t.id === nativeThreadId : t.source === 'cli')
+      !t.forked &&
+      t.marker === marker &&
+      (nativeThreadId ? t.id === nativeThreadId : t.source === 'cli')
     const key = join(root, marker, nativeThreadId ?? 'cli')
     const expected = await realpath(cwd)
     const prior = found.get(key)
@@ -180,20 +196,53 @@ export async function codexTranscriptPath(sessionId: string): Promise<string | n
   return (await findCodexThread(item.o, item.cwd, threadId))?.path ?? null
 }
 
-// A conversa aberta num Terminal do Pitwall. null = outro provedor, Chat nativo, ou
-// nenhum turno ainda (o Codex só publica a conversa no primeiro).
+// Os cabeçalhos já lidos: a CLI grava o dela uma vez, na criação do arquivo.
+const headers = new Map<string, Thread | null>()
+async function threadsSince(started: number): Promise<Thread[]> {
+  const root = await realpath(sessionsDir())
+  const first = dayDir(root, started, 0)
+  const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter(
+    (e) => e.isFile() && e.name.endsWith('.jsonl') && e.parentPath >= first,
+  )
+  const threads: Thread[] = []
+  for (let i = 0; i < files.length; i += 6) {
+    const batch = files.slice(i, i + 6).map(async (file) => {
+      const path = join(file.parentPath, file.name)
+      const known = headers.get(path)
+      if (known !== undefined) return known
+      const read = await header(path).catch(() => undefined)
+      if (read !== undefined) headers.set(path, read)
+      return read
+    })
+    for (const thread of await Promise.all(batch)) if (thread) threads.push(thread)
+  }
+  return threads
+}
+
+// A conversa aberta num Terminal do Pitwall, para ENTREGAR uma mensagem: relida do disco
+// a cada vez. O /new, o /fork e a edição de uma mensagem antiga abrem outra conversa com
+// a marca da mesma sessão, em qualquer dia, e nada diz qual está na tela: 'ambiguous'.
+// null = outro provedor, Chat nativo, ou nenhum turno ainda (o Codex só publica a
+// conversa no primeiro).
 export async function codexTerminalThread(
   sessionId: string,
-): Promise<{ threadId: string; cwd: string } | null> {
+): Promise<{ threadId: string; cwd: string } | 'ambiguous' | null> {
   const item = lookup(sessionId)
   if (!item || item.args.codexNative) return null
-  let thread = await findCodexThread(item.o, item.cwd)
-  if (!thread) {
-    // O índice do dia pode ter sido lido segundos antes do primeiro turno.
-    days.clear()
-    thread = await findCodexThread(item.o, item.cwd)
+  // Retomada, a sessão tem marca própria; a conversa retomada guarda a da origem.
+  const markers = [codexOriginator(item.o.session), codexOriginator(sessionId)]
+  try {
+    const mine = (await threadsSince(item.o.started)).filter(
+      (t) => t.source === 'cli' && markers.includes(t.marker),
+    )
+    if (mine.length > 1) return 'ambiguous'
+    const [thread] = mine
+    if (!thread || thread.forked) return null
+    if ((await realpath(thread.cwd)) !== (await realpath(item.cwd))) return null
+    return { threadId: thread.id, cwd: item.cwd }
+  } catch {
+    return null
   }
-  return thread ? { threadId: thread.id, cwd: item.cwd } : null
 }
 
 const uuidV7 = /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[a-f0-9]{4}-[a-f0-9]{12}$/

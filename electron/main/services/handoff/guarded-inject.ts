@@ -38,8 +38,11 @@ const REASON: Record<ChildWriteRefusal, string> = {
 }
 
 export class ChildWriteRefusedError extends Error {
-  constructor(readonly reason: ChildWriteRefusal) {
-    super(reason === 'unconfirmed' ? REASON[reason] : `Não deu para entregar: ${REASON[reason]}`)
+  constructor(
+    readonly reason: ChildWriteRefusal,
+    detail: string = REASON[reason],
+  ) {
+    super(reason === 'unconfirmed' ? detail : `Não deu para entregar: ${detail}`)
     this.name = 'ChildWriteRefusedError'
   }
 }
@@ -66,7 +69,11 @@ async function sendThroughQueue(sessionId: string, text: string): Promise<Delive
   })
   if (!sent) throw new ChildWriteRefusedError('no-screen')
   if (!sent.ok) {
-    throw new ChildWriteRefusedError(sent.error === 'not-running' ? 'not-running' : 'no-screen')
+    if (sent.error === 'not-running') throw new ChildWriteRefusedError('not-running')
+    throw new ChildWriteRefusedError(
+      'no-screen',
+      sent.error === 'no-screen' ? sent.detail : undefined,
+    )
   }
   const report = deliveryReport(sent)
   if (report.delivery === 'undelivered') throw new ChildWriteRefusedError('unconfirmed')

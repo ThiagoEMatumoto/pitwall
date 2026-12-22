@@ -28,9 +28,10 @@ const REFUSED: Record<string, string> = {
 
 export function deliveryReport(sent: SendPromptResult): DeliveryReport {
   if (!sent.ok) {
+    const why = sent.error === 'no-screen' ? sent.detail : undefined
     return {
       delivery: 'undelivered',
-      deliveryDetail: REFUSED[sent.error] ?? `Entrega recusada (${sent.error}).`,
+      deliveryDetail: why ?? REFUSED[sent.error] ?? `Entrega recusada (${sent.error}).`,
     }
   }
   if (sent.delivered) return { delivery: 'delivered' }

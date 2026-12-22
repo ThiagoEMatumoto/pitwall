@@ -23,6 +23,13 @@ export interface CliQueue {
   submit(text: string): Promise<CliSubmit>
 }
 
+export interface CliQueueRefusal {
+  refused: string
+}
+
+const AMBIGUOUS =
+  'Esta sessão do Codex abriu mais de uma conversa (/new, /fork ou edição de uma mensagem anterior), e o Pitwall não sabe qual está na tela. Nada foi enviado. Peça ao usuário para levar o texto ao terminal dela.'
+
 function codexCommand(): string[] {
   const command = codexProvider.resolveCommand((key) => {
     const row = getDb().prepare('SELECT value FROM app_prefs WHERE key = ?').get(key) as
@@ -63,9 +70,10 @@ async function absoluteBin(bin: string): Promise<string> {
 export async function codexCliQueue(
   sessionId: string,
   timeout = SUBMIT_TIMEOUT_MS,
-): Promise<CliQueue | null> {
+): Promise<CliQueue | CliQueueRefusal | null> {
   const thread = await codexTerminalThread(sessionId)
   if (!thread) return null
+  if (thread === 'ambiguous') return { refused: AMBIGUOUS }
   const { threadId, cwd } = thread
   return {
     threadId,

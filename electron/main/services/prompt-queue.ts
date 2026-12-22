@@ -11,7 +11,7 @@ import type {
   SendPromptResult,
   SendPromptWhen,
 } from '../../../shared/types/send-prompt'
-import type { CliQueue } from './codex-queue'
+import type { CliQueue, CliQueueRefusal } from './codex-queue'
 import type { PersistedPrompt, PromptQueueStore, TranscriptProof } from './prompt-queue-store'
 import { promptQueuePersistFailures } from './prompt-queue-store'
 
@@ -59,8 +59,9 @@ interface NativeChat {
 export interface PromptQueueDeps {
   nativeChat?(sessionId: string): NativeChat | undefined
   // Codex no Terminal: a fila da própria CLI, o único canal que não digita no PTY.
-  // null = outro provedor, ou conversa sem id ainda. Só é consultada sem espelho.
-  cliQueue?(sessionId: string): Promise<CliQueue | null>
+  // null = outro provedor, ou conversa sem id ainda; refused = o destino não é certo.
+  // Só é consultada sem espelho.
+  cliQueue?(sessionId: string): Promise<CliQueue | CliQueueRefusal | null>
   isRunning(sessionId: string): boolean
   // null = sem arquivo de status (sessão subindo ou fora do índice).
   status(sessionId: string): LiveStatus | null
@@ -302,6 +303,7 @@ export class PromptQueue {
     if (!chat && !scan && !this.deps.isHibernating?.(sessionId)) {
       const cli = raw || when === 'now' ? null : await this.deps.cliQueue?.(sessionId)
       if (!cli) return { ok: false, error: 'no-screen' }
+      if ('refused' in cli) return { ok: false, error: 'no-screen', detail: cli.refused }
     }
     const item = this.enqueue(sessionId, text, {
       fromSessionId,
@@ -853,7 +855,8 @@ export class PromptQueue {
       }
       const chat = this.deps.nativeChat?.(sessionId)
       const scan = chat ? null : await this.deps.screen(sessionId)
-      const cli = chat || scan || head.raw ? null : await this.deps.cliQueue?.(sessionId)
+      const found = chat || scan || head.raw ? null : await this.deps.cliQueue?.(sessionId)
+      const cli = found && 'refused' in found ? null : found
       const asking = this.askingFor(sessionId, head.bypassAttention)
       const status = this.deps.status(sessionId)
       const verdict = cli

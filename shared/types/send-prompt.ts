@@ -34,8 +34,8 @@ export type SendPromptError =
   // Sem espelho da tela desta PTY: não dá pra provar que não há menu, então
   // 'quando terminar' não é oferecido. Em 'now', também quando a sessão espera você
   // ou quando o status é só o da PTY (Codex), que nunca diz 'waiting'. No Codex em
-  // Terminal, 'on-idle' só dá isto sem conversa identificada (nenhum turno ainda) ou
-  // com a fila da CLI recusando (versão antiga, erro).
+  // Terminal, 'on-idle' só dá isto sem conversa identificada (nenhum turno ainda), com
+  // mais de uma (detail diz) ou com a fila da CLI recusando (versão antiga, erro).
   | 'no-screen'
   // Filha de handoff com pergunta pendente: responde pelo canal do handoff.
   | 'attention'

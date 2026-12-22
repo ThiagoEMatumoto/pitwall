@@ -46,6 +46,7 @@ function makeQueue() {
     running: true,
     thread: rollout.threadId as string | null,
     submit: 'accepted' as CliSubmit,
+    refused: null as string | null,
   }
   const submitted: string[] = []
   const delivered: string[] = []
@@ -59,7 +60,9 @@ function makeQueue() {
     nativeStatus: () => false,
     handoffAsking: () => state.asking,
     cliQueue: async () =>
-      state.thread
+      state.refused
+        ? { refused: state.refused }
+        : state.thread
         ? {
             threadId: state.thread,
             submit: async (text) => {
@@ -89,6 +92,29 @@ const rows = () =>
   }>
 
 describe('PromptQueue — Codex no Terminal', () => {
+  it('destino ambíguo: recusa com o motivo e não guarda nada', async () => {
+    const q = makeQueue()
+    q.state.refused = 'mais de uma conversa'
+    expect(await q.send('oi')).toEqual({
+      ok: false,
+      error: 'no-screen',
+      detail: 'mais de uma conversa',
+    })
+    expect(rows()).toEqual([])
+    expect(q.submitted).toEqual([])
+  })
+
+  it('destino que ficou ambíguo com mensagem na fila: ela espera, sem ser enviada', async () => {
+    const q = makeQueue()
+    q.state.asking = true
+    await q.send('oi')
+    q.state.asking = false
+    q.state.refused = 'mais de uma conversa'
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(q.submitted).toEqual([])
+    expect(q.snap().items).toHaveLength(1)
+  })
+
   it('aceita pela fila fica pendente; só o rollout a torna entregue', async () => {
     const q = makeQueue()
     const res = await q.send('responda a mãe')

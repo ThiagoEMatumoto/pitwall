@@ -211,3 +211,41 @@ it('codexRolloutPath acha o arquivo pelo id da conversa (UUIDv7 leva a data)', a
   expect(codexRolloutPath(randomUUID())).toBeNull()
   expect(codexRolloutPath('../../etc/passwd')).toBeNull()
 })
+
+it.each<[string, (id: string) => Promise<unknown>]>([
+  ['/new no mesmo dia', (id) => write(id)],
+  [
+    '/new dias depois',
+    async (id) => {
+      const later = join(home, 'sessions', '2026', '06', '02')
+      await mkdir(later, { recursive: true })
+      return write(id, {}, later)
+    },
+  ],
+  ['/fork ou edição de uma mensagem', (id) => write(id, { forked_from_id: randomUUID() })],
+  ['/new em outra pasta', (id) => write(id, { cwd: tmpdir() })],
+])('não escolhe o destino da entrega depois de %s', async (_name, change) => {
+  const id = randomUUID()
+  add(id)
+  const { thread, path } = await write(id)
+  expect(await codexTerminalThread(id)).toEqual({ threadId: thread, cwd: home })
+  expect(await codexTranscriptPath(id)).toBe(path)
+  await change(id)
+  expect(await codexTerminalThread(id)).toBe('ambiguous')
+  // O histórico e a retomada seguem na conversa já identificada.
+  expect(await codexTranscriptPath(id)).toBe(path)
+  expect(await codexResumeTarget(id, () => false)).toMatchObject({ threadId: thread })
+})
+
+it('conta também o /new feito depois de retomar, e ignora outras sessões e subagentes', async () => {
+  const [original, resumed, other] = [randomUUID(), randomUUID(), randomUUID()]
+  add(original)
+  add(resumed, original)
+  add(other)
+  const { thread } = await write(original)
+  await write(other)
+  await write(original, { parent_thread_id: thread, forked_from_id: thread })
+  expect(await codexTerminalThread(resumed)).toEqual({ threadId: thread, cwd: home })
+  await write(resumed)
+  expect(await codexTerminalThread(resumed)).toBe('ambiguous')
+})

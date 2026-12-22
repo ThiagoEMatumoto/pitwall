@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const seam = vi.hoisted(() => ({
   command: '',
-  thread: null as { threadId: string; cwd: string } | null,
+  thread: null as { threadId: string; cwd: string } | 'ambiguous' | null,
 }))
 vi.mock('./db', () => ({
   getDb: () => ({ prepare: () => ({ get: () => ({ value: seam.command }) }) }),
@@ -29,6 +29,11 @@ function fakeCodex(body: string): void {
   )
   chmodSync(seam.command, 0o755)
 }
+async function cliQueue(timeout?: number) {
+  const cli = await codexCliQueue('s1', timeout)
+  if (!cli || 'refused' in cli) throw new Error('sem fila')
+  return cli
+}
 const argv = () => readFileSync(join(dir, 'argv'), 'utf8').split('\0').slice(0, -1)
 
 beforeEach(() => {
@@ -41,23 +46,23 @@ describe('codexCliQueue', () => {
   it('entrega o texto como um argumento só, sem passar por shell', async () => {
     fakeCodex(`echo "Queued message 01a29c19-10ca-7460-b2f6-9064286314ba for thread ${THREAD}."`)
     const text = `linha 1\n$(touch ${dir}/pwned) "aspas" 'simples'; fim`
-    const cli = await codexCliQueue('s1')
-    expect(cli?.threadId).toBe(THREAD)
-    expect(await cli!.submit(text)).toBe('accepted')
+    const cli = await cliQueue()
+    expect(cli.threadId).toBe(THREAD)
+    expect(await cli.submit(text)).toBe('accepted')
     expect(argv()).toEqual(['queue', '--thread', THREAD, '--message', text])
     expect(existsSync(join(dir, 'pwned'))).toBe(false)
   })
 
   it('texto que começa com hífen não vira opção da CLI', async () => {
     fakeCodex('exit 0')
-    await (await codexCliQueue('s1'))!.submit('--help')
+    await (await cliQueue()).submit('--help')
     expect(argv().at(-1)).toBe(' --help')
   })
 
   it('leva os argumentos que o usuário pôs em codex_command', async () => {
     fakeCodex('exit 0')
     seam.command += ' --profile trabalho'
-    await (await codexCliQueue('s1'))!.submit('oi')
+    await (await cliQueue()).submit('oi')
     expect(argv().slice(0, 3)).toEqual(['--profile', 'trabalho', 'queue'])
   })
 
@@ -66,15 +71,22 @@ describe('codexCliQueue', () => {
     expect(await codexCliQueue('s1')).toBeNull()
   })
 
+  it('mais de uma conversa na mesma sessão: recusa com o motivo, sem chamar a CLI', async () => {
+    fakeCodex('exit 0')
+    seam.thread = 'ambiguous'
+    expect(await codexCliQueue('s1')).toEqual({ refused: expect.stringMatching(/mais de uma/) })
+    expect(existsSync(join(dir, 'argv'))).toBe(false)
+  })
+
   it('CLI antiga (subcomando desconhecido) ou ausente: recusada', async () => {
     fakeCodex('echo "error: unrecognized subcommand" >&2; exit 2')
-    expect(await (await codexCliQueue('s1'))!.submit('oi')).toBe('rejected')
+    expect(await (await cliQueue()).submit('oi')).toBe('rejected')
     seam.command = join(dir, 'nao-existe')
-    expect(await (await codexCliQueue('s1'))!.submit('oi')).toBe('rejected')
+    expect(await (await cliQueue()).submit('oi')).toBe('rejected')
   })
 
   it('CLI que não termina: incerta, porque pode ter aceitado antes de travar', async () => {
     fakeCodex('exec sleep 30')
-    expect(await (await codexCliQueue('s1', 200))!.submit('oi')).toBe('uncertain')
+    expect(await (await cliQueue(200)).submit('oi')).toBe('uncertain')
   })
 })
