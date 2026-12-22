@@ -175,11 +175,11 @@ describe('handoff_message (mãe → filha)', () => {
   it('entrega a mensagem, retoma a filha (needs_input → running) e espia inject', async () => {
     const id = seedRunningHandoff()
     handoffStore.ask(id, 'pergunta')
-    const res = await callAsync<{ status: string; delivered: boolean }>('handoff_message', {
-      handoffId: id,
-      text: 'use zod',
-    })
-    expect(res.delivered).toBe(true)
+    const res = await callAsync<{ status: string; delivered: boolean; delivery: string }>(
+      'handoff_message',
+      { handoffId: id, text: 'use zod' },
+    )
+    expect(res).toMatchObject({ delivered: true, delivery: 'delivered' })
     expect(res.status).toBe('running')
     expect(injectIntoChild).toHaveBeenCalledWith('s-child', 'use zod')
   })

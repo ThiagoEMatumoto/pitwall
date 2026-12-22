@@ -339,7 +339,9 @@ describe('posse da resposta', () => {
       requestId: a.requestId,
       choice: 'A',
     })
-    expect(again).toEqual(first)
+    const { delivery: _d, deliveryDetail: _dd, ...recorded } = first as Record<string, unknown>
+    expect(again).toMatchObject(recorded)
+    expect(again).not.toHaveProperty('delivery')
     await expect(
       callAs(MOTHER, 'handoff_answer', { handoffId, requestId: a.requestId, choice: 'B' }),
     ).rejects.toThrow(/já está answered/)

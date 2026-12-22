@@ -1,0 +1,353 @@
+/** @vitest-environment node */
+// Mãe ↔ filha com Codex numa das pontas, pelos handlers MCP reais e pela PromptQueue
+// real ligada ao ledger. Falso só o que sai do processo: o app-server (Chat) e a
+// fila da CLI (Terminal).
+import { rmSync } from 'node:fs'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('electron', async () => {
+  const { mkdtempSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-codex-delivery-'))
+  return {
+    app: { getPath: () => dir, getVersion: () => '0.0.0-test' },
+    BrowserWindow: { getAllWindows: () => [] },
+  }
+})
+const injectIntoChild = vi.fn()
+vi.mock('../handoff/inject', () => ({
+  injectIntoChild: (id: string, text: string) => injectIntoChild(id, text),
+  injectIntoSession: (id: string, text: string) => injectIntoChild(id, text),
+  formatPtyInjection: (s: string) => s,
+}))
+vi.mock('../pty-manager', () => ({
+  ptyManager: {
+    isRunning: () => true,
+    isPending: () => false,
+    getActivitySample: () => null,
+    on: () => {},
+  },
+}))
+
+import { app } from 'electron'
+import { nativeActivity, nativeCodex, nativeSessions } from '../codex-native'
+import type { CliSubmit } from '../codex-queue'
+import { closeDb, getDb } from '../db'
+import * as handoffStore from '../handoff-store'
+import * as requestStore from '../handoff-requests'
+import { __resetAnswerDeliveryForTests, onAnswerQueueSnapshot } from '../handoff/answer-delivery'
+import { __resetForTests, onQueueSnapshot, setHandoffWakeQueue } from '../handoff/handoff-wake'
+import { POLL_MS, PromptQueue, SETTLE_MS } from '../prompt-queue'
+import { createPromptQueueStore } from '../prompt-queue-store'
+import { handoffAsking } from '../../../../shared/tui/attention-reason'
+import type { CodexNativeState } from '../../../../shared/codex-native'
+import { buildTools, type McpNotify, type ToolResult } from './tools'
+
+const MOTHER = 'mother-1'
+const CHILD = 'child-1'
+
+const notify: McpNotify = {
+  broadcast: () => {},
+  affectedObjectives: () => {},
+  affectedObjectivesForFeatureLinks: () => {},
+}
+async function callAs(caller: string, name: string, args: unknown) {
+  const def = buildTools(notify, { motherSessionId: caller }).find((t) => t.name === name)!
+  return ((await def.handler(args)) as ToolResult).structuredContent
+}
+
+// Terminal: conversa conhecida (ou não) e o que a CLI respondeu.
+const terminals = new Map<string, { submit: CliSubmit }>()
+let submitted: Array<{ id: string; text: string }> = []
+let proved: string[] = []
+let queue: PromptQueue
+
+// Mesma projeção de estado do codex-native-client: aprovação aberta = 'waiting'.
+function native(id: string, status: CodexNativeState['status'] = 'idle') {
+  const state: CodexNativeState = {
+    status,
+    model: null,
+    messages: [{ role: 'assistant', text: 'analisando' }],
+    approvals: [],
+    error: null,
+    activityAt: 42,
+  }
+  const send = vi.fn(async (_text: string) => {})
+  nativeSessions.set(id, { client: { state, send }, ready: Promise.resolve() } as never)
+  return { state, send }
+}
+
+function seed(): string {
+  const db = getDb()
+  for (const id of [MOTHER, CHILD])
+    db.prepare(
+      `INSERT INTO sessions (id, repo_id, cc_session_id, provider, title, status, started_at) VALUES (?, 'r1', NULL, 'codex', ?, 'running', 1)`,
+    ).run(id, id)
+  const h = handoffStore.create({
+    targetRepoId: 'r1',
+    task: 't',
+    composedPrompt: 'p',
+    motherSessionId: MOTHER,
+  })
+  handoffStore.approve(h.id, {})
+  handoffStore.markRunning(h.id, CHILD)
+  return h.id
+}
+const ask = (handoffId: string, question = 'qual lib?') =>
+  handoffStore.ask(handoffId, question, CHILD).request!.id
+const ledger = () =>
+  getDb()
+    .prepare('SELECT reason, outcome, detail FROM handoff_wake_deliveries ORDER BY created_at, rowid')
+    .all() as Array<{ reason: string; outcome: string; detail: string | null }>
+
+beforeEach(() => {
+  __resetForTests()
+  __resetAnswerDeliveryForTests()
+  nativeSessions.clear()
+  terminals.clear()
+  submitted = []
+  proved = []
+  injectIntoChild.mockClear()
+  const db = getDb()
+  for (const t of [
+    'prompt_queue_items',
+    'handoff_requests',
+    'handoff_wake_deliveries',
+    'handoff_events',
+    'handoffs',
+    'sessions',
+  ])
+    db.prepare(`DELETE FROM ${t}`).run()
+  db.prepare(
+    `INSERT OR IGNORE INTO projects (id, name, created_at, updated_at) VALUES ('p1','P1',1,1)`,
+  ).run()
+  db.prepare(
+    `INSERT OR IGNORE INTO repos (id, project_id, label, path, position, created_at) VALUES ('r1','p1','R1','/tmp/r1',0,1)`,
+  ).run()
+  queue = new PromptQueue({
+    isRunning: () => true,
+    status: (id) => nativeActivity(id)?.status ?? 'idle',
+    nativeChat: nativeCodex,
+    screen: async () => null,
+    nativeStatus: () => false,
+    cliQueue: async (id) => {
+      const t = terminals.get(id)
+      return t
+        ? {
+            threadId: `thread-${id}`,
+            submit: async (text) => {
+              submitted.push({ id, text })
+              return t.submit
+            },
+          }
+        : null
+    },
+    handoffAsking: (id) => {
+      const h = handoffStore.getByChildSession(id)
+      return h ? handoffAsking(h) : false
+    },
+    write: (id, text) => injectIntoChild(id, text),
+    emit: (s) => {
+      onQueueSnapshot(s)
+      onAnswerQueueSnapshot(s)
+    },
+    warn: () => {},
+    store: createPromptQueueStore(getDb),
+    deliveryProof: (_cc, text) => ({
+      verdict: proved.includes(text) ? 'found' : 'unknown',
+      answered: true,
+    }),
+  })
+  setHandoffWakeQueue({
+    send: (i) => queue.send(i),
+    replaceText: (id, t) => queue.replaceText(id, t),
+    cancel: (id) => queue.cancel(id),
+  })
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  queue.dispose()
+  vi.useRealTimers()
+  expect(injectIntoChild).not.toHaveBeenCalled()
+})
+afterAll(() => {
+  closeDb()
+  rmSync(app.getPath('userData'), { recursive: true, force: true })
+})
+
+describe('handoff_answer para filha Codex', () => {
+  it('Chat ocioso: entregue por turn/start', async () => {
+    const child = native(CHILD)
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res).toMatchObject({ status: 'running', requestStatus: 'answered', openRequestIds: [] })
+    expect(res.delivery).toBe('delivered')
+    expect(res).not.toHaveProperty('deliveryDetail')
+    expect(child.send).toHaveBeenCalledWith(expect.stringContaining('<pitwall-answer'))
+    expect(ledger()).toMatchObject([{ reason: 'answered', outcome: 'delivered' }])
+  })
+
+  it('Chat ocupado: queued, e o ledger só diz delivered quando sai', async () => {
+    const child = native(CHILD, 'working')
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('queued')
+    expect(res.deliveryDetail).toMatch(/fim do turno/)
+    expect(ledger()).toMatchObject([{ outcome: 'queued' }])
+    child.state.status = 'idle'
+    queue.onTurnEnded(CHILD)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(child.send).toHaveBeenCalledTimes(1)
+    expect(ledger()).toMatchObject([{ outcome: 'delivered' }])
+  })
+
+  it('Chat com aprovação aberta: queued diz por quê e handoff_result mostra waiting', async () => {
+    const child = native(CHILD, 'waiting')
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('queued')
+    expect(res.deliveryDetail).toMatch(/aprovação/)
+    expect(child.send).not.toHaveBeenCalled()
+    expect(await callAs(MOTHER, 'handoff_result', { handoffId })).toMatchObject({
+      liveStatus: 'waiting',
+      lastActivityAt: 42,
+      lastText: 'analisando',
+    })
+  })
+
+  it('Terminal com conversa: aceita não é entregue até o rollout provar', async () => {
+    terminals.set(CHILD, { submit: 'accepted' })
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('queued')
+    expect(res.deliveryDetail).toMatch(/fila do Codex/)
+    expect(submitted).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(POLL_MS * 40)
+    expect(ledger()).toMatchObject([{ outcome: 'queued' }])
+    proved = [submitted[0].text]
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(ledger()).toMatchObject([{ outcome: 'delivered' }])
+  })
+
+  it.each([
+    ['sem conversa ainda', null],
+    ['CLI com erro', { submit: 'rejected' as const }],
+  ])('Terminal %s: undelivered, com a resposta gravada', async (_name, terminal) => {
+    if (terminal) terminals.set(CHILD, terminal)
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('undelivered')
+    expect(res.deliveryDetail).toMatch(/gravada/)
+    expect(res.requestStatus).toBe('answered')
+    expect(requestStore.get(requestId)?.answer).toBe('zod')
+    expect(ledger()).toMatchObject([{ outcome: 'no_screen' }])
+  })
+
+  it('CLI travou: undelivered e o ledger guarda a dúvida', async () => {
+    terminals.set(CHILD, { submit: 'uncertain' })
+    const handoffId = seed()
+    const requestId = ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_answer', { handoffId, requestId, text: 'zod' })
+    expect(res.delivery).toBe('undelivered')
+    expect(res.deliveryDetail).toMatch(/[Nn]ão reenvie/)
+    expect(ledger()).toMatchObject([{ outcome: 'held', detail: 'maybe-undelivered' }])
+  })
+
+  it('repetir a resposta não entrega de novo nem afirma entrega', async () => {
+    const child = native(CHILD)
+    const handoffId = seed()
+    const args = { handoffId, requestId: ask(handoffId), text: 'zod' }
+    await callAs(MOTHER, 'handoff_answer', args)
+    const again = await callAs(MOTHER, 'handoff_answer', args)
+    expect(child.send).toHaveBeenCalledTimes(1)
+    expect(again).not.toHaveProperty('delivery')
+    expect(again.deliveryDetail).toMatch(/não foi reenviada/)
+  })
+})
+
+describe('handoff_message para filha Codex', () => {
+  it('Chat ocioso entrega e responde o único pedido aberto', async () => {
+    const child = native(CHILD)
+    const handoffId = seed()
+    ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_message', { handoffId, text: 'zod\x1b[201~' })
+    expect(res).toMatchObject({ status: 'running', delivered: true, delivery: 'delivered' })
+    expect(child.send).toHaveBeenCalledWith('zod[201~')
+  })
+
+  it.each(['native', 'terminal'])('%s ocupada: queued não afirma delivered', async (kind) => {
+    if (kind === 'native') native(CHILD, 'working')
+    else terminals.set(CHILD, { submit: 'accepted' })
+    const res = await callAs(MOTHER, 'handoff_message', { handoffId: seed(), text: 'status?' })
+    expect(res).toMatchObject({ delivered: false, queued: true, delivery: 'queued' })
+    expect(res.deliveryDetail).toBeTruthy()
+  })
+
+  it('Terminal sem conversa: erro, e a pergunta continua aberta', async () => {
+    const handoffId = seed()
+    ask(handoffId)
+    await expect(callAs(MOTHER, 'handoff_message', { handoffId, text: 'zod' })).rejects.toThrow(
+      /Não deu para entregar/,
+    )
+    expect(handoffStore.get(handoffId)?.status).toBe('needs_input')
+  })
+
+  it('CLI travou: undelivered, e a pergunta continua aberta', async () => {
+    terminals.set(CHILD, { submit: 'uncertain' })
+    const handoffId = seed()
+    ask(handoffId)
+    const res = await callAs(MOTHER, 'handoff_message', { handoffId, text: 'zod' })
+    expect(res).toMatchObject({ status: 'needs_input', delivered: false, delivery: 'undelivered' })
+  })
+})
+
+describe('aviso à mãe Codex', () => {
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+
+  it('Chat: a pergunta da filha abre um turno na mãe', async () => {
+    const mother = native(MOTHER)
+    const handoffId = seed()
+    await callAs(CHILD, 'handoff_ask', { handoffId, question: 'qual lib?' })
+    await settle()
+    expect(mother.send).toHaveBeenCalledWith(expect.stringContaining('qual lib?'))
+    expect(ledger()).toMatchObject([{ reason: 'asked', outcome: 'delivered' }])
+  })
+
+  it('Terminal: cada aviso fecha no ledger, inclusive o que chega com outro já aceito', async () => {
+    terminals.set(MOTHER, { submit: 'accepted' })
+    const handoffId = seed()
+    await callAs(CHILD, 'handoff_ask', { handoffId, question: 'qual lib?' })
+    await settle()
+    await callAs(CHILD, 'handoff_report', { handoffId, summary: 'pronto' })
+    await settle()
+    // O aceito não muda mais: o segundo é outro envelope e espera a vez.
+    expect(submitted).toHaveLength(1)
+    expect(ledger().map((r) => r.outcome)).toEqual(['queued', 'queued'])
+
+    proved = [submitted[0].text]
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(ledger().map((r) => r.outcome)).toEqual(['delivered', 'queued'])
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(submitted).toHaveLength(2)
+    expect(submitted[1].text).toContain('pronto')
+    proved.push(submitted[1].text)
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(ledger().map((r) => r.outcome)).toEqual(['delivered', 'delivered'])
+  })
+
+  it('Terminal sem conversa: no_screen, e handoff_wait ainda devolve o aviso', async () => {
+    const handoffId = seed()
+    await callAs(CHILD, 'handoff_ask', { handoffId, question: 'qual lib?' })
+    await settle()
+    expect(ledger()).toMatchObject([{ outcome: 'no_screen' }])
+    expect(await callAs(MOTHER, 'handoff_wait', { waitSeconds: 0 })).toMatchObject({
+      updates: [{ handoffId, reason: 'asked', body: 'qual lib?' }],
+    })
+  })
+})

@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { getDb } from '../db'
 import * as requestStore from '../handoff-requests'
 import * as handoffStore from '../handoff-store'
+import { deliveryReport, type DeliveryReport } from './delivery-report'
 import { attr, sanitizeBody } from './envelope-text'
 import { getDormantPanes } from '../dormant-panes'
 import { ptyMovedToOtherConversation } from '../conversation-holder'
@@ -18,6 +19,7 @@ import { buildSessionsFileIndex } from '../session-activity'
 import {
   WAKE_TEXT_CAP,
   getWakeQueue,
+  heldOf,
   insertRow,
   type WakeOutcome,
   type WakeQueue,
@@ -92,7 +94,11 @@ function targetsOf(r: HandoffRequest): string[] {
   return [...new Set([r.askerSessionId, r.escalatedBy].filter((s): s is string => !!s))]
 }
 
-async function deliverTo(r: HandoffRequest, target: string, text: string): Promise<void> {
+async function deliverTo(
+  r: HandoffRequest,
+  target: string,
+  text: string,
+): Promise<DeliveryReport> {
   const reason = r.status === 'rejected' ? 'rejected' : 'answered'
   const queue = getWakeQueue()
   if (!queue) {
@@ -104,7 +110,7 @@ async function deliverTo(r: HandoffRequest, target: string, text: string): Promi
       outcome: 'not_running',
       detail: 'no-queue',
     })
-    return
+    return deliveryReport({ ok: false, error: 'not-running' })
   }
   const resolved = await sendByConversation(queue, target, text)
   const sent = resolved.sent
@@ -118,8 +124,9 @@ async function deliverTo(r: HandoffRequest, target: string, text: string): Promi
       outcome: 'wake_failed',
       detail: resolved.wakeError,
     })
-    return
+    return deliveryReport({ ok: false, error: 'wake-failed' })
   }
+  const report = deliveryReport(sent)
   if (sent.ok && sent.delivered) {
     insertRow({
       wakeId: randomUUID(),
@@ -129,21 +136,22 @@ async function deliverTo(r: HandoffRequest, target: string, text: string): Promi
       outcome: 'delivered',
       deliveredAt: Date.now(),
     })
-    return
+    return report
   }
   if (sent.ok) {
     const q = sent.queued
+    const held = heldOf(q)
     answerPending.set(q.id, target)
     insertRow({
       wakeId: q.id,
       handoffId: r.handoffId,
       mother: target,
       reason,
-      outcome: q.heldReason ? 'held' : 'queued',
-      detail: q.heldReason,
-      heldAt: q.heldReason ? Date.now() : null,
+      outcome: held ? 'held' : 'queued',
+      detail: held,
+      heldAt: held ? Date.now() : null,
     })
-    return
+    return report
   }
   const outcome: WakeOutcome =
     sent.error === 'no-screen'
@@ -161,6 +169,7 @@ async function deliverTo(r: HandoffRequest, target: string, text: string): Promi
     outcome,
     detail: sent.error,
   })
+  return report
 }
 
 // O alvo gravado no pedido é um sessions.id; a conversa pode ter voltado em outra
@@ -207,8 +216,9 @@ async function sendByConversation(
   return { sent: await send(woke.sessionId), to: woke.sessionId }
 }
 
-// Best-effort por contrato: a resposta já está gravada; isto é notificação.
-export async function deliverAnswer(r: HandoffRequest): Promise<void> {
+// Nunca lança: a resposta já está gravada; isto é notificação. Devolve como ficou a
+// entrega a quem perguntou (a quem escalou, só o ledger registra).
+export async function deliverAnswer(r: HandoffRequest): Promise<DeliveryReport> {
   try {
     const pendingCount = requestStore.listOpen({ handoffId: r.handoffId }).length
     const text = formatAnswerEnvelope(r, pendingCount)
@@ -223,11 +233,17 @@ export async function deliverAnswer(r: HandoffRequest): Promise<void> {
         outcome: 'not_running',
         detail: 'no-target',
       })
-      return
+      return deliveryReport({ ok: false, error: 'not-running' })
     }
-    for (const target of targets) await deliverTo(r, target, text)
+    const asker = await deliverTo(r, targets[0], text)
+    for (const target of targets.slice(1)) await deliverTo(r, target, text)
+    return asker
   } catch (err) {
     console.error('[answer-delivery] entrega da resposta falhou:', err)
+    return {
+      delivery: 'undelivered',
+      deliveryDetail: 'A entrega falhou no Pitwall. Confira handoff_result e avise o usuário.',
+    }
   }
 }
 

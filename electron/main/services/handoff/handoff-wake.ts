@@ -21,6 +21,7 @@ import { HANDOFF_WAKE_TAG } from '../../../../shared/handoff-wake-envelope'
 import type { Handoff, HandoffStatus, HandoffWakeHealth } from '../../../../shared/types/ipc'
 import type {
   PromptQueueSnapshot,
+  QueuedPrompt,
   SendPromptInput,
   SendPromptResult,
 } from '../../../../shared/types/send-prompt'
@@ -40,7 +41,7 @@ export type WakeOutcome =
   | 'attention' // na fila, mas a mãe é filha em needs_input (transitório)
   | 'delivered'
   | 'expired' // TTL de 30min da fila
-  | 'no_screen' // fila recusou: mãe sem espelho (Codex). Terminal; o caminho é handoff_wait
+  | 'no_screen' // fila recusou: mãe sem espelho e sem fila da CLI (Codex sem turno, CLI antiga). Terminal; o caminho é handoff_wait
   | 'not_running' // mãe sem PTY viva, sem mãe (config legada) ou sessão morreu com o item na fila
   | 'capped' // teto anti-loop estourado, não foi enfileirado
   | 'cancelled' // humano tirou da fila pela UI
@@ -93,6 +94,10 @@ interface Pending {
 
 let queue: WakeQueue | null = null
 const pending = new Map<string, Pending>()
+// Envelopes que a fila não deixa mais trocar (em envio, ou aceitos pelo Codex) quando
+// chegou outro: saíram de `pending`, mas o desfecho deles ainda vai para o ledger.
+// queueId → mãe.
+const sealed = new Map<string, string>()
 const waiters = new Map<string, Set<() => void>>()
 // Wakes da mesma mãe em série: dois eventos simultâneos não podem criar dois itens
 // na fila (o send() só devolve o id do item depois de reler a tela). A chave é a
@@ -114,6 +119,7 @@ export function getWakeQueue(): WakeQueue | null {
 export function __resetForTests(): void {
   queue = null
   pending.clear()
+  sealed.clear()
   waiters.clear()
   chains.clear()
   lastEventId = null
@@ -144,6 +150,16 @@ export function formatWakeEnvelope(blocks: WakeBlock[], overflow: number): strin
   if (overflow > 0) lines.push(`+${overflow} atualizações não mostradas — chame handoff_list.`)
   lines.push(`</${HANDOFF_WAKE_TAG}>`)
   return lines.join('\n')
+}
+
+function seal(mother: string, p: Pending): void {
+  pending.delete(mother)
+  sealed.set(p.queueId, mother)
+}
+
+// Por que o item está segurado agora, no vocabulário do ledger.
+export function heldOf(q: QueuedPrompt): string | null {
+  return q.recovery === 'maybe-undelivered' ? q.recovery : q.heldReason
 }
 
 function renderPending(p: Pending): string {
@@ -442,8 +458,8 @@ async function wakeNow(handoffId: string, reason: WakeReason, opts: WakeOpts): P
         })
         return
       }
-      // O item saiu da fila enquanto juntávamos: envelope novo, só com este bloco.
-      pending.delete(mother)
+      // O item saiu da fila (ou está selado): envelope novo, só com este bloco.
+      seal(mother, p)
     }
 
     const block: WakeBlock = {
@@ -619,7 +635,8 @@ function recordSent(
   }
   if (sent.ok) {
     const q = sent.queued
-    const outcome: WakeOutcome = q.heldReason ? 'held' : unheldOutcome(mother)
+    const held = heldOf(q)
+    const outcome: WakeOutcome = held ? 'held' : unheldOutcome(mother)
     pending.set(mother, { queueId: q.id, blocks: ctx.blocks })
     insertRow({
       wakeId: q.id,
@@ -627,8 +644,8 @@ function recordSent(
       mother,
       reason,
       outcome,
-      detail: q.heldReason,
-      heldAt: q.heldReason ? Date.now() : null,
+      detail: held,
+      heldAt: held ? Date.now() : null,
     })
     return
   }
@@ -655,8 +672,12 @@ function unheldOutcome(mother: string): WakeOutcome {
 export function onQueueSnapshot(snapshot: PromptQueueSnapshot): void {
   const db = getDb()
   const now = Date.now()
-  for (const [mother, p] of pending) {
-    const item = snapshot.items.find((i) => i.id === p.queueId)
+  const tracked = [
+    ...[...pending].map(([mother, p]) => ({ mother, queueId: p.queueId })),
+    ...[...sealed].map(([queueId, mother]) => ({ mother, queueId })),
+  ]
+  for (const { mother, queueId } of tracked) {
+    const item = snapshot.items.find((i) => i.id === queueId)
     if (!item) continue
     // Talvez não entregue (kill no meio da entrega, transcript inconclusivo): não é
     // desfecho. Fica 'held' com o motivo, visível no ledger, até o Reenviar
@@ -665,20 +686,20 @@ export function onQueueSnapshot(snapshot: PromptQueueSnapshot): void {
       db.prepare(
         `UPDATE handoff_wake_deliveries SET outcome = 'held', held_at = COALESCE(held_at, ?), detail = 'maybe-undelivered'
           WHERE wake_id = ? AND outcome IN ('queued','held','attention')`,
-      ).run(now, p.queueId)
+      ).run(now, queueId)
       continue
     }
     if (item.heldReason) {
       db.prepare(
         `UPDATE handoff_wake_deliveries SET outcome = 'held', held_at = COALESCE(held_at, ?), detail = ?
           WHERE wake_id = ? AND outcome IN ('queued','attention')`,
-      ).run(now, item.heldReason, p.queueId)
+      ).run(now, item.heldReason, queueId)
     } else {
       // held_at fica: é o histórico de que segurou, não o estado atual.
       db.prepare(
         `UPDATE handoff_wake_deliveries SET outcome = ?, detail = NULL
           WHERE wake_id = ? AND outcome = 'held'`,
-      ).run(unheldOutcome(mother), p.queueId)
+      ).run(unheldOutcome(mother), queueId)
     }
   }
   const ev = snapshot.lastEvent
@@ -687,10 +708,11 @@ export function onQueueSnapshot(snapshot: PromptQueueSnapshot): void {
   if (!ev || evKey === lastEventId) return
   lastEventId = evKey
   const owner = [...pending].find(([, p]) => p.queueId === ev.id)
-  if (!owner) return
+  if (!owner && !sealed.has(ev.id)) return
   // Não terminal: o pending fica para o delivered/cancelled que vier depois.
   if (ev.kind === 'maybe-undelivered') return
-  pending.delete(owner[0])
+  if (owner) pending.delete(owner[0])
+  sealed.delete(ev.id)
   const outcome: WakeOutcome =
     ev.kind === 'delivered'
       ? 'delivered'
@@ -764,7 +786,7 @@ function markFetched(mother: string, rows: LedgerRow[]): void {
     return
   }
   p.blocks = remaining
-  if (!queue.replaceText(p.queueId, renderPending(p))) pending.delete(mother)
+  if (!queue.replaceText(p.queueId, renderPending(p))) seal(mother, p)
 }
 
 export async function waitForUpdates(

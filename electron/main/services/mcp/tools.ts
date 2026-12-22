@@ -24,6 +24,8 @@ import { waitForUpdates, wakeMotherFor } from '../handoff/handoff-wake'
 import * as requestStore from '../handoff-requests'
 import { HumanOnlyError } from '../handoff-requests'
 import { deliverAnswer } from '../handoff/answer-delivery'
+import { UNCONFIRMED_DETAIL, type DeliveryReport } from '../handoff/delivery-report'
+import { nativeActivity } from '../codex-native'
 import type { HandoffRequest } from '../../../../shared/types/handoff-request'
 import { MAX_WAIT_SECONDS } from '../handoff/envelope-text'
 import * as repoPullStore from '../repo-pull-store'
@@ -47,7 +49,7 @@ import { composeHandoffPrompt, type HandoffEdge } from '../handoff/compose-promp
 import { inheritFeatureId } from '../feature-session-resolver'
 // Seam de injeção mãe→filha (guarded-inject → inject.ts, não ipc/sessions.ts —
 // evita arrastar electron/ipcMain pros handlers e permite mockar nos testes).
-import { injectIntoChildGuarded } from '../handoff/guarded-inject'
+import { ChildWriteRefusedError, injectIntoChildGuarded } from '../handoff/guarded-inject'
 import { messageAsleepChild, messageRestartedChild } from '../handoff/message-asleep-child'
 import { ORPHANED_AT_BOOT_ERROR } from '../handoff/boot-sweep'
 // Seam de spawn da filha (impl real em ipc/sessions.ts) — mesma motivação do
@@ -640,9 +642,12 @@ function canResumeForMessage(h: Handoff, ctx: McpRequestContext): boolean {
 // (sessions.id) → cc_session_id → derivação do session-activity (status do PID +
 // tail do JSONL). Null se não há filha atrelada ou se ela não está mais no índice.
 // Reusa getActivityFor (mesma derivação do watcher) — sem duplicar a lógica de
-// status/enrichment. Filha sem id nativo (Codex): status pela PTY.
+// status/enrichment. Filha Codex: no Chat, o estado do app-server (aprovação aberta =
+// waiting); no Terminal, o status da PTY, que nunca diz waiting.
 function childActivity(childSessionId: string | null): ReturnType<typeof getActivityFor> {
   if (!childSessionId) return null
+  const native = nativeActivity(childSessionId)
+  if (native) return { tokens: undefined, ...native }
   const row = getDb()
     .prepare('SELECT cc_session_id, provider FROM sessions WHERE id = ?')
     .get(childSessionId) as { cc_session_id: string | null; provider: string | null } | undefined
@@ -975,7 +980,7 @@ function answerAsMother(
   }
   // Retry da mesma resposta: devolve o gravado sem entregar de novo à filha.
   const answered = resolved.request
-  if (!resolved.replayed) void deliverAnswer(answered)
+  const delivery = resolved.replayed ? null : deliverAnswer(answered)
   const updated = handoffStore.get(args.handoffId)!
   notify.broadcast('handoff:updated', updated)
   if (updated.childSessionId) {
@@ -985,11 +990,44 @@ function answerAsMother(
       kind: 'answer',
     })
   }
-  return ok({
+  const result = {
     status: updated.status,
     requestStatus: answered.status,
     openRequestIds: requestStore.listOpen({ handoffId: args.handoffId }).map((r) => r.id),
+  }
+  if (!delivery) {
+    return ok({
+      ...result,
+      deliveryDetail: 'Este pedido já estava respondido: a resposta gravada não foi reenviada.',
+    })
+  }
+  return withinReportWindow(delivery).then((report) =>
+    ok({
+      ...result,
+      ...report,
+      ...(report.delivery === 'undelivered' && {
+        deliveryDetail: `A resposta está gravada no pedido, mas a entrega à filha não se confirmou. ${report.deliveryDetail}`,
+      }),
+    }),
+  )
+}
+
+// Acordar uma pane dormindo leva até 2 min, mais que o prazo de uma chamada MCP.
+const DELIVERY_REPORT_MS = 20_000
+
+function withinReportWindow(delivery: Promise<DeliveryReport>): Promise<DeliveryReport> {
+  let timer: NodeJS.Timeout
+  const pending = new Promise<DeliveryReport>((resolve) => {
+    timer = setTimeout(
+      () =>
+        resolve({
+          delivery: 'queued',
+          deliveryDetail: 'A entrega ainda está em andamento. Não reenvie; confira handoff_result.',
+        }),
+      DELIVERY_REPORT_MS,
+    )
   })
+  return Promise.race([delivery, pending]).finally(() => clearTimeout(timer))
 }
 
 function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
@@ -1268,7 +1306,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_message',
       title: 'Message the child session',
       description:
-        'FALLBACK channel to the child. The primary way to talk to a running child is SendMessage({ to: <alias from handoff_list>, ... }) — real-time, no PTY involved. Use handoff_message only when that path is unavailable: the child never bound a cross-session socket, or your message came back held/undelivered. It pastes the text straight into the child’s REPL, so it requires the handoff in-flight (running or needs_input) AND the child PTY alive; after delivery the child resumes (status back to running). For an interrupted child check handoff_result first. Only when canResumeForMessage is true, set resumeInterrupted: true with text and no requestId to resume the original Claude session after an app restart. Otherwise leave recovery to the user. A child that delivered (done) and went to sleep has no process, so SendMessage cannot reach it — handoff_message wakes it in the background and delivers the text (woke: true). The handoff stays done and is NOT reopened: the child answers over SendMessage and you will not be woken by this handoff again; new work needs a new session_handoff. A child the user ended is never woken by you (the error says so). Read the pending blocker with handoff_result first. ANSWERING A REQUEST = handoff_answer(requestId) or handoff_message with requestId (also SendMessage to the child citing the requestId): that closes exactly that request and takes it off the queue. Without requestId the text only closes a request when exactly one non-human_only request is open; it is REFUSED when every open request is human_only (only the human resolves those — use handoff_escalate), and otherwise the return lists the requests still open.',
+        'FALLBACK channel to the child. The primary way to talk to a running child is SendMessage({ to: <alias from handoff_list>, ... }) — real-time, no PTY involved. Use handoff_message only when that path is unavailable: the child never bound a cross-session socket, or your message came back held/undelivered. It pastes the text straight into the child’s REPL, so it requires the handoff in-flight (running or needs_input) AND the child PTY alive; after delivery the child resumes (status back to running). For an interrupted child check handoff_result first. Only when canResumeForMessage is true, set resumeInterrupted: true with text and no requestId to resume the original Claude session after an app restart. Otherwise leave recovery to the user. A child that delivered (done) and went to sleep has no process, so SendMessage cannot reach it — handoff_message wakes it in the background and delivers the text (woke: true). The handoff stays done and is NOT reopened: the child answers over SendMessage and you will not be woken by this handoff again; new work needs a new session_handoff. A child the user ended is never woken by you (the error says so). Read the pending blocker with handoff_result first. ANSWERING A REQUEST = handoff_answer(requestId) or handoff_message with requestId (also SendMessage to the child citing the requestId): that closes exactly that request and takes it off the queue. Without requestId the text only closes a request when exactly one non-human_only request is open; it is REFUSED when every open request is human_only (only the human resolves those — use handoff_escalate), and otherwise the return lists the requests still open. The return says what really happened: delivery = "delivered" | "queued" (accepted, not read yet: do not resend) | "undelivered", with deliveryDetail saying how to proceed.',
       inputSchema: handoffMessageSchema,
       handler: (args) => {
         const { handoffId, text, requestId, resumeInterrupted } = handoffMessageSchema.parse(args)
@@ -1284,6 +1322,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
               resumed: true,
               delivered: delivery.delivered,
               queued: !delivery.delivered,
+              delivery: delivery.delivered ? 'delivered' : 'queued',
               childAlias: delivery.childAlias,
               openRequestIds,
               ...(openRequestIds.length > 0 && {
@@ -1326,6 +1365,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
                 woke: true,
                 delivered: woken.delivered,
                 queued: !woken.delivered,
+                delivery: woken.delivered ? 'delivered' : 'queued',
                 childAlias: woken.childAlias,
                 note: `A filha dormia e foi acordada em segundo plano. ${woken.delivered ? 'A mensagem foi entregue.' : 'A mensagem está na fila e entra quando a TUI dela ficar ociosa.'} O handoff continua done e não foi reaberto: ela responde por ${to}, não por handoff_report, e você não será acordada por este handoff. Trabalho novo pede um novo session_handoff.`,
               })
@@ -1353,7 +1393,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
         }
         // A mãe não vê a tela da filha: o Enter do paste não pode cair num menu.
         const childId = handoff.childSessionId
-        return injectIntoChildGuarded(childId, text).then(() => {
+        const onAccepted = (report: DeliveryReport): ToolResult => {
           // Sem requestId: fecha o pedido só se houver exatamente 1 aberto e ele
           // não for human_only. Com 0 ou ≥2, o status fica e a mãe recebe os ids.
           const { handoff: updated, openRequestIds } = handoffStore.resume(handoffId, {
@@ -1366,13 +1406,27 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
             toSessionId: childId,
             kind: handoff.status === 'needs_input' ? 'answer' : 'message',
           })
+          const delivered = report.delivery === 'delivered'
           return ok({
             status: updated.status,
-            delivered: true,
+            delivered,
+            ...(!delivered && { queued: true }),
+            ...report,
             openRequestIds,
             ...(openRequestIds.length > 0 && {
-              warning: `A mensagem foi entregue, mas não respondeu ${openRequestIds.length === 1 ? 'o pedido' : 'os pedidos'} ${openRequestIds.join(', ')}: ${openRequestIds.length === 1 ? 'ele continua aberto' : 'eles continuam abertos'}. Responda cada um com handoff_answer(requestId) ou handoff_message com requestId.`,
+              warning: `A mensagem ${delivered ? 'foi entregue' : 'está na fila'}, mas não respondeu ${openRequestIds.length === 1 ? 'o pedido' : 'os pedidos'} ${openRequestIds.join(', ')}: ${openRequestIds.length === 1 ? 'ele continua aberto' : 'eles continuam abertos'}. Responda cada um com handoff_answer(requestId) ou handoff_message com requestId.`,
             }),
+          })
+        }
+        return injectIntoChildGuarded(childId, text).then(onAccepted, (err: unknown) => {
+          // Sem prova de que chegou: nenhum pedido é fechado por esta mensagem.
+          if (!(err instanceof ChildWriteRefusedError) || err.reason !== 'unconfirmed') throw err
+          return ok({
+            status: handoffStore.get(handoffId)?.status,
+            delivered: false,
+            delivery: 'undelivered',
+            deliveryDetail: UNCONFIRMED_DETAIL,
+            openRequestIds: openBefore.map((r) => r.id),
           })
         })
       },
@@ -1416,7 +1470,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'handoff_answer',
       title: 'Answer a child request',
       description:
-        'Called by the MOTHER to answer ONE typed request of a child, by requestId (read them in handoff_result.requests). Equivalent: handoff_message with requestId, or SendMessage to the child citing the requestId. choice = the option key; text = free answer or a note. reject: true declines the request (the child is told). Repeating the same answer (or the same idempotencyKey) on an already answered request returns the recorded answer instead of an error. The answer reaches the child as <pitwall-answer> at the end of its turn; the handoff only resumes when no request is left open. human_only requests (risk destructive_data / deploy_infra_spend, or escalated) are REFUSED here: only the human resolves them in the Room. If you think a request needs the human, call handoff_escalate.',
+        'Called by the MOTHER to answer ONE typed request of a child, by requestId (read them in handoff_result.requests). Equivalent: handoff_message with requestId, or SendMessage to the child citing the requestId. choice = the option key; text = free answer or a note. reject: true declines the request (the child is told). Repeating the same answer (or the same idempotencyKey) on an already answered request returns the recorded answer instead of an error. The answer reaches the child as <pitwall-answer> at the end of its turn; the handoff only resumes when no request is left open. human_only requests (risk destructive_data / deploy_infra_spend, or escalated) are REFUSED here: only the human resolves them in the Room. If you think a request needs the human, call handoff_escalate. The return says what really happened: delivery = "delivered" | "queued" (accepted, not read yet: do not resend) | "undelivered", with deliveryDetail saying how to proceed.',
       inputSchema: handoffAnswerSchema,
       handler: (args) => answerAsMother(notify, ctx, handoffAnswerSchema.parse(args), 'handoff_answer'),
     },
