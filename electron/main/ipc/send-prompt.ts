@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { getDb } from '../services/db'
 import { ptyManager } from '../services/pty-manager'
 import { injectIntoSession } from '../services/handoff/inject'
+import { watchIdleCodexChild } from '../services/handoff/codex-idle'
 import { get as getHandoff, getByChildSession } from '../services/handoff-store'
 import { broadcast } from '../services/notify'
 import { notify } from '../services/notifications'
@@ -258,7 +259,11 @@ export function registerSendPromptIpc(): void {
   setPromptQueueTurnHook((key) => {
     const ptyId =
       tuiMenuWatch.ptyForCc(key) ?? (sessionActivityService.isPtyTracked(key) ? key : null)
-    if (ptyId) promptQueue.onTurnEnded(ptyId)
+    if (!ptyId) return
+    promptQueue.onTurnEnded(ptyId)
+    watchIdleCodexChild(ptyId, () =>
+      promptQueue.snapshot().items.some((i) => i.sessionId === ptyId),
+    )
   })
   ptyManager.on('exit', (e) => promptQueue.onSessionExit(e.sessionId))
   setMotherNoteSender((input) => promptQueue.send(input))

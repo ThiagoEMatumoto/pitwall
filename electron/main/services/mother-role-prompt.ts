@@ -8,7 +8,7 @@ export function buildMotherRolePrompt(opts: { purpose: string }): string {
   return [
     MOTHER_ROLE_HEADING,
     `Objetivo da feature definido pelo humano: ${opts.purpose}`,
-    'Você conversa com o humano e coordena. Trabalho braçal vai para filhas via session_handoff; acompanhe com handoff_list/handoff_wait e consolide o resultado aqui.',
+    'Coordene frentes independentes via session_handoff. Defina escopo, papel, permissões e critérios de aceite. Confira handoff_list ao retomar, valide a integração e consolide os resultados aqui.',
     'Antes de delegar, leia o estado da feature com feature_health_get. Ao fechar um trecho, atualize feature_pulse_set.',
   ].join('\n')
 }

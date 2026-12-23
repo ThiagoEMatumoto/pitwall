@@ -89,11 +89,16 @@ export interface LaunchOptions {
 // Marcadores de "estou dentro de uma sessão Claude Code" herdados de quem roda o
 // harness: com eles a filha spawnada pelo app se trata como sessão aninhada e não
 // grava transcript, e o cenário valida um chat vazio.
-const INHERITED_CLAUDE_VARS = ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION']
+const SESSION_VARS = [
+  'CLAUDECODE',
+  'CLAUDE_CODE_CHILD_SESSION',
+  'CODEX_INTERNAL_ORIGINATOR_OVERRIDE',
+  'PITWALL_MCP_TOKEN',
+]
 
 export function inheritedEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const out = { ...env }
-  for (const key of INHERITED_CLAUDE_VARS) delete out[key]
+  for (const key of SESSION_VARS) delete out[key]
   return out
 }
 
@@ -117,7 +122,15 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchResu
   // staging). Nunca ligar por padrão.
   const keepSecrets = process.env.CM_KEEP_SECRETS === '1'
   const app = await electron.launch({
-    args: [MAIN_ENTRY, '--no-sandbox', `--user-data-dir=${copy}`, ...(options.extraArgs ?? [])],
+    args: [
+      MAIN_ENTRY,
+      '--no-sandbox',
+      `--user-data-dir=${copy}`,
+      ...(process.env.CM_DISABLE_GPU === '1'
+        ? ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
+        : []),
+      ...(options.extraArgs ?? []),
+    ],
     env: {
       ...inheritedEnv(),
       CM_SCRUB_SECRETS: keepSecrets ? '0' : '1',

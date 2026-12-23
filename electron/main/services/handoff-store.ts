@@ -656,6 +656,12 @@ export function report(id: string, summary: string): Handoff {
     logEvent(id, 'report_rejected', from, from, summary)
     throw new HandoffTransitionError(id, 'report', from)
   }
+  // Ordinary questions can become moot. A child cannot dismiss a human decision.
+  const human = requests.listOpen({ handoffId: id }).find((r) => r.resolver === 'human_only')
+  if (human) {
+    logEvent(id, 'report_rejected', from, from, `human_only ${human.id}`)
+    throw new requests.HumanOnlyError(human)
+  }
   getDb().transaction(() => {
     getDb()
       .prepare('UPDATE handoffs SET status = ?, summary = ?, updated_at = ? WHERE id = ?')
@@ -779,11 +785,12 @@ export function failIfRunning(id: string, error: string): Handoff | null {
   const changed = getDb().transaction(() => {
     const res = getDb()
       .prepare(
-        "UPDATE handoffs SET status = 'interrupted', error = ?, updated_at = ? WHERE id = ? AND status IN ('running','needs_input')",
+        `UPDATE handoffs SET status = 'interrupted', error = ?, updated_at = ?
+         WHERE id = ? AND status IN ('running','needs_input') RETURNING ended_by_user_at`,
       )
-      .run(error, Date.now(), id)
-    if (res.changes === 0) return false
-    requests.cancelOpen(id, 'interrupt')
+      .get(error, Date.now(), id) as { ended_by_user_at: number | null } | undefined
+    if (!res) return false
+    requests.cancelOpen(id, 'interrupt', { preserveHumanOnly: res.ended_by_user_at == null })
     logEvent(id, 'interrupt', 'interrupted', from, error)
     return true
   })()
@@ -838,7 +845,7 @@ export function reconcileStuck(
     )
     .run(ENDED_BY_USER_ERROR, error, Date.now())
   for (const h of stuck) {
-    requests.cancelOpen(h.id, 'reconcileStuck')
+    requests.cancelOpen(h.id, 'reconcileStuck', { preserveHumanOnly: h.ended_by_user_at == null })
     logEvent(
       h.id,
       'reconcileStuck',
@@ -1039,11 +1046,14 @@ export function release(id: string): Handoff {
       requests.cancelOpen(id, 'release')
     })()
   } else {
-    db.prepare(
-      `UPDATE handoffs
-         SET child_session_id = NULL, dismissed_at = COALESCE(dismissed_at, ?), updated_at = ?
-       WHERE id = ?`,
-    ).run(now, now, id)
+    db.transaction(() => {
+      db.prepare(
+        `UPDATE handoffs
+           SET child_session_id = NULL, dismissed_at = COALESCE(dismissed_at, ?), updated_at = ?
+         WHERE id = ?`,
+      ).run(now, now, id)
+      if (row.status === 'interrupted') requests.cancelOpen(id, 'release')
+    })()
   }
   logEvent(id, 'release', live ? 'interrupted' : row.status, row.status, row.child_session_id)
   return fresh(id)
@@ -1089,6 +1099,7 @@ export function relink(
         logEvent(id, 'mother_changed', to, row.status, detail)
       }
       logEvent(id, 'relink', to, row.status, opts.childSessionId)
+      if (row.status === 'interrupted' && opts.childAlive) requests.syncHandoffMirror(id)
     })()
   } catch (err) {
     rethrowAsDuplicate(err, id)

@@ -22,6 +22,7 @@ vi.mock('./transcript-path', () => ({
 }))
 
 import * as store from './handoff-store'
+import * as requests from './handoff-requests'
 import { ORPHANED_AT_BOOT_ERROR, sweepInFlightHandoffs } from './handoff/boot-sweep'
 
 function applyAllMigrations(db: Database.Database): void {
@@ -306,6 +307,22 @@ describe('handoff-store', () => {
       expect(store.report(h.id, 'terminei depois de retomar').status).toBe('done')
     })
 
+    it('refuses a report while a human decision is pending, including after a restart', () => {
+      const h = newHandoff()
+      store.markRunning(h.id, 'child')
+      store.ask(h.id, 'Which file?')
+      const human = store.ask(h.id, { question: 'Deploy?', risk: 'deploy_infra_spend' }).request!
+      sweepInFlightHandoffs(testDb)
+      store.markRunning(h.id, 'resumed')
+      expect(() => store.report(h.id, 'done')).toThrow(requests.HumanOnlyError)
+      expect(store.get(h.id)).toMatchObject({ status: 'needs_input', summary: null })
+      expect(requests.listOpen({ handoffId: h.id })).toHaveLength(2)
+      expect(events(h.id).at(-1)).toMatchObject({ event: 'report_rejected' })
+      requests.answerRequest(human.id, { by: 'human', reject: true })
+      expect(store.report(h.id, 'Validated locally, no deploy')).toMatchObject({ status: 'done' })
+      expect(requests.get(human.id)?.status).toBe('rejected')
+    })
+
     it('report de running e de needs_input concluem', () => {
       const a = newHandoff('r1')
       store.markRunning(a.id, 's-a')
@@ -316,6 +333,58 @@ describe('handoff-store', () => {
       expect(store.report(b.id, 'ok').status).toBe('done')
       expect(events(a.id).at(-1)).toMatchObject({ event: 'report', from_status: 'running' })
     })
+
+    it.each(['exit', 'reconcile'])('preserves human decisions across a recoverable %s', (path) => {
+      const h = newHandoff()
+      store.markRunning(h.id, 'child')
+      const routine = store.ask(h.id, 'Which file?').request!
+      const human = store.ask(h.id, { question: 'Delete?', risk: 'destructive_data' }).request!
+      if (path === 'exit') store.failIfRunning(h.id, 'crash')
+      else store.reconcileStuck()
+      expect(requests.get(routine.id)?.status).toBe('cancelled')
+      expect(requests.get(human.id)?.status).toBe('open')
+      expect(store.markRunning(h.id, 'new')).toMatchObject({
+        status: 'needs_input',
+        pendingQuestion: 'Delete?',
+      })
+      expect(() => store.report(h.id, 'done')).toThrow(requests.HumanOnlyError)
+      requests.answerRequest(human.id, { by: 'human', reject: true })
+      expect(store.report(h.id, 'Kept the data')).toMatchObject({ status: 'done' })
+    })
+
+    it('relinks a pending human decision and cancels it on explicit release after a crash', () => {
+      const h = newHandoff()
+      store.markRunning(h.id, 'child')
+      const human = store.ask(h.id, { question: 'Deploy?', resolver: 'human_only' }).request!
+      store.failIfRunning(h.id, 'crash')
+      expect(store.relink(h.id, { childSessionId: 'new', childAlive: true }).status).toBe(
+        'needs_input',
+      )
+      store.failIfRunning(h.id, 'crash')
+      store.release(h.id)
+      expect(requests.get(human.id)?.status).toBe('cancelled')
+    })
+
+    it.each(['exit', 'reconcile', 'failed', 'force'])(
+      'cancels human decisions on explicit end via %s',
+      (path) => {
+        const h = newHandoff()
+        store.markRunning(h.id, 'child')
+        const human = store.ask(h.id, { question: 'Deploy?', risk: 'deploy_infra_spend' }).request!
+        if (path === 'failed') store.fail(h.id, 'failed')
+        else if (path === 'force') {
+          store.create(
+            { targetRepoId: 'r1', task: 'new', composedPrompt: 'prompt' },
+            { force: { reason: 'superseded' } },
+          )
+        } else {
+          store.setEndedByUser(h.id, true)
+          if (path === 'exit') store.failIfRunning(h.id, store.ENDED_BY_USER_ERROR)
+          else store.reconcileStuck()
+        }
+        expect(requests.get(human.id)?.status).toBe('cancelled')
+      },
+    )
 
     it.each(['pending', 'failed', 'rejected'] as const)('report a partir de %s é recusado', (st) => {
       const h = newHandoff()

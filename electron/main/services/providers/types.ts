@@ -15,6 +15,8 @@ export interface LaunchOpts {
   // true = sessionId é de uma sessão EXISTENTE (retomada), não um id novo.
   resume?: boolean
   codexThreadId?: string
+  codexEffort?: string
+  codexAutoReview?: boolean
   name: string
   mcpConfigArg: string
   model: string | null

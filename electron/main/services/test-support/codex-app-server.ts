@@ -13,9 +13,12 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
   fs.appendFileSync(dir + '/calls.jsonl', JSON.stringify({ method, params: p, cwd: process.cwd() }) + '\\n')
   if (fs.existsSync(dir + '/fail-' + method.replace('/', '-')))
     return write({ id, error: { code: -1, message: 'stub' } })
+  if (method === 'model/list') return write({ id, result: { data: [
+    {model:'codex-test',supportedReasoningEfforts:[{reasoningEffort:'high'}, {reasoningEffort:'xhigh'}]},
+  ] } })
   if (method === 'thread/start' || method === 'thread/resume') {
     threadId = p.threadId || require('node:crypto').randomUUID()
-    return write({ id, result: { thread: { id: threadId, turns: [] } } })
+    return write({ id, result: { model: p.model || 'codex-test', thread: { id: threadId, turns: [] } } })
   }
   if (method === 'turn/start') {
     const turn = { id: 'v1', status: 'inProgress', items: [] }

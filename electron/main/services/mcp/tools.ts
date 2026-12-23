@@ -14,6 +14,7 @@ import { canvasTools } from './canvas-tools'
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as objectiveStore from '../objective-store'
 import * as overviewStore from '../overview-store'
+import { codexCrewStats } from '../handoff/crew-stats'
 import { attentionResponseStats } from '../attention-response-store'
 import * as taskStore from '../task-store'
 import * as featureStore from '../feature-store'
@@ -45,7 +46,8 @@ import { directlyNestedFrames } from '../../../../shared/diagram-compound'
 import { applyPatch, skeletonToElements } from '../diagram-layout'
 import { requireDiagramTemplate, templateScene } from '../diagram-template-scene'
 import { DIAGRAM_TEMPLATES } from '../../../../shared/diagram-templates'
-import { composeHandoffPrompt, type HandoffEdge } from '../handoff/compose-prompt'
+import { COMPLEXITIES } from '../codex-routing'
+import { composeHandoffPrompt, HANDOFF_ROLES, type HandoffEdge } from '../handoff/compose-prompt'
 import { hasSendMessage } from '../handoff/peer-channel'
 import { sessionProvider, sessionsHaveSendMessage } from '../session-provider'
 import { inheritFeatureId } from '../feature-session-resolver'
@@ -74,6 +76,7 @@ import { getPref } from '../prefs-store'
 import {
   assertAutonomousSpawnGuarded,
   permissionModeForHandoffMode,
+  resolveCodexModel,
   resolvePermissionMode,
 } from '../spawn-flags'
 import { randomUUID } from 'node:crypto'
@@ -564,13 +567,14 @@ function overviewTools(): ToolDef[] {
       name: 'overview_get',
       title: 'Get overview',
       description:
-        'Aggregated dashboard snapshot: objective tree with progress, pending tasks (sorted), counts, and active features with session activity. attentionResponses: TUI menu answers given from the UI in the last windowDays (count, median wait in ms since the menu appeared, crew-child subset, by choice).',
+        'Aggregated dashboard snapshot: objective tree with progress, pending tasks (sorted), counts, and active features with session activity. attentionResponses: TUI menu answers given from the UI in the last windowDays (count, median wait in ms since the menu appeared, crew-child subset, by choice). codexCrew: 7-day cohort of handoffs with a Codex child session, current outcomes, stall notices attempted, reports after stalls and rejected report attempts. Reported does not imply review passed.',
       inputSchema: emptySchema,
       handler: (args) => {
         emptySchema.parse(args ?? {})
         return ok({
           overview: overviewStore.getOverview(),
           attentionResponses: attentionResponseStats(),
+          codexCrew: codexCrewStats(),
         })
       },
     },
@@ -727,6 +731,12 @@ export function defaultHandoffMode(
 }
 
 const sessionHandoffSchema = z.object({
+  role: z.enum(Object.keys(HANDOFF_ROLES) as (keyof typeof HANDOFF_ROLES)[]).optional(),
+  complexity: z.enum(COMPLEXITIES).optional(),
+  codexModel: z
+    .string()
+    .refine((value) => !!resolveCodexModel(value))
+    .optional(),
   targetRepo: z.string().min(1),
   task: z.string().min(1),
   fromRepo: z.string().min(1).optional(),
@@ -1095,11 +1105,19 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
       name: 'session_handoff',
       title: 'Hand off work to another repo',
       description:
-        'Delegate end-to-end work to any other registered repo. Repo dependencies, when they exist, only add context to the child briefing. Spawns the child session immediately — no human approval step. Pass fromRepo = the repo you are working in (orients the context). Choose mode (default "auto-edits"; "plan" only when passed explicitly): "plan" (for investigation: starts in plan mode with Edit/Write/commit/push denied, but it is NOT a sandbox — if the user approves ExitPlanMode in the child, Bash can still write files via cp, sed -i, redirection, etc.; it does not hold the directory lock), "auto-edits" (default — child edits files, runs installs/builds/tests and commits autonomously, destructive commands blocked; if the target checkout is on a protected branch (main/master/staging/develop) the child gets its own worktree at <repo>/.worktrees/child-<alias> on branch child/<alias>-<id> and may push it and open a PR), or "interactive" (asks for everything; Claude only). Ownership is per WORKING DIRECTORY (the feature worktree of the target repo, else the repo root), and only children that WRITE count: several children may share a repo in different worktrees, and a "plan" child may share the same checkout with a writer. If another writing child is already active in the same directory the call is REFUSED with an error — either because you already dispatched it, or because it belongs to another mother session and you do not inherit it. force=true together with forceReason (required, recorded in the handoff trail) REPLACES that writer (it becomes interrupted; its child session is not killed). Returns { handoffId, alias, status }. `alias` is the child session name. When both sessions are Claude it is also the SendMessage ADDRESS: send it the first SendMessage({ to: alias, message: ... }) right after this call — that message establishes the channel back to you (the child answers whoever wrote first). With Codex on either side there is no SendMessage: talk through handoff_message and answer requests with handoff_answer. Durable state stays in handoff_list / handoff_result. Optional provider: "claude" (default) or "codex" (experimental). A Codex child defaults to mode "plan" (read-only). With mode "auto-edits" it edits, commits, pushes its branch and opens a PR, always in its own new worktree on a child/* branch, even when the target checkout is not on a protected branch: it starts from the last commit there, so commit anything it needs first. The call is refused when that worktree cannot be created. Commands outside the Codex sandbox may wait for the user\'s approval. Mode "interactive" is refused for Codex.',
+        'Delegate to a registered repo. Set fromRepo and targetRepo, task, optional context, role and mode. Dispatch is immediate unless the app requires approval. Role never grants permissions. ' +
+        'Claude (default) uses auto-edits by default, with a child worktree on protected branches. Its plan mode restricts edits but is not an OS sandbox. Only Claude supports interactive. ' +
+        'Codex defaults to plan (read-only). Codex auto-edits requires a new child worktree based on the last commit of the target checkout. Out-of-sandbox actions may wait for approval. Publish only within user-authorized scope. ' +
+        'Codex only: complexity selects supported effort (routine, standard, complex). Omit to inherit defaults. Optional codexModel must be available in the local catalog or work stops before kickoff. ' +
+        'One writer per working directory. Plan readers may share it. Duplicate writer requests are refused. force with forceReason replaces the owner without stopping the old process. ' +
+        'Returns handoffId, alias and status. When both sessions are Claude, immediately send the first SendMessage to alias to open the channel. Otherwise use handoff_message and handoff_answer. Check handoff_list or handoff_result for durable state.',
       inputSchema: sessionHandoffSchema,
       handler: (args) => {
         const input = sessionHandoffSchema.parse(args)
         const provider = input.provider ?? 'claude'
+        if (provider !== 'codex' && (input.codexModel || input.complexity)) {
+          throw new Error('codexModel e complexity exigem provider "codex".')
+        }
         if (provider === 'codex' && input.mode === 'interactive') {
           throw new Error(
             'mode "interactive" não existe para uma filha Codex. Use "auto-edits" (edita num worktree próprio; o que sai da sandbox pede aprovação) ou "plan" (somente leitura).',
@@ -1207,6 +1225,7 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
           throw new Error((err instanceof Error ? err.message : String(err)) + why)
         }
         const composed = composeHandoffPrompt({
+          role: input.role,
           targetRepoLabel: target.label,
           targetRepoPath: target.path,
           motherRepoLabel: from?.label,
@@ -1275,6 +1294,8 @@ function handoffTools(notify: McpNotify, ctx: McpRequestContext): ToolDef[] {
         try {
           const kickoff = `Comece a tarefa do handoff descrita no seu contexto de sistema. Ao terminar, chame a MCP tool handoff_report com handoffId="${handoffId}".`
           const child = spawnHandoffChild({
+            complexity: input.complexity,
+            codexModel: input.codexModel,
             repoId: target.id,
             name: alias,
             featureId,

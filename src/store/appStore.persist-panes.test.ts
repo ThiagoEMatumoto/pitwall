@@ -133,6 +133,18 @@ it('leva o agente e a permissão ao spawn e mantém o modo terminal no Codex', a
   expect(requests[1]).toEqual({ repoId: 'repo-1', provider: 'codex', permissionMode: 'plan' })
 })
 
+it('forwards Codex settings from the map without creating a tab', async () => {
+  const { spawnSessionBackground } = useAppStore.getState()
+  const base = { repoId: 'repo-1', provider: 'codex', model: 'deep', codexEffort: 'ultra' } as const
+  await spawnSessionBackground({ ...base, codexNative: true })
+  await spawnSessionBackground({ ...base, codexAutoReview: true })
+  expect(requests).toEqual([
+    { ...base, codexNative: true },
+    { ...base, codexAutoReview: true },
+  ])
+  expect(useAppStore.getState().panes).toHaveLength(0)
+})
+
 it('sessão rápida mantém o agente nas novas abas e não assume escrita ao reanexar', async () => {
   const { openQuickSession, openSiblingSession } = useAppStore.getState()
   await openQuickSession('codex')

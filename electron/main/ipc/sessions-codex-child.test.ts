@@ -130,8 +130,22 @@ function createHandoff(mode: 'plan' | 'auto-edits' | 'interactive', own = mode !
 }
 
 // O mesmo que o session_handoff faz: spawn e vínculo no mesmo tick.
-function dispatch(id: string, permissionMode: string | null) {
+const argsOf = (id: string) =>
+  JSON.parse(
+    (
+      seam.db.prepare('SELECT spawn_args FROM sessions WHERE id=?').get(id) as {
+        spawn_args: string
+      }
+    ).spawn_args,
+  ) as Record<string, unknown>
+
+function dispatch(
+  id: string,
+  permissionMode: string | null,
+  routing: { complexity?: 'complex'; codexModel?: string } = {},
+) {
   const child = spawnHandoffChild({
+    ...routing,
     repoId: 'r1',
     name: 'impl-x',
     motherSessionId: 'mae',
@@ -157,6 +171,34 @@ describe('filha Codex nativa', () => {
       [{ type: 'text', text: 'KICKOFF' }],
     ])
     expect(handoffStore.get(h.id)?.status).toBe('running')
+  })
+
+  it('routes a delegated model and supported effort through the real spawn path', async () => {
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan', { complexity: 'complex', codexModel: 'codex-test' })
+    await nativeSessions.get(child.id)!.ready
+    expect(stub.calls('thread/start')[0].params).toMatchObject({
+      model: 'codex-test',
+      sandbox: 'read-only',
+    })
+    expect(stub.calls('turn/start')[0].params.effort).toBe('xhigh')
+    expect(argsOf(child.id)).toMatchObject({ model: 'codex-test', codexComplexity: 'complex' })
+  })
+
+  it('never starts work on a different model when an explicit selection is unavailable', async () => {
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan', { codexModel: 'unavailable' })
+    await expect(nativeSessions.get(child.id)!.ready).rejects.toThrow(/modelo/i)
+    expect(stub.calls('turn/start')).toHaveLength(0)
+  })
+
+  it('keeps inherited settings if an optional catalog lookup fails', async () => {
+    stub.fail('model/list')
+    const h = createHandoff('plan')
+    const child = dispatch(h.id, 'plan', { complexity: 'complex' })
+    await nativeSessions.get(child.id)!.ready
+    expect(stub.calls('model/list')).toHaveLength(1)
+    expect(stub.calls('turn/start')[0].params.effort).toBeUndefined()
   })
 
   it('edita quando o main confirma o worktree próprio do handoff', async () => {
@@ -396,12 +438,6 @@ describe('filha Claude que passou o bastão para o Codex', () => {
     await stop(childId)
     return { id: h.id, childId, alias: handoffStore.childAlias(childId) }
   }
-  const argsOf = (id: string) =>
-    JSON.parse(
-      (seam.db.prepare('SELECT spawn_args FROM sessions WHERE id=?').get(id) as { spawn_args: string })
-        .spawn_args,
-    ) as Record<string, unknown>
-
   it.each([
     ['aba restaurada', (_h: string, child: string) => invoke('sessions:resume-codex', child, 'workspace')],
     ['Retomar no handoff', (h: string) => invoke('handoffs:resume', h)],

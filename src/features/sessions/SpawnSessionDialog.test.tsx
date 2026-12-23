@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodexModel } from '../../../shared/codex-native'
 import type { LiveSessionInfo, Repo } from '../../../shared/types/ipc'
 
-const codexModels = vi.fn()
+const codexModels = vi.fn().mockResolvedValue([])
 const getPref = vi.fn().mockResolvedValue(null)
 const setPref = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/ipc', () => ({
@@ -141,10 +141,16 @@ describe('SpawnSessionDialog — trocar de provider e voltar', () => {
 })
 
 describe('SpawnSessionDialog — nova sessão comum', () => {
+  async function selectCodex() {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
+    })
+  }
+
   it('oferece Codex sem fluxo de filha e mantém nome, feature e somente leitura', async () => {
     const { onConfirm } = await setup(undefined, 'feat-42')
     fireEvent.click(screen.getByText('Bypass'))
-    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
+    await selectCodex()
     fireEvent.click(screen.getByText('Somente leitura'))
     fireEvent.change(screen.getByPlaceholderText('opcional'), {
       target: { value: ' Meu projeto ' },
@@ -164,7 +170,7 @@ describe('SpawnSessionDialog — nova sessão comum', () => {
     const { onConfirm } = await setup(onConfirmChild)
     fireEvent.click(screen.getByText('Bypass'))
     fireEvent.click(screen.getByTestId('as-child-toggle'))
-    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
+    await selectCodex()
     expect(screen.queryByTestId('as-child-toggle')).toBeNull()
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirmChild).not.toHaveBeenCalled()
@@ -177,10 +183,10 @@ describe('SpawnSessionDialog — nova sessão comum', () => {
 
   it('ao alternar duas vezes preserva a restrição do Codex', async () => {
     const { onConfirm } = await setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
+    await selectCodex()
     fireEvent.click(screen.getByText('Somente leitura'))
     fireEvent.click(screen.getByText('Claude Code'))
-    fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
+    await selectCodex()
     fireEvent.click(screen.getByText('Abrir'))
     expect(onConfirm.mock.calls[0][0].permissionMode).toBe('plan')
   })
@@ -189,7 +195,12 @@ describe('SpawnSessionDialog — nova sessão comum', () => {
 describe('SpawnSessionDialog — Codex', () => {
   const models: CodexModel[] = [
     { id: 'fast', name: 'Rápido', efforts: ['low', 'medium'], defaultEffort: 'low' },
-    { id: 'deep', name: 'Detalhado', efforts: ['medium', 'xhigh'], defaultEffort: 'medium' },
+    {
+      id: 'deep',
+      name: 'Detalhado',
+      efforts: ['medium', 'xhigh', 'ultra'],
+      defaultEffort: 'medium',
+    },
   ]
 
   beforeEach(() => {
@@ -204,10 +215,10 @@ describe('SpawnSessionDialog — Codex', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
     expect(screen.getByText('Edita o workspace')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Terminal')).toHaveAttribute('aria-pressed', 'true')
-    expect(codexModels).not.toHaveBeenCalled()
     await act(async () => {
       fireEvent.click(screen.getByText('Chat nativo'))
     })
+    expect(codexModels).toHaveBeenCalledTimes(1)
     return onConfirm
   }
 
@@ -231,9 +242,10 @@ describe('SpawnSessionDialog — Codex', () => {
     const model = await screen.findByTestId('spawn-codex-model')
     fireEvent.change(model, { target: { value: 'fast' } })
     const effort = screen.getByTestId('spawn-codex-effort')
-    expect(effort).toHaveValue('low')
+    expect(effort).toHaveValue('')
+    fireEvent.change(effort, { target: { value: 'low' } })
     fireEvent.change(model, { target: { value: 'deep' } })
-    expect(effort).toHaveValue('medium')
+    expect(effort).toHaveValue('')
     expect(screen.queryByRole('option', { name: 'Baixo' })).toBeNull()
     fireEvent.change(effort, { target: { value: 'xhigh' } })
     fireEvent.change(screen.getByPlaceholderText('opcional'), { target: { value: ' Plano ' } })
@@ -269,7 +281,7 @@ describe('SpawnSessionDialog — Codex', () => {
     expect(screen.getByTestId('spawn-codex-defaults')).not.toBeChecked()
   })
 
-  it('ignora catálogo atrasado ao voltar para o Terminal', async () => {
+  it('abre o Terminal com os padrões da CLI enquanto o catálogo carrega', async () => {
     let finish!: (result: typeof models) => void
     codexModels.mockReturnValueOnce(
       new Promise<typeof models>((resolve) => {
@@ -279,12 +291,71 @@ describe('SpawnSessionDialog — Codex', () => {
     const onConfirm = await openChat()
     expect(screen.getByText('Abrir')).toBeDisabled()
     fireEvent.click(screen.getByText('Terminal'))
-    await act(async () => finish(models))
-    expect(screen.queryByTestId('spawn-codex-model')).toBeNull()
     fireEvent.click(screen.getByTestId('spawn-codex-defaults'))
     fireEvent.click(screen.getByText('Abrir'))
-    expect(onConfirm.mock.calls[0][0].paneMode).toBe('terminal')
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ paneMode: 'terminal' })
     expect(setPref).toHaveBeenCalledWith('codex.defaults.repo-1', { paneMode: 'terminal' })
+    expect(onConfirm.mock.calls[0][0].model).toBeUndefined()
+    expect(onConfirm.mock.calls[0][0].codexEffort).toBeUndefined()
+    await act(async () => finish(models))
+    expect(await screen.findByTestId('spawn-codex-model')).toHaveValue('')
+  })
+
+  it('preserves the configured effort when selecting a model in Chat', async () => {
+    const onConfirm = await openChat()
+    fireEvent.change(await screen.findByTestId('spawn-codex-model'), { target: { value: 'deep' } })
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0].model).toBe('deep')
+    expect(onConfirm.mock.calls[0][0].codexEffort).toBeUndefined()
+  })
+
+  it('saves Terminal model and effort but never the auto-review opt-in', async () => {
+    const { onConfirm } = await setup()
+    expect(screen.queryByTestId('spawn-codex-model')).toBeNull()
+    fireEvent.click(screen.getByText('Codex'))
+    fireEvent.change(await screen.findByTestId('spawn-codex-model'), { target: { value: 'deep' } })
+    fireEvent.change(screen.getByTestId('spawn-codex-effort'), { target: { value: 'ultra' } })
+    const review = screen.getByTestId('spawn-codex-auto-review')
+    expect(review).not.toBeChecked()
+    fireEvent.click(review)
+    fireEvent.click(screen.getByTestId('spawn-codex-defaults'))
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0]).toEqual({
+      provider: 'codex',
+      permissionMode: 'default',
+      paneMode: 'terminal',
+      model: 'deep',
+      codexEffort: 'ultra',
+      codexAutoReview: true,
+    })
+    expect(setPref).toHaveBeenCalledWith('codex.defaults.repo-1', {
+      paneMode: 'terminal',
+      model: 'deep',
+      effort: 'ultra',
+    })
+  })
+
+  it('restores Terminal defaults, shares selections with Chat and resets review on mode change', async () => {
+    getPref.mockResolvedValue({ paneMode: 'terminal', model: 'deep', effort: 'ultra' })
+    const { onConfirm } = await setup()
+    fireEvent.click(screen.getByText('Codex'))
+    expect(await screen.findByTestId('spawn-codex-model')).toHaveValue('deep')
+    expect(screen.getByTestId('spawn-codex-effort')).toHaveValue('ultra')
+    fireEvent.click(screen.getByTestId('spawn-codex-auto-review'))
+    fireEvent.click(screen.getByText('Somente leitura'))
+    expect(screen.queryByTestId('spawn-codex-auto-review')).toBeNull()
+    fireEvent.click(screen.getByText('Edita o workspace'))
+    expect(screen.getByTestId('spawn-codex-auto-review')).not.toBeChecked()
+    fireEvent.click(screen.getByTestId('spawn-codex-auto-review'))
+    fireEvent.click(screen.getByText('Chat nativo'))
+    expect(screen.queryByTestId('spawn-codex-auto-review')).toBeNull()
+    fireEvent.click(screen.getByText('Abrir'))
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({
+      codexNative: true,
+      model: 'deep',
+      codexEffort: 'ultra',
+    })
+    expect(onConfirm.mock.calls[0][0].codexAutoReview).toBeUndefined()
   })
 
   it('aplica o padrão do Codex só ao abrir o agente e descarta modelo removido', async () => {

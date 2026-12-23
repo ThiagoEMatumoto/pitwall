@@ -137,6 +137,15 @@ describe('copyRealUserData — gatilhos de spawn no boot', () => {
 })
 
 describe('inheritedEnv', () => {
+  it('does not leak the launching Codex session into an Electron test profile', () => {
+    const env = inheritedEnv({
+      CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'parent',
+      PITWALL_MCP_TOKEN: 'not-a-real-token',
+      PATH: '/bin',
+    })
+    expect(env).toEqual({ PATH: '/bin' })
+  })
+
   it('tira os marcadores de sessão Claude Code do env do Electron', () => {
     const env = inheritedEnv({ CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1', PATH: '/bin' })
     expect(env).toEqual({ PATH: '/bin' })

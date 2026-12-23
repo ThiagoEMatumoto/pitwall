@@ -73,6 +73,7 @@ export type PaneMode = 'terminal' | 'chat'
 export interface OpenSessionOptions {
   codexNative?: boolean
   codexEffort?: string
+  codexAutoReview?: boolean
   provider: AgentProviderId
   featureId?: string
   name?: string
@@ -886,6 +887,9 @@ interface AppState {
     handoffChild?: boolean
     handoffId?: string
     // Controles do diálogo de spawn (sessão criada no mapa, sem aba).
+    codexNative?: boolean
+    codexEffort?: string
+    codexAutoReview?: boolean
     model?: string
     effort?: EffortLevel
     advisorModel?: AdvisorModel
@@ -1147,6 +1151,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       disallowedTools: input.disallowedTools,
       handoffChild: input.handoffChild,
       handoffId: input.handoffId,
+      codexNative: input.codexNative,
+      codexEffort: input.codexEffort,
+      codexAutoReview: input.codexAutoReview,
       model: input.model,
       effort: input.effort,
       advisorModel: input.advisorModel,

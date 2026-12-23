@@ -592,6 +592,8 @@ export type PermissionMode =
 export interface SpawnSessionInput {
   codexNative?: boolean
   codexEffort?: string
+  // One launch only. Never saved as a default or copied to a resumed thread.
+  codexAutoReview?: boolean
   // Ausente/null = sessão avulsa: cwd vira o scratch dir (pref scratch_dir).
   repoId?: string | null
   name?: string

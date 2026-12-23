@@ -3,7 +3,10 @@
 // Não exercita o claude real: captura os callbacks que register*Ipc passam a
 // ipcMain.handle e o innerCmd que o ptyManager receberia.
 import { markBatonReady } from '../services/baton/readiness'
-import { readFileSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assistantLine, createRollout, queuedTurn } from '../services/test-support/codex-rollout'
 
 // O denylist e a política da filha vivem no ARQUIVO apontado por --settings.
 function settingsOf(cmd: string): { permissions?: { deny?: string[] } } {
@@ -96,7 +99,10 @@ vi.mock('../services/custom-env', () => ({
   sessionSpawnEnv: () => ({}),
   createSecretRedactor: () => (text: string) => text.replaceAll('private-value', '[REDACTED]'),
 }))
-vi.mock('../services/codex-chat', () => ({ readCodexMessages: vi.fn() }))
+vi.mock('../services/codex-thread', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/codex-thread')>()),
+  codexTranscriptPath: vi.fn(),
+}))
 vi.mock('../services/feature-store', () => ({ get: () => null, linkedObjectiveTitles: () => [] }))
 vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: () => {} } }))
 let mcpAvailable = false
@@ -190,7 +196,7 @@ import { registerBatonIpc, withActiveChildren } from './baton'
 import { HANDOFF_CHILD_DENY } from '../services/spawn-flags'
 import { registerSessionIpc } from './sessions'
 import * as handoffStore from '../services/handoff-store'
-import { readCodexMessages } from '../services/codex-chat'
+import { codexTranscriptPath } from '../services/codex-thread'
 import { distillBaton } from '../services/baton/distill'
 const markRunning = vi.mocked(handoffStore.markRunning)
 const transferMother = vi.mocked(handoffStore.transferMother)
@@ -828,7 +834,9 @@ describe('baton:distill', () => {
     resetSeams()
   })
 
-  it('lê só a sessão Codex solicitada, mesmo se o cliente não pedir destilação local', async () => {
+  it('retains the Codex objective, decisions and recent messages across large tool results', async ({
+    onTestFinished,
+  }) => {
     distillLookupRow = {
       session_id: 'codex-a',
       repo_label: 'Repo A',
@@ -836,24 +844,41 @@ describe('baton:distill', () => {
       objective: 'Paridade entre provedores',
       purpose: 'Migrar private-value',
     }
-    vi.mocked(readCodexMessages).mockResolvedValueOnce([
-      { role: 'user', text: 'Corrigir a migração\ntoken=exemplo1234' },
-      { role: 'assistant', text: 'Rodei os testes de unidade' },
-      { role: 'assistant', text: 'Decidimos guardar o histórico localmente' },
-    ])
+    const home = mkdtempSync(join(tmpdir(), 'pitwall-baton-'))
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }))
+    const at = Date.now()
+    const rollout = createRollout(home, at)
+    vi.mocked(codexTranscriptPath).mockResolvedValueOnce(rollout.path)
+    rollout.append(queuedTurn(at, 'Corrigir a migração\ntoken=exemplo1234'))
+    rollout.append(assistantLine(at, 'Decidimos guardar o histórico localmente'))
+    rollout.append(assistantLine(at, 'Falha no servidor de testes'))
+    rollout.append(
+      JSON.stringify({
+        type: 'response_item',
+        payload: { type: 'function_call_output', output: 'sensitive-output' + 'x'.repeat(2 ** 21) },
+      }) + '\n',
+    )
+    for (let i = 0; i < 110; i++) {
+      rollout.append(queuedTurn(at, 'Etapa ' + i) + assistantLine(at, 'Processando'))
+    }
+    rollout.append(assistantLine(at, 'Rodei os testes de unidade'))
     const text = await handlers.get('baton:distill')!(null, { codexSessionId: 'codex-a' })
-    expect(readCodexMessages).toHaveBeenCalledWith('codex-a')
+    expect(codexTranscriptPath).toHaveBeenCalledWith('codex-a')
     expect(distillMock).not.toHaveBeenCalled()
     expect(text).toContain('Corrigir a migração')
     expect(text).toContain('Rodei os testes de unidade')
     expect(text).toContain('Decidimos guardar')
     expect(text).toContain('Paridade entre provedores')
-    expect(text).not.toMatch(/private-value|exemplo1234/)
+    expect(text).toContain('Falha no servidor de testes')
+    expect(text).toContain('Etapa 102')
+    expect(text).toContain('Etapa 109')
+    expect(text).toContain('Registros individuais muito grandes')
+    expect(text).not.toMatch(/private-value|exemplo1234|sensitive-output|AGENTS.md/)
   })
 
   it('sem histórico Codex ou com identidade ambígua, não consulta Claude', async () => {
     distillLookupRow = { session_id: 'codex-a' }
-    vi.mocked(readCodexMessages).mockResolvedValueOnce([])
+    vi.mocked(codexTranscriptPath).mockResolvedValueOnce(null)
     await expect(
       handlers.get('baton:distill')!(null, { codexSessionId: 'codex-a' }),
     ).rejects.toThrow('Histórico local')

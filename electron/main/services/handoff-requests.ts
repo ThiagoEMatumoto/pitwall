@@ -367,8 +367,14 @@ export function transferRequester(fromSessionId: string, toSessionId: string): n
   })()
 }
 
-export function cancelOpen(handoffId: string, reason: string): number {
-  const open = listOpen({ handoffId })
+export function cancelOpen(
+  handoffId: string,
+  reason: string,
+  opts: { preserveHumanOnly?: boolean } = {},
+): number {
+  const open = listOpen({ handoffId }).filter(
+    (r) => !opts.preserveHumanOnly || r.resolver !== 'human_only',
+  )
   if (open.length === 0) return 0
   const now = Date.now()
   const update = getDb().prepare(

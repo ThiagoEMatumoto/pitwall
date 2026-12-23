@@ -203,6 +203,19 @@ afterEach(() => {
   for (const client of clients.splice(0)) client.close()
 })
 
+it('chooses supported effort for the actual child model and leaves an explicit choice alone', async () => {
+  for (const settings of [
+    { model: 'm', complexity: 'routine' },
+    { model: 'm', complexity: 'complex', effort: 'low' },
+  ] as const) {
+    const { client } = setup()
+    await client.start({ ...settings, sandbox: 'read-only' })
+    // The stdio peer refuses any effort other than 'low', including an omitted one.
+    await client.send('cancel')
+    await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+  }
+})
+
 it('initializes once, hydrates only visible history, streams the active turn and interrupts it', async () => {
   const { client, onThread } = setup()
   expect(await client.models()).toEqual([
@@ -226,6 +239,10 @@ it('initializes once, hydrates only visible history, streams the active turn and
   await expect(client.send('extra')).rejects.toThrow()
   await client.interrupt()
   await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+  expect(client.turnInterrupted).toBe(true)
+  await client.send('cancel')
+  await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+  expect(client.turnInterrupted).toBe(false)
 })
 it('correlates simultaneous requests, rejects stale answers and replaces deltas with final text', async () => {
   const { client } = setup()

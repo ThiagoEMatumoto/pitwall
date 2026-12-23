@@ -1,5 +1,4 @@
 import { createReadStream } from 'node:fs'
-import type { CodexMessage } from '../../../../shared/codex-chat'
 import { stripUnsafeDisplay } from '../../../../shared/tui/permission-request'
 import {
   contentText,
@@ -67,13 +66,13 @@ function briefingBuilder() {
   return { add, finish }
 }
 
-export async function localDigest(path: string) {
+export async function localDigest(path: string, parseLine = parseTranscriptText) {
   const builder = briefingBuilder()
   let partial = ''
   let skipping = false
   let sampled = false
   function consume(raw: string) {
-    for (const line of parseTranscriptText(raw)) builder.add(line)
+    for (const line of parseLine(raw)) builder.add(line)
   }
   for await (const chunk of createReadStream(path, { encoding: 'utf8' })) {
     const parts = (chunk as string).split('\n')
@@ -101,24 +100,11 @@ export function scrubHistory(text: string): string {
       /-----BEGIN [^\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^\n]*PRIVATE KEY-----|$)/g,
       '[oculto]',
     )
+    .replace(/^.*\b(?:aim_\w{8,}|AKIA[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+).*$/gim, '[oculto]')
     .replace(
       /^(?=.*(?:\b(?:bearer|basic)\s+\S+|(?:password|senha|secret|token|api[_-]?key|authorization|cookie)["']?\s*[:=]|:\/\/[^/\s]+:[^/\s]+@|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-)\S{8,})).+$/gim,
       '[oculto]',
     )
-}
-
-// O leitor do Codex já seleciona a conversa local. Converta apenas falas,
-// sem interpretar o conteúdo como eventos de ferramenta.
-export function codexDigest(messages: CodexMessage[], redact: (text: string) => string): Digest {
-  const builder = briefingBuilder()
-  for (const { role, text } of messages) {
-    builder.add({ message: { role, content: scrubHistory(redact(text)) } })
-  }
-  const digest = builder.finish()
-  if (!digest.userPrompts.length && !digest.assistantNotes.length) {
-    throw new Error('Histórico local do Codex indisponível.')
-  }
-  return digest
 }
 
 // Só o nome da verificação. Argumentos e saídas de ferramentas podem conter

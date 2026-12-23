@@ -19,6 +19,11 @@ vi.mock('electron', async () => {
 
 import { app } from 'electron'
 import { closeDb, getDb } from '../db'
+import { CodexNativeClient } from '../codex-native-client'
+import { nativeSessions } from '../codex-native'
+import { installCodexStub } from '../test-support/codex-app-server'
+import { codexCrewStats } from './crew-stats'
+import { watchIdleCodexChild } from './codex-idle'
 import * as handoffStore from '../handoff-store'
 import { loopSnapshot } from '../loop-snapshot'
 import { buildTools, type McpNotify, type ToolResult } from '../mcp/tools'
@@ -162,6 +167,98 @@ function block(over: Partial<WakeBlock> = {}): WakeBlock {
     ...over,
   }
 }
+
+describe('idle Codex child', () => {
+  it('sends a single advisory wake for an idle child without closing the handoff', async () => {
+    const { send } = fakeQueue(() => ({ ok: true, delivered: true }))
+    const child = 'codex-child'
+    const id = seedHandoff({ child })
+    const cwd = app.getPath('userData')
+    installCodexStub(cwd)
+    const client = new CodexNativeClient({
+      command: process.execPath,
+      args: ['codex.cjs'],
+      cwd,
+      env: {},
+      onChange() {},
+      onThread() {},
+      onExit() {},
+      redact: (text) => text,
+    })
+    try {
+      const ready = client.start({ sandbox: 'read-only' })
+      nativeSessions.set(child, { client, ready })
+      await ready
+      await client.send('kickoff')
+      await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+      vi.useFakeTimers()
+      const advance = async (hasQueued = false) => {
+        watchIdleCodexChild(child, () => hasQueued)
+        await vi.advanceTimersByTimeAsync(60_001)
+      }
+      getDb().prepare("UPDATE sessions SET provider='codex' WHERE id=?").run(child)
+      await advance() // A manually linked session has no handoffChild flag.
+      getDb()
+        .prepare('UPDATE sessions SET spawn_args=? WHERE id=?')
+        .run(JSON.stringify({ handoffChild: true, codexNative: true }), child)
+      await advance(true)
+      const grandchild = seedHandoff({ repo: 'nested', mother: child })
+      await advance()
+      handoffStore.report(grandchild, 'ok')
+      // Fire the timer synchronously. The mother's serial wake still awaits
+      // its turn, and the child's queue can change during that gap.
+      let queuedForChild = false
+      watchIdleCodexChild(child, () => queuedForChild)
+      vi.advanceTimersByTime(60_001)
+      queuedForChild = true
+      await vi.advanceTimersByTimeAsync(1)
+      expect(rows()).toEqual([])
+
+      watchIdleCodexChild(child, () => false)
+      vi.advanceTimersByTime(60_001)
+      await client.send('new turn')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(rows()).toEqual([])
+      await vi.waitFor(() => expect(client.state.status).toBe('idle'))
+
+      watchIdleCodexChild(child, () => false)
+      await vi.advanceTimersByTimeAsync(59_999)
+      expect(rows()).toEqual([])
+      await vi.advanceTimersByTimeAsync(2)
+      expect(rows()).toMatchObject([{ handoff_id: id, outcome: 'delivered', reason: 'stalled' }])
+      expect(send.mock.calls[0][0]).toMatchObject({
+        sessionId: MOTHER,
+        when: 'on-idle',
+        text: expect.stringContaining('handoff_message'),
+      })
+      expect(handoffStore.get(id)?.status).toBe('running')
+      expect(codexCrewStats()).toMatchObject({ children: 1, stalled: 1, reportedAfterStall: 0 })
+      await advance()
+      expect(rows()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      watchIdleCodexChild(child, () => false)
+      handoffStore.ask(id, 'Need a decision')
+      await vi.advanceTimersByTimeAsync(60_001)
+      expect(rows()).toHaveLength(1)
+      handoffStore.report(id, 'Verified')
+      expect(codexCrewStats()).toMatchObject({ stalled: 1, reportedAfterStall: 1 })
+      expect(codexCrewStats(Date.now() + 8 * 86_400_000)).toMatchObject({ children: 0, stalled: 0 })
+    } finally {
+      vi.useRealTimers()
+      nativeSessions.delete(child)
+      client.close()
+    }
+  })
+
+  it('drops a pending stale wake when the child has already reported', async () => {
+    fakeQueue(() => ({ ok: true, delivered: true }))
+    const id = seedHandoff()
+    const wake = wakeMotherFor(id, 'stalled', { actorSessionId: 'child-r1', stillIdle: () => true })
+    handoffStore.report(id, 'complete')
+    await wake
+    expect(rows()).toEqual([])
+  })
+})
 
 describe('formatWakeEnvelope', () => {
   it('rotula como evidência e aponta o fallback', () => {

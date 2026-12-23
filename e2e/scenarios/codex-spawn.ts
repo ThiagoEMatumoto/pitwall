@@ -1,10 +1,10 @@
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanCopy } from '../driver/crew-seed'
 import { launchApp, writeCopyPrefs } from '../driver/launch'
-import { FAKE_CODEX_DONE, createFakeHome } from '../driver/fake-home'
-import { goToArea, waitReady } from '../driver/nav'
+import { FAKE_CODEX_DONE, createFakeHome, fakeCodexScript } from '../driver/fake-home'
+import { waitReady } from '../driver/nav'
 import { queryDb } from '../driver/inspect'
 import type { LiveSessionInfo } from '../../shared/types/ipc'
 
@@ -23,6 +23,28 @@ import type { LiveSessionInfo } from '../../shared/types/ipc'
 const SCRATCH = process.env.CODEX_SCRATCH ?? join(tmpdir(), `codex-spawn-${Date.now()}`)
 mkdirSync(SCRATCH, { recursive: true })
 const fake = createFakeHome({ parentDir: SCRATCH })
+// The model picker uses a separate app-server process, outside the session PTY.
+writeFileSync(
+  fake.fakeCliPath('codex'),
+  `#!/usr/bin/env bash
+if [ "$1" = "app-server" ]; then
+  exec node -e '
+    const lines = require("node:readline").createInterface({ input: process.stdin })
+    lines.on("line", line => {
+      const { method, id } = JSON.parse(line)
+      if (method === "initialized") return
+      const result = method === "initialize" ? { userAgent: "fake-codex" } : {
+        data: [{
+          model: "codex-test", displayName: "Codex Demo", defaultReasoningEffort: "medium",
+          supportedReasoningEfforts: [{reasoningEffort: "medium"}, {reasoningEffort: "ultra"}]
+        }]
+      }
+      console.log(JSON.stringify({ id, result }))
+    })
+  '
+fi
+${fakeCodexScript(fake.logDir)}`,
+)
 const SESSION_NAME = 'codex-e2e'
 // Janela de estabilidade do pty-status (2s) + folga do tick (500ms).
 const IDLE_SETTLE_MS = 2_000
@@ -86,7 +108,6 @@ let sessionIdSeen = ''
 try {
   await waitReady(page)
 
-
   // ---------- 1. criar pela UI ----------
   await page.keyboard.press('Control+n')
   const search = page.getByPlaceholder('Nova sessão — escolher repo…')
@@ -99,8 +120,13 @@ try {
   await page.getByPlaceholder('opcional').first().fill(SESSION_NAME)
   // Fixa o modo de permissão para conferir os argumentos da CLI.
   await page.getByRole('button', { name: 'Edita o workspace', exact: true }).click()
+  await page.getByTestId('spawn-codex-model').selectOption('codex-test')
+  await page.getByTestId('spawn-codex-effort').selectOption('ultra')
+  const review = page.getByTestId('spawn-codex-auto-review')
+  check('revisão automática exige escolha explícita', !(await review.isChecked()))
+  await review.check()
   check(
-    'Codex esconde os controles do claude (modelo/advisor)',
+    'Codex esconde o advisor do Claude',
     (await page.getByText('Advisor', { exact: true }).count()) === 0,
   )
   await page.screenshot({ path: join(SCRATCH, 'codex-1-dialog.png') })
@@ -115,6 +141,9 @@ try {
   check('--no-alt-screen', argv.includes('--no-alt-screen'))
   check('-s workspace-write', /-s workspace-write/.test(argv))
   check('-a on-request', /-a on-request/.test(argv))
+  check('modelo selecionado', argv.includes('-m codex-test'))
+  check('esforço selecionado', /model_reasoning_effort=\\?"ultra\\?"/.test(argv))
+  check('revisão automática', /approvals_reviewer=\\?"auto_review\\?"/.test(argv))
   check(
     'MCP do Pitwall por -c com o carimbo da sessão',
     /mcp_servers\.pitwall\.url=\\?"http:\/\/127\.0\.0\.1:\d+\/mcp\\?\?s=[0-9a-f-]{36}\\?"/.test(
@@ -152,7 +181,6 @@ try {
     10_000,
   )
   check('Ctrl+N a partir da Home leva a Projetos', true)
-  await goToArea(page, 'projects')
   const hud = (label: string) => page.locator('[role="status"]', { hasText: label })
   await waitFor('HUD da pane ocioso', async () => (await hud('Ocioso').count()) >= 1, 10_000)
   check('HUD da pane mostra Ocioso (status da PTY, não "Iniciando")', true)

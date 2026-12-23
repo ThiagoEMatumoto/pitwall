@@ -1,4 +1,5 @@
 import type { AgentProviderId, Session } from '../../../../shared/types/ipc'
+import type { Complexity } from '../codex-routing'
 import { getDb } from '../db'
 import { inheritFeatureId } from '../feature-session-resolver'
 
@@ -22,6 +23,8 @@ export interface SpawnHandoffChildInput {
   permissionMode?: string | null
   // CLI da filha. Ausente = claude.
   provider?: AgentProviderId
+  complexity?: Complexity
+  codexModel?: string
   // O cwd da filha é o work_dir deste handoff.
   handoffId: string
 }

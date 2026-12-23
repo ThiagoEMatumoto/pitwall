@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { open, realpath } from 'node:fs/promises'
 import { request } from 'node:http'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { app, ipcMain } from 'electron'
 import { z } from 'zod'
 import type { MemoryHit, MemoryResult } from '../../../shared/ai-memory'
@@ -130,9 +130,7 @@ const hit = z.object({
 function safeTextFilter(token: string) {
   const redact = createSecretRedactor()
   return (text: string) =>
-    !text.includes(token) &&
-    scrubHistory(redact(text)) === text &&
-    !/(?:PRIVATE KEY|\baim_\w{8,}|\bAKIA[A-Z0-9]{16}|\beyJ[\w-]+\.[\w-]+\.[\w-]+)/i.test(text)
+    !text.includes(token) && scrubHistory(redact(text)) === text && !/PRIVATE KEY/i.test(text)
 }
 
 async function lookup(
@@ -204,9 +202,13 @@ export async function queryMemory(sessionId: string, input: string): Promise<Mem
       .get(sessionId) as { path: string } | undefined
     if (!row?.path) return { status: 'unauthorized' }
     const repo = await realpath(resolveRepoPath(row.path))
-    const matches = cfg.projects.filter((entry) => entry.path === repo)
-    if (matches.length !== 1) return { status: 'unauthorized' }
-    const { workspace, project } = matches[0]
+    // Match the local bridge: each canonical path owns exactly one private scope.
+    const paths = new Set(cfg.projects.map((entry) => resolve(entry.path)))
+    const scopes = new Set(cfg.projects.map((entry) => entry.workspace + '/' + entry.project))
+    const match = cfg.projects.find((entry) => entry.path === repo)
+    if (!match || paths.size !== cfg.projects.length || scopes.size !== cfg.projects.length)
+      return { status: 'unauthorized' }
+    const { workspace, project } = match
     const hits = await lookup(cfg, { workspace, project }, input.trim(), safe)
     return { status: 'ok', hits, queriedAt: new Date().toISOString() }
   } catch {

@@ -437,6 +437,6 @@ describe('SERVER_INSTRUCTIONS descrevem o wake, sem poll', () => {
 
   // Alguns clientes truncam as instructions: o tamanho de antes é o teto.
   it('não cresce', () => {
-    expect(Buffer.byteLength(SERVER_INSTRUCTIONS)).toBeLessThanOrEqual(13546)
+    expect(Buffer.byteLength(SERVER_INSTRUCTIONS)).toBeLessThanOrEqual(6000)
   })
 })

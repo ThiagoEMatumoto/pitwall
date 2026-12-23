@@ -114,8 +114,14 @@ export function SpawnSessionDialog({
   // A permissão do Codex é independente dos presets (assíncronos) do Claude.
   const codex = useCodexSpawnOptions(open, isCodex, repo.id)
   const [codexPermission, setCodexPermission] = useState<'default' | 'plan'>('default')
+  const [codexAutoReview, setCodexAutoReview] = useState(false)
+  const canRequestReview = isCodex && !codex.native && codexPermission === 'default'
   const activePermission = isCodex ? codexPermission : permission
   const childSelected = !isCodex && asChild
+
+  useEffect(() => {
+    if (!canRequestReview || !open) setCodexAutoReview(false)
+  }, [canRequestReview, open])
 
   function applyDefaults(d: RepoSessionDefaults) {
     setModel(d.model)
@@ -263,11 +269,10 @@ export function SpawnSessionDialog({
         permissionMode: activePermission,
         provider: 'codex',
         paneMode: codex.paneMode,
-        ...(codex.native && {
-          codexNative: true,
-          model: codex.model?.id,
-          codexEffort: codex.effort,
-        }),
+        model: codex.model?.id,
+        codexEffort: codex.effort,
+        ...(codex.native && { codexNative: true }),
+        ...(canRequestReview && codexAutoReview && { codexAutoReview: true }),
       })
       onClose()
       return
@@ -425,7 +430,7 @@ export function SpawnSessionDialog({
           </div>
         )}
 
-        {isCodex && codex.native && <CodexModelPicker options={codex} />}
+        {isCodex && <CodexModelPicker options={codex} />}
 
         {!isCodex && (
           <div className="flex flex-wrap gap-g4">
@@ -535,6 +540,24 @@ export function SpawnSessionDialog({
               </button>
             ))}
           </div>
+          {canRequestReview && (
+            <label className="mt-g2 flex cursor-pointer items-start gap-g2 text-caption">
+              <input
+                type="checkbox"
+                data-testid="spawn-codex-auto-review"
+                checked={codexAutoReview}
+                onChange={(e) => setCodexAutoReview(e.target.checked)}
+                className="mt-g0h size-g3 shrink-0 accent-accent"
+              />
+              <span>
+                Pedir revisão automática ao Codex nesta sessão
+                <span className="block text-text-dim">
+                  Se disponível, o Codex poderá aprovar ou negar ações sem perguntar. Sem essa
+                  opção, vale a configuração da CLI.
+                </span>
+              </span>
+            </label>
+          )}
           {!isCodex && permission === 'bypassPermissions' && (
             <div className="mt-g1 text-caption text-danger">
               Bypass pula TODAS as permissões — o Claude executa qualquer ação sem perguntar. Clique
@@ -552,9 +575,9 @@ export function SpawnSessionDialog({
               onChange={(e) => codex.setSave(e.target.checked)}
               className="size-g3 accent-accent"
             />
-            {codex.native
+            {codex.native || codex.models?.length
               ? 'Salvar modo, modelo e esforço do Codex para este repo'
-              : 'Usar o Terminal por padrão com o Codex neste repo'}
+              : 'Usar o Terminal com os padrões da CLI neste repo'}
           </label>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-g2">

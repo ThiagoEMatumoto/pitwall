@@ -33,6 +33,7 @@ export type WakeReason =
   | 'reported'
   | 'failed'
   | 'interrupted'
+  | 'stalled'
   | 'spawn_failed'
   // Resposta/rejeição a um pedido (answer-delivery): mesmo ledger, fora do teto.
   | 'answered'
@@ -194,6 +195,12 @@ function bodyFor(h: Handoff, reasons: WakeReason[]): { body: string; truncated: 
 }
 
 function eventBody(h: Handoff, reason: WakeReason): { body: string; truncated: boolean } {
+  if (reason === 'stalled') {
+    return {
+      body: 'A filha Codex ficou ociosa por um minuto sem relatar conclusão ou bloqueio. Confira handoff_result e as evidências antes de orientar a filha por handoff_message. Respeite pausas e evite repetir ações.',
+      truncated: false,
+    }
+  }
   if (reason === 'answered' || reason === 'rejected') {
     return {
       body: 'Resposta a um pedido registrada: veja handoff_result.requests.',
@@ -249,7 +256,7 @@ function wakesInLastHour(handoffId: string): number {
     .prepare(
       `SELECT COUNT(DISTINCT wake_id) AS n FROM handoff_wake_deliveries
         WHERE handoff_id = ? AND created_at > ? AND outcome NOT IN ('capped','woke_dormant','wake_failed')
-          AND reason NOT IN ('answered','rejected','message','undelivered')`,
+          AND reason NOT IN ('answered','rejected','message','undelivered','stalled')`,
     )
     .get(handoffId, Date.now() - HOUR_MS) as { n: number }
   return row.n
@@ -408,6 +415,7 @@ function inChain(key: string, task: () => Promise<void>): Promise<void> {
 interface WakeOpts {
   actorSessionId?: string | null
   toSessionId?: string
+  stillIdle?: () => boolean
   // Reenvio de um wake_failed: fora do teto, que já o barrou ou o contaria de novo.
   redelivery?: boolean
 }
@@ -415,6 +423,26 @@ interface WakeOpts {
 async function wakeNow(handoffId: string, reason: WakeReason, opts: WakeOpts): Promise<void> {
   const h = handoffStore.get(handoffId)
   if (!h) return
+  if (reason === 'stalled') {
+    // Check again inside the mother's serial queue. The child might now have
+    // reported, changed hands or delegated a task it is legitimately waiting on.
+    if (
+      h.status !== 'running' ||
+      h.endedByUserAt != null ||
+      !h.childSessionId ||
+      !h.motherSessionId
+    )
+      return
+    if (h.childSessionId !== opts.actorSessionId || !opts.stillIdle?.()) return
+    if (handoffStore.count({ motherSessionId: h.childSessionId, status: ACTIVE })) return
+    const recent = getDb()
+      .prepare(
+        `SELECT 1 FROM handoff_wake_deliveries
+         WHERE handoff_id = ? AND reason = 'stalled' AND created_at > ? LIMIT 1`,
+      )
+      .get(handoffId, Date.now() - HOUR_MS)
+    if (recent) return
+  }
   let mother = opts.toSessionId ?? h.motherSessionId
   // Eco: a mãe é a autora (ex.: spawn falhou dentro do session_handoff dela) e já
   // soube pelo retorno da própria tool.
@@ -552,6 +580,7 @@ async function wakeNow(handoffId: string, reason: WakeReason, opts: WakeOpts): P
         // Os waiters do handoff_wait da mãe antiga não têm mais quem os chame.
         resolveWaiters(mother)
         mother = woke.sessionId
+        if (reason === 'stalled' && !opts.stillIdle?.()) return
         sent = await sendTo(mother)
       }
     }
@@ -603,7 +632,7 @@ function failedWakesFor(
     .prepare(
       `SELECT d.handoff_id, d.reason FROM handoff_wake_deliveries d
         WHERE d.outcome = 'wake_failed' AND d.fetched_at IS NULL
-          AND d.reason NOT IN ('answered','rejected','message')
+          AND d.reason NOT IN ('answered','rejected','message','stalled')
           AND d.mother_session_id IN (
             SELECT s.id FROM sessions s
              WHERE s.cc_session_id = (SELECT cc_session_id FROM sessions WHERE id = ?))
