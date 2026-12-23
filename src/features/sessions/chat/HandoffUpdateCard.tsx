@@ -15,6 +15,7 @@ const REASON_VERB: Record<string, string> = {
   asked: 'perguntou',
   reported: 'reportou',
   failed: 'falhou',
+  stalled: 'ficou ociosa',
   interrupted: 'foi interrompida',
   spawn_failed: 'não subiu',
   answered: 'teve um pedido respondido',

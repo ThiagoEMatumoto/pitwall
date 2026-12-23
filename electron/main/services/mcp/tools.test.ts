@@ -934,6 +934,25 @@ describe('mcp tools — session_handoff sem gate', () => {
       expect(spawned[0].provider).toBeUndefined()
     })
 
+    it('passes the specialist brief and complexity without changing Codex permissions', () => {
+      seedRepo('review', '/repos/review')
+      call('session_handoff', {
+        targetRepo: 'review',
+        task: 'Verificar mudança de contrato',
+        provider: 'codex',
+        role: 'review',
+        codexModel: 'codex-test',
+        complexity: 'complex',
+      })
+      expect(spawned[0]).toMatchObject({
+        provider: 'codex',
+        permissionMode: 'plan',
+        codexModel: 'codex-test',
+        complexity: 'complex',
+      })
+      expect(spawned[0].systemPromptText).toContain('Revisão independente')
+    })
+
     it("provider 'codex' em plan chega ao spawn da filha", () => {
       seedRepo('prov-codex', '/repos/prov-codex')
       const res = call<HandoffResult>('session_handoff', {
@@ -1021,6 +1040,20 @@ describe('mcp tools — session_handoff sem gate', () => {
       })
       // Sem PTY de verdade no teste: 'ended', não o null cego de antes.
       expect(result.liveStatus).toBe('ended')
+      const stats = () => call<{ codexCrew: unknown }>('overview_get', {}).codexCrew
+      expect(stats()).toEqual({
+        windowDays: 7,
+        children: 1,
+        reported: 0,
+        failed: 0,
+        interrupted: 0,
+        needsInput: 0,
+        stalled: 0,
+        reportedAfterStall: 0,
+        rejectedReports: 0,
+      })
+      handoffStore.report(res.handoffId!, 'Verified locally')
+      expect(stats()).toMatchObject({ children: 1, reported: 1 })
     })
 
     it('codex com auto-edits ganha worktree próprio mesmo fora de branch protegida', () => {

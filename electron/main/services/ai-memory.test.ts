@@ -121,6 +121,19 @@ it('sem adesão explícita e repositório autorizado não acessa o serviço', as
   expect(requests).toHaveLength(0)
 })
 
+it('rejects ambiguous project mappings before querying memory', async () => {
+  const local = { ...scope, path: dir }
+  for (const other of [
+    { ...scope, path: join(dir, 'other') },
+    { ...local, project: 'another' },
+    { ...local, path: dir + '/.', project: 'another' },
+  ]) {
+    await enable({ projects: [local, other] })
+    expect(await queryMemory('s1', 'app')).toEqual({ status: 'unauthorized' })
+  }
+  expect(requests).toHaveLength(0)
+})
+
 it('exige autorização e versão compatível antes de enviar os termos', async () => {
   await enable()
   anonymousAllowed = true

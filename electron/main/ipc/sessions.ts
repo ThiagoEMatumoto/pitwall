@@ -11,6 +11,7 @@ import {
 import { scrubHistory } from '../services/baton/local-briefing'
 import { waitForBatonClient } from '../services/baton/readiness'
 import { currentSessionIds } from '../services/session-conversation'
+import { parseComplexity, type Complexity } from '../services/codex-routing'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
@@ -733,7 +734,7 @@ function startSession(opts: {
 // Mantém a MESMA ordem de validação/flags do handler original — o main é a
 // autoridade que re-valida model/effort/advisor/permission contra as whitelists.
 export function spawnSession(
-  input: SpawnSessionInput,
+  input: SpawnSessionInput & { codexComplexity?: Complexity },
   expectedCwd?: string | null,
   codexResume?: { threadId: string; o: CodexOrigin; prior?: string[]; empty?: boolean },
 ): Session {
@@ -794,9 +795,14 @@ export function spawnSession(
   if (native && (provider.id !== 'codex' || input.initialCommand)) {
     throw new Error('Esta sessão precisa iniciar no terminal.')
   }
+  const codexComplexity =
+    native && input.handoffChild ? parseComplexity(input.codexComplexity) : undefined
   const codexEffort =
-    native && input.codexEffort != null
-      ? z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/).parse(input.codexEffort)
+    provider.id === 'codex' && input.codexEffort != null
+      ? z
+          .string()
+          .regex(/^[a-z][a-z0-9_-]{0,31}$/)
+          .parse(input.codexEffort)
       : undefined
   const command = provider.resolveCommand(readPref)
 
@@ -845,6 +851,13 @@ export function spawnSession(
         sessionId,
         name,
         codexThreadId: codexResume?.threadId,
+        codexEffort,
+        codexAutoReview:
+          input.codexAutoReview === true &&
+          !!repoId &&
+          !input.handoffChild &&
+          !input.handoffId &&
+          !codexResume,
         mcpConfigArg: mcp.arg,
         model,
         effort,
@@ -890,6 +903,8 @@ export function spawnSession(
             threadId: codexResume?.empty ? undefined : codexResume?.threadId,
             model: model ?? undefined,
             effort: codexEffort,
+            complexity: codexComplexity,
+            requireCatalogModel: !!input.handoffChild && !!model && !codexResume,
             sandbox: codexPolicyFor(permissionMode).sandbox,
             developerInstructions: systemPromptText ?? undefined,
           },
@@ -907,7 +922,9 @@ export function spawnSession(
           }
         : mcp.env,
     spawnArgs: {
-      ...(native ? { codexNative: true, codexEffort } : {}),
+      ...(native ? { codexNative: true } : {}),
+      ...(codexEffort ? { codexEffort } : {}),
+      ...(codexComplexity ? { codexComplexity } : {}),
       model,
       effort,
       advisorModel,
@@ -1248,6 +1265,7 @@ export async function resumeCodexHandoffChild(
     {
       provider: 'codex',
       codexEffort: target.args.codexEffort,
+      codexComplexity: target.args.codexComplexity,
       model: target.args.model ?? undefined,
       name: handoffStore.childAlias(childId) ?? target.row.title ?? undefined,
       repoId: handoff.targetRepoId,
@@ -1849,6 +1867,8 @@ export function registerSessionIpc(): void {
       // Só o app-server recebe mensagem da mãe sem teclado; no terminal, um Enter
       // poderia aprovar um comando.
       codexNative: input.provider === 'codex',
+      codexComplexity: input.complexity,
+      model: input.codexModel,
     }),
   )
 

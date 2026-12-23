@@ -14,7 +14,20 @@ import { hasSendMessage } from './peer-channel'
 //   'to-mother':   a aresta entra no repo-mãe (este repo → mãe).
 export type HandoffEdge = KindEdge
 
+export const HANDOFF_ROLES = {
+  investigate:
+    'Investigação. Reproduza o problema, localize a causa e separe evidências de hipóteses.',
+  implement: 'Implementação. Cubra a falha com teste e valide a mudança mínima no fluxo real.',
+  test: 'Testes. Verifique o caminho principal, falhas e regressões. Registre os comandos e resultados.',
+  review:
+    'Revisão independente. Confira o diff e os testes. Informe riscos por gravidade, arquivo e linha.',
+  architecture:
+    'Arquitetura. Compare alternativas, contratos, riscos e reversibilidade. Recomende uma opção.',
+  design: 'Design. Verifique estados, acessibilidade e tamanhos de tela no app quando possível.',
+}
+
 export interface ComposeHandoffArgs {
+  role?: keyof typeof HANDOFF_ROLES
   targetRepoLabel: string
   targetRepoPath: string
   motherRepoLabel?: string
@@ -58,14 +71,14 @@ const PUSHABLE_BRANCH_PREFIXES = HANDOFF_CHILD_ALLOW.flatMap((rule) => {
   return m ? [`${m[1]}/*`] : []
 })
 
-const PUBLISH_ALLOWED = `- [ ] Publicar é livre: \`git push -u origin <branch>\` com a branch EXPLÍCITA (${PUSHABLE_BRANCH_PREFIXES.join(', ')}) e \`gh pr create\`. \`git push\` sem nomear a branch pede confirmação.`
+const PUBLISH_ALLOWED = `- [ ] Só publique dentro do escopo autorizado pelo usuário. Use \`git push -u origin <branch>\` com a branch EXPLÍCITA (${PUSHABLE_BRANCH_PREFIXES.join(', ')}) e \`gh pr create\`. \`git push\` sem nomear a branch pede confirmação.`
 
 const PUBLISH_FORBIDDEN = `- [ ] Proibido: push em branch protegida (${PROTECTED_BRANCHES.join(', ')}), force push, merge de PR (é da mãe/humano), deploy, migration destrutiva, alterar config global.`
 
 // O Codex pede aprovação para escrever no .git e usar a rede; quem aprova sozinho é
 // codex-approval-policy.ts, que só lê comandos sem expansão, pipe ou redirecionamento.
 const CODEX_PUBLISH_ALLOWED =
-  "- [ ] Publicar é livre: o app aprova automaticamente `git add`, `git commit -m '…'`, `git push -u origin <branch>` (só a sua branch, com o nome EXPLÍCITO) e `gh pr create`. Rode como comandos simples: sem pipe, redirecionamento, heredoc, variável ou `$(…)`; texto longo do PR vai por `--body-file` (arquivo em /tmp, fora do commit). Fora disso, o pedido espera um humano."
+  "- [ ] Só publique dentro do escopo autorizado pelo usuário. O app pode aprovar automaticamente `git add`, `git commit -m '…'`, `git push -u origin <branch>` (só a sua branch, com o nome EXPLÍCITO) e `gh pr create`. Rode como comandos simples: sem pipe, redirecionamento, heredoc, variável ou `$(…)`; texto longo do PR vai por `--body-file` (arquivo em /tmp, fora do commit). Fora disso, o pedido espera um humano."
 
 // plan é read-only (deny de commit/push no settings; sandbox read-only no Codex):
 // nada para publicar.
@@ -79,8 +92,8 @@ function workspaceLines(ws: NonNullable<ComposeHandoffArgs['workspace']>): strin
   const lines: string[] = []
   if (ws.created && ws.branch) {
     lines.push(
-      `- [ ] Seu diretório de trabalho é um worktree próprio: ${ws.workDir} (branch \`${ws.branch}\`, criada a partir da branch padrão). Trabalhe só nele.`,
-      `- [ ] A branch é sua: commite à vontade, publique com \`git push -u origin ${ws.branch}\` e abra o PR com \`gh pr create\`. Não faça merge.`,
+      `- [ ] Seu diretório de trabalho é um worktree próprio: ${ws.workDir} (branch \`${ws.branch}\`). Trabalhe só nele e confira a base antes de editar.`,
+      `- [ ] Se a entrega autorizada inclui publicação, use \`git push -u origin ${ws.branch}\` e abra o PR com \`gh pr create\`. Não faça merge.`,
     )
   } else if (ws.branch) {
     lines.push(`- [ ] Seu diretório de trabalho: ${ws.workDir} (branch \`${ws.branch}\`).`)
@@ -104,6 +117,7 @@ export function composeHandoffPrompt(args: ComposeHandoffArgs): string {
     `- Seu apelido: ${args.alias}`,
     `- Seu escopo: ${args.targetRepoLabel} — ${args.task}`,
     `- handoffId: ${args.handoffId}`,
+    ...(args.role ? [`- ${HANDOFF_ROLES[args.role]}`] : []),
     '',
     '## Canais',
     ...(peerChannel ? PEER_CHANNELS : MCP_CHANNELS),
@@ -147,9 +161,11 @@ export function composeHandoffPrompt(args: ComposeHandoffArgs): string {
     `- Ao começar: \`handoff_progress\` com handoffId="${args.handoffId}" e o primeiro passo.`,
     '- A cada mudança de passo MATERIAL (não a cada tool call). Progresso de verdade, não microação.',
     '- Se ficar >10 min sem progresso: `handoff_progress` com o motivo do stall.',
-    `- Ao terminar: \`handoff_report\` com handoffId="${args.handoffId}" e um summary com EVIDÊNCIA POSITIVA — comando rodado + output observado. "Parece pronto" e ausência de erro NÃO são evidência.`,
+    `- Só após o trabalho concluído e verificado: \`handoff_report\` com handoffId="${args.handoffId}" e um summary com EVIDÊNCIA POSITIVA — comando rodado + output observado. "Parece pronto" e ausência de erro NÃO são evidência.`,
     '- O summary: até 250 palavras (descoberta principal + arquivos tocados + próximo passo). NÃO cole código longo.',
-    '- Só reporte quando o trabalho estiver REALMENTE concluído E verificado (testes/typecheck passando). "done" significa done.',
+    writes
+      ? '- Verifique o diff, os testes, tipos e lint aplicáveis. Acompanhe a CI quando fizer parte da entrega. Informe limites e falhas.'
+      : '- Verifique a conclusão nas fontes e cite arquivos e linhas. Respeite o modo de leitura.',
   ]
 
   const decisao = [

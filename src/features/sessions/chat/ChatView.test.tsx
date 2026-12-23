@@ -119,15 +119,15 @@ describe('ChatView real com menuFromMain (quick look sem xterm)', () => {
 describe('ChatView — atualização das filhas', () => {
   // Texto do produtor real (formatWakeEnvelope), gravado pela CLI como turno
   // 'user' e lido pelo parser real do transcript.
-  function wakeTranscript() {
+  function wakeTranscript(reason: 'asked' | 'stalled' = 'asked') {
     const env = formatWakeEnvelope(
       [
         {
           handoffId: 'h-42',
           alias: 'mauricio-greet',
-          status: 'needs_input',
-          reasons: ['asked'],
-          body: 'Uso a API v2 ou v3?',
+          status: reason === 'asked' ? 'needs_input' : 'running',
+          reasons: [reason],
+          body: reason === 'asked' ? 'Uso a API v2 ou v3?' : 'Sem relatório.',
           truncated: false,
         },
       ],
@@ -147,6 +147,13 @@ describe('ChatView — atualização das filhas', () => {
     expect(card.textContent).toContain('Uso a API v2 ou v3?')
     expect(container.textContent).not.toContain('<pitwall-handoff-update')
     expect(container.textContent).not.toContain('handoff-id=')
+  })
+
+  it('shows an idle child as active without offering to answer a nonexistent question', () => {
+    transcript.messages = wakeTranscript('stalled')
+    render(<ChatView sessionId="s-mae" status="idle" />)
+    expect(screen.getByTestId('handoff-update-card')).toHaveTextContent('ficou ociosa')
+    expect(screen.getByTestId('handoff-update-open')).toHaveTextContent('Abrir filha')
   })
 
   it('Responder abre a filha no quick look', () => {

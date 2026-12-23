@@ -19,12 +19,12 @@ import * as handoffStore from '../services/handoff-store'
 import { broadcast } from '../services/notify'
 import { buildHandoffAlias, roleForHandoffMode } from '../services/handoff/alias'
 import { permissionModeForHandoffMode } from '../services/spawn-flags'
-import { readCodexMessages } from '../services/codex-chat'
+import { readCodexDigest } from '../services/codex-chat'
 import { createSecretRedactor } from '../services/custom-env'
 import { linkedObjectiveTitles } from '../services/feature-store'
 import { resolveRepoPath } from '../services/repo-path'
 import { resolveFeatureWorktree } from '../services/work-dir'
-import { codexDigest, renderLocalBriefing, scrubHistory } from '../services/baton/local-briefing'
+import { renderLocalBriefing, scrubHistory } from '../services/baton/local-briefing'
 import { executionContext } from '../services/baton/execution-context'
 import { distillBaton } from '../services/baton/distill'
 import { buildSessionsFileIndex, ptyStatusFor } from '../services/session-activity'
@@ -598,9 +598,8 @@ export async function distillForBaton(input: DistillBatonInput): Promise<string>
   // O Codex nunca passa por claude -p, inclusive ao tentar de novo.
   let briefing: string
   if (codexSessionId) {
-    const messages = await readCodexMessages(codexSessionId)
-    const digest = codexDigest(messages, redact)
-    briefing = scrubHistory(redact(renderLocalBriefing({ ...labels, digest }, false)))
+    const { digest, sampled } = await readCodexDigest(codexSessionId, redact)
+    briefing = scrubHistory(redact(renderLocalBriefing({ ...labels, digest }, sampled)))
   } else {
     briefing = await distillBaton(ccSessionId!, {
       ...(input.localOnly ? { localOnly: true } : {}),

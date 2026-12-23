@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { codexTranscriptPath } from './codex-thread'
-import { readCodexMessages, codexPromptTitle } from './codex-chat'
+import { readCodexDigest, readCodexMessages, codexPromptTitle } from './codex-chat'
 
 vi.mock('./codex-thread', () => ({ codexTranscriptPath: vi.fn() }))
 vi.mock('./custom-env', () => ({
@@ -47,6 +47,7 @@ it('projeta somente falas públicas sem duplicar eventos, contexto ou ferramenta
       event('agent_reasoning', 'interno'),
       response('assistant', 'pensamento', 'analysis'),
       response('assistant', 'Em andamento', 'commentary'),
+      response('assistant', 'Primeiro resultado', 'partial_answer'),
       JSON.stringify({
         type: 'response_item',
         payload: { type: 'function_call_output', output: 'oculto' },
@@ -58,6 +59,7 @@ it('projeta somente falas públicas sem duplicar eventos, contexto ou ferramenta
   expect(await readCodexMessages('a')).toEqual([
     { role: 'user', text: 'Começar' },
     { role: 'assistant', text: 'Em andamento' },
+    { role: 'assistant', text: 'Primeiro resultado' },
     { role: 'assistant', text: 'Concluído' },
   ])
   expect(await readCodexMessages('b')).toEqual([])
@@ -92,6 +94,38 @@ it('não expõe caminho do arquivo no erro de leitura', async () => {
   await expect(readCodexMessages('a')).rejects.toThrow(
     /^Não foi possível ler a conversa do Codex\.$/,
   )
+  await expect(readCodexDigest('a', String)).rejects.toThrow(
+    /^Não foi possível ler a conversa do Codex\.$/,
+  )
+  vi.mocked(codexTranscriptPath).mockRejectedValueOnce(new Error('private path'))
+  await expect(readCodexDigest('a', String)).rejects.toThrow('Histórico local')
+})
+
+it('keeps event-only turns and repeated requests without replaying hook context', async () => {
+  await writeFile(
+    path,
+    [
+      response('user', '[Memória compartilhada] Contexto anterior'),
+      event('user_message', 'Pedido antigo'),
+      response('user', 'Continuar'),
+      event('user_message', 'Continuar\n[Memória compartilhada] Contexto anterior'),
+      response('user', 'Continuar'),
+      response('assistant', 'interno', 'analysis'),
+      response('assistant', 'Validação\naim_example1234\nvalor-do-cofre'),
+      '{incompleto',
+    ].join('\n'),
+  )
+  const { digest, sampled } = await readCodexDigest('a', (s) =>
+    s.replaceAll('valor-do-cofre', '[REDACTED]'),
+  )
+  expect(sampled).toBe(false)
+  expect(digest.userPrompts).toEqual(['Pedido antigo', 'Continuar', 'Continuar'])
+  expect(digest.assistantNotes).toEqual(['Validação\n[oculto]\n[REDACTED]'])
+})
+
+it('rejects a rollout with no public messages', async () => {
+  await writeFile(path, response('developer', 'interno'))
+  await expect(readCodexDigest('a', String)).rejects.toThrow('Histórico local')
 })
 
 it('aceita eventos públicos item_completed e descarta raciocínio e canais privados', async () => {

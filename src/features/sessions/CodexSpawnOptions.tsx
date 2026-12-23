@@ -28,7 +28,9 @@ export function useCodexSpawnOptions(open: boolean, active: boolean, repoId: str
       .get<CodexDefaults>(key)
       .then((value) => {
         // A manual selection takes precedence over a late preference read.
-        if (!cancelled && value?.paneMode === 'chat') setChoices((current) => current ?? value)
+        if (!cancelled && (value?.paneMode === 'chat' || value?.paneMode === 'terminal')) {
+          setChoices((current) => current ?? value)
+        }
       })
       .catch(() => {
         if (!cancelled) showToast({ title: 'Não foi possível ler os padrões do Codex.' })
@@ -40,7 +42,7 @@ export function useCodexSpawnOptions(open: boolean, active: boolean, repoId: str
 
   useEffect(() => {
     setModels(null)
-    if (!open || !active || !native) return
+    if (!open || !active) return
     let cancelled = false
     void sessionsApi
       .codexModels()
@@ -53,17 +55,16 @@ export function useCodexSpawnOptions(open: boolean, active: boolean, repoId: str
     return () => {
       cancelled = true
     }
-  }, [open, active, native, attempt])
+  }, [open, active, attempt])
 
   // Only send values supported by the current CLI, including saved preferences.
   const model = models?.find((item) => item.id === choices?.model)
-  const effort =
-    model?.efforts.find((item) => item === choices?.effort) ??
-    model?.efforts.find((item) => item === model.defaultEffort)
+  // The catalog default can differ from the user's configured effort.
+  const effort = model?.efforts.find((item) => item === choices?.effort)
 
   function saveDefaults() {
     if (!save) return
-    const value: CodexDefaults = native ? { paneMode, model: model?.id, effort } : { paneMode }
+    const value: CodexDefaults = model ? { paneMode, model: model.id, effort } : { paneMode }
     void prefsApi.set(key, value).catch(() => {
       showToast({ title: 'Não foi possível salvar os padrões do Codex.' })
     })
@@ -81,8 +82,8 @@ export function useCodexSpawnOptions(open: boolean, active: boolean, repoId: str
     ready: !native || !!models?.length,
     retry: () => setAttempt((count) => count + 1),
     setMode: (mode: PaneMode) => setChoices({ ...choices, paneMode: mode }),
-    setModel: (id: string) => setChoices({ paneMode: 'chat', model: id }),
-    setEffort: (value: string) => setChoices({ paneMode: 'chat', model: model?.id, effort: value }),
+    setModel: (id: string) => setChoices({ paneMode, model: id }),
+    setEffort: (value: string) => setChoices({ paneMode, model: model?.id, effort: value }),
   }
 }
 
@@ -147,13 +148,14 @@ export function CodexModelPicker({ options }: { options: Options }) {
     return (
       <p role="status" className="text-caption text-text-dim">
         Consultando modelos do Codex…
+        {!options.native && ' Se abrir agora, o Terminal usará os padrões da CLI.'}
       </p>
     )
   }
   if (!models.length) {
     return (
       <div role="alert" className="text-caption text-text-dim">
-        Não foi possível carregar os modelos do Codex. Você pode abrir no Terminal.{' '}
+        Modelos indisponíveis. O Terminal pode abrir com os padrões da CLI.{' '}
         <button type="button" onClick={options.retry} className="text-accent hover:underline">
           Tentar novamente
         </button>
@@ -187,7 +189,7 @@ export function CodexModelPicker({ options }: { options: Options }) {
           disabled={!model?.efforts.length}
           onChange={(e) => options.setEffort(e.target.value)}
         >
-          {!effort && <option value="">Padrão</option>}
+          <option value="">Padrão</option>
           {model?.efforts.map((level) => (
             <option key={level} value={level}>
               {effortLabels[level] ?? level}

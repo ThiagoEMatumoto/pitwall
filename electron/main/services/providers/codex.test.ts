@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { codexProvider, CODEX_MCP_TOKEN_ENV } from './codex'
+import { parseSpawnArgs } from '../spawn-args'
 import { getProvider } from './registry'
 
 const URL = 'http://127.0.0.1:47821/mcp?s=22222222-2222-2222-2222-222222222222'
@@ -42,6 +43,32 @@ describe('codexProvider.buildLaunch', () => {
     expect(codexProvider.buildLaunch(base)).toBe(
       `codex --no-alt-screen -s 'workspace-write' -a 'on-request'${mcpConfigArg}`,
     )
+  })
+
+  it('preserves explicit terminal effort on resume, but never a reviewer grant', () => {
+    const args = parseSpawnArgs(JSON.stringify({ codexEffort: 'ultra', codexAutoReview: true }))!
+    expect(args).not.toHaveProperty('codexAutoReview')
+    const cmd = codexProvider.buildLaunch({ ...base, ...args, codexThreadId: 'abc' })
+    expect(cmd).toContain(`-c 'model_reasoning_effort="ultra"' resume 'abc'`)
+    expect(cmd).not.toContain('auto_review')
+  })
+
+  it('routes eligible terminal requests to the Codex reviewer only on explicit opt-in', () => {
+    const options = { ...base, permissionMode: 'default', codexAutoReview: true }
+    const cmd = codexProvider.buildLaunch(options)
+    expect(cmd).toContain(`-s 'workspace-write' -a 'on-request'`)
+    expect(cmd).toContain(`-c 'approvals_reviewer="auto_review"'`)
+    for (const override of [
+      { permissionMode: 'plan' },
+      { permissionMode: 'bypassPermissions' },
+      { codexThreadId: 'abc' },
+    ]) {
+      expect(codexProvider.buildLaunch({ ...options, ...override })).not.toContain('auto_review')
+    }
+  })
+
+  it('keeps a prompt starting with flags out of CLI option parsing', () => {
+    expect(codexProvider.buildLaunch({ ...base, initialPrompt: '--help' })).toMatch(/ -- '--help'$/)
   })
 
   it('plan vira read-only', () => {

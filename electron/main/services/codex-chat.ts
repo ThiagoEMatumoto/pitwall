@@ -3,7 +3,7 @@ import type { CodexNativeMessage } from '../../../shared/codex-native'
 import { cleanPrompt } from './session-purpose'
 import { open } from 'node:fs/promises'
 import type { CodexMessage } from '../../../shared/codex-chat'
-import { scrubHistory } from './baton/local-briefing'
+import { localDigest, scrubHistory } from './baton/local-briefing'
 import { codexTranscriptPath } from './codex-thread'
 import { createSecretRedactor } from './custom-env'
 
@@ -14,7 +14,7 @@ const MAX_TOTAL = 120_000
 
 // A própria CLI pode colocar instruções e contexto na role user.
 const GENERATED =
-  /^(?:# AGENTS\.md instructions\b|<(?:environment_context|permissions[ _]instructions|skills_instructions|system-reminder|multi_agent_role|turn_aborted|subagent_notification|user_instructions|system_reminder|developer_instructions|collaboration_mode|image|local_image)\b)/i
+  /^(?:# AGENTS\.md instructions\b|\[Memória compartilhada\]|<(?:environment_context|permissions[ _]instructions|skills_instructions|system-reminder|multi_agent_role|turn_aborted|subagent_notification|user_instructions|system_reminder|developer_instructions|collaboration_mode|image|local_image)\b)/i
 
 function readLine(line: string): { message: CodexMessage; event: boolean } | null {
   let row
@@ -57,8 +57,14 @@ function readLine(line: string): { message: CodexMessage; event: boolean } | nul
       text: payload.message.trim(),
     }
   } else return null
-  if (payload.phase != null && payload.phase !== 'commentary' && payload.phase !== 'final_answer')
+  if (
+    payload.phase != null &&
+    !['commentary', 'partial_answer', 'final_answer'].includes(payload.phase)
+  )
     return null
+  if (message.role === 'user') {
+    message.text = message.text.split(/\n\[Memória compartilhada\]/i, 1)[0].trimEnd()
+  }
   if (!message.text || GENERATED.test(message.text)) return null
   return { message, event }
 }
@@ -108,6 +114,38 @@ function parseMessages(tail: string): CodexMessage[] {
     remaining -= visible.length
   }
   return messages.reverse()
+}
+
+// Only a baton request scans the full rollout. A single large tool result
+// can push the entire public conversation out of the chat window.
+export async function readCodexDigest(sessionId: string, redact: (text: string) => string) {
+  const path = await codexTranscriptPath(sessionId).catch(() => null)
+  if (!path) throw new Error('Histórico local do Codex indisponível.')
+  let previous: ReturnType<typeof readLine> = null
+  const result = await localDigest(path, (line) => {
+    const record = readLine(line)
+    if (!record) return []
+    const { role, text } = record.message
+    // CLI rollouts may mirror each response_item in an adjacent event_msg.
+    // Preserve repeated requests and older turns recorded only as events.
+    if (
+      previous &&
+      previous.event !== record.event &&
+      previous.message.role === role &&
+      previous.message.text === text
+    ) {
+      previous = null
+      return []
+    }
+    previous = record
+    return [{ message: { role, content: scrubHistory(redact(text)) } }]
+  }).catch(() => {
+    throw new Error('Não foi possível ler a conversa do Codex.')
+  })
+  if (!result.digest.userPrompts.length && !result.digest.assistantNotes.length) {
+    throw new Error('Histórico local do Codex indisponível.')
+  }
+  return result
 }
 
 // Cache pequeno, somente com texto já filtrado. Não releia/decripte as

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { realpathSync } from 'node:fs'
 import { sep } from 'node:path'
 import { stripUnsafeDisplay } from '../../../shared/tui/permission-request'
+import { handoffEffort, type Complexity } from './codex-routing'
 import { codexCommandPolicy, codexPushRefs, codexShellScript } from './codex-approval-policy'
 import { pushRisk } from './codex-push-guard'
 import { hookRisk, readHookSetup, type HookSetup } from './codex-hooks-guard'
@@ -32,6 +33,8 @@ type StartOptions = {
   threadId?: string
   model?: string
   effort?: string
+  complexity?: Complexity
+  requireCatalogModel?: boolean
   sandbox: 'workspace-write' | 'read-only'
   developerInstructions?: string
 }
@@ -130,6 +133,7 @@ export class CodexNativeClient {
   private starting = false
   private sending = false
   private interrupting = false
+  private interrupted = false
   private closed = false
   readonly pid: number | undefined
   readonly state: CodexNativeState = {
@@ -162,6 +166,10 @@ export class CodexNativeClient {
         this.close()
       }
     })
+  }
+
+  get turnInterrupted(): boolean {
+    return this.interrupted
   }
 
   private update() {
@@ -227,17 +235,20 @@ export class CodexNativeClient {
     this.child.stdin.write(frame)
   }
 
-  private call(method: string, params: JsonObject): Promise<JsonObject> {
+  private call(method: string, params: JsonObject, optionalLookup = false): Promise<JsonObject> {
     if (this.calls.size >= MAX_PENDING) throw new Error(ERROR)
     const id = ++this.sequence
     this.write({ id, method, params })
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.calls.delete(id)
-        reject(new Error('O Codex demorou demais para responder.'))
-        // A timed-out turn/start might have executed. Do not blindly retry it.
-        this.close()
-      }, 30_000)
+      const timer = setTimeout(
+        () => {
+          this.calls.delete(id)
+          reject(new Error('O Codex demorou demais para responder.'))
+          // A timed-out turn/start might have executed. Do not blindly retry it.
+          if (!optionalLookup) this.close()
+        },
+        optionalLookup ? 2_000 : 30_000,
+      )
       this.calls.set(id, { resolve, reject, timer })
     })
   }
@@ -282,12 +293,12 @@ export class CodexNativeClient {
     }).then(() => this.write({ method: 'initialized' })))
   }
 
-  async models(): Promise<CodexModel[]> {
+  async models(optionalLookup = false): Promise<CodexModel[]> {
     await this.initialize()
     const models: CodexModel[] = []
     let cursor: string | undefined
     for (let page = 0; page < 5; page++) {
-      const result = await this.call('model/list', { cursor, limit: 100 })
+      const result = await this.call('model/list', { cursor, limit: 100 }, optionalLookup)
       for (const entry of list(result.data).slice(0, 100)) {
         const model = object(entry)
         const id = string(model.model) || string(model.id)
@@ -304,7 +315,7 @@ export class CodexNativeClient {
         })
       }
       cursor = string(result.nextCursor)
-      if (!cursor) break
+      if (!cursor || optionalLookup) break
     }
     return models
   }
@@ -315,6 +326,17 @@ export class CodexNativeClient {
     try {
       await this.initialize()
       const { threadId, model, sandbox, developerInstructions, effort } = options
+      // Finish the optional lookup before opening the thread. Events can follow
+      // the start/resume response in the very same chunk.
+      let catalog: CodexModel[] = []
+      if (options.requireCatalogModel) {
+        catalog = await this.models()
+        if (!catalog.some((entry) => entry.id === model)) {
+          throw new Error('O modelo escolhido para a filha não está disponível no Codex.')
+        }
+      } else if (!effort && options.complexity) {
+        catalog = await this.models(true).catch(() => [])
+      }
       const result = await this.call(threadId ? 'thread/resume' : 'thread/start', {
         threadId,
         model,
@@ -341,13 +363,21 @@ export class CodexNativeClient {
       ) {
         throw new Error('O Codex não confirmou as permissões solicitadas.')
       }
+      const actualModel = string(result.model) || model
+      if (options.requireCatalogModel && actualModel !== model) {
+        throw new Error('O Codex retornou outro modelo para a filha.')
+      }
+      const match = catalog.find((candidate) => candidate.id === actualModel)
       this.threadId = id
-      this.effort = effort
+      this.effort =
+        effort ??
+        (match && options.complexity ? handoffEffort(options.complexity, match.efforts) : undefined)
       this.sandbox = sandbox
       // Before the first turn: later the session could have moved the hooks.
       this.hookSetup = readHookSetup(this.opts.cwd, this.opts.env)
       this.state.model = this.opts.redact(string(result.model) || model || '').slice(0, 128) || null
       for (const turn of list(thread.turns).slice(-MAX_MESSAGES).map(object)) {
+        this.interrupted = turn.status === 'interrupted'
         const turnId = string(turn.id)
         for (const item of list(turn.items).map(object)) this.append(turnId, item)
         if (turn.status === 'inProgress') this.turnId = turnId
@@ -365,6 +395,7 @@ export class CodexNativeClient {
     if (!text.trim()) throw new Error('Escreva uma mensagem.')
     this.opts.beforeSend?.(this.threadId)
     this.sending = true
+    this.interrupted = false
     this.state.error = null
     this.update()
     try {
@@ -377,6 +408,7 @@ export class CodexNativeClient {
       const id = string(turn.id)
       if (!id) throw new Error(ERROR)
       if (turn.status === 'failed') throw new Error('O Codex não iniciou o turno.')
+      this.interrupted = turn.status === 'interrupted'
       if (turn.status !== 'completed' && turn.status !== 'interrupted') this.turnId = id
       for (const item of list(turn.items).map(object)) this.append(id, item)
     } catch (err) {
@@ -435,6 +467,7 @@ export class CodexNativeClient {
       if (turn.id !== turnId) return
       for (const item of list(turn.items).map(object)) this.append(turnId, item)
       if (turn.status === 'failed') this.state.error = 'O Codex não conseguiu concluir o turno.'
+      this.interrupted = this.interrupting || turn.status === 'interrupted'
       this.clearTurn()
       this.update()
       return
@@ -484,6 +517,7 @@ export class CodexNativeClient {
         break
       }
       case 'model/rerouted':
+        if (string(p.toModel) && string(p.toModel) !== this.state.model) this.effort = undefined
         this.state.model = this.opts.redact(string(p.toModel)).slice(0, 128) || this.state.model
         break
       case 'error':

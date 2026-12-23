@@ -2,6 +2,7 @@
 // reaplicadas no resume da mesma conversa. Guarda os valores já resolvidos; quem
 // relança passa de novo pelas whitelists (resolve*), como o spawn.
 import type Database from 'better-sqlite3'
+import { parseComplexity, type Complexity } from './codex-routing'
 import type { SessionSettings } from './session-settings'
 import {
   handoffChildSettings,
@@ -15,6 +16,7 @@ import {
 export interface SpawnArgs {
   codexNative?: true
   codexEffort?: string
+  codexComplexity?: Complexity
   model: string | null
   effort: string | null
   advisorModel: string | null
@@ -65,10 +67,12 @@ export function parseSpawnArgs(raw: string | null): SpawnArgs | null {
   }
   if (typeof o !== 'object' || o === null) return null
   const r = o as Record<string, unknown>
+  const codexEffort = str(r.codexEffort)
+  const codexComplexity = parseComplexity(r.codexComplexity)
   return {
-    ...(r.codexNative === true
-      ? { codexNative: true, codexEffort: str(r.codexEffort) ?? undefined }
-      : {}),
+    ...(r.codexNative === true ? { codexNative: true } : {}),
+    ...(codexEffort ? { codexEffort } : {}),
+    ...(codexComplexity ? { codexComplexity } : {}),
     model: str(r.model),
     effort: str(r.effort),
     advisorModel: str(r.advisorModel),

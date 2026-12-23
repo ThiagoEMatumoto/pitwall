@@ -267,6 +267,8 @@ describe('composeHandoffPrompt — filha Codex que edita', () => {
 
   it('recebe o worktree, a branch e a permissão de publicar', () => {
     expect(p).toContain('worktree próprio: /repos/svc/.worktrees/child-leitor')
+    expect(p).not.toMatch(/Publicar é livre|criada a partir da branch padrão/)
+    expect(p).toContain('escopo autorizado')
     expect(p).toContain(`git push -u origin ${branch}`)
     expect(p).not.toContain('Proibido: commit')
     expect(p).toMatch(/merge de PR \(é da mãe\/humano\)/)

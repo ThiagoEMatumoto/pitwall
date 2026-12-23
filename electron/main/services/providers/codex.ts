@@ -62,6 +62,10 @@ function buildCodexInnerCmd(opts: LaunchOpts): string {
   const { sandbox, approval } = codexPolicyFor(opts.permissionMode)
   let innerCmd = `${opts.command} --no-alt-screen -s ${shquote(sandbox)} -a ${shquote(approval)}${opts.mcpConfigArg}`
   if (opts.model) innerCmd += ` -m ${shquote(opts.model)}`
+  if (opts.codexEffort) innerCmd += configFlag('model_reasoning_effort', opts.codexEffort)
+  if (opts.codexAutoReview === true && opts.permissionMode === 'default' && !opts.codexThreadId) {
+    innerCmd += configFlag('approvals_reviewer', 'auto_review')
+  }
   if (opts.systemPromptText?.trim()) {
     const file = privateContext(opts.systemPromptText)
     innerCmd += configFlag(
@@ -72,7 +76,7 @@ function buildCodexInnerCmd(opts: LaunchOpts): string {
     )
   }
   if (opts.codexThreadId) innerCmd += ` resume ${shquote(opts.codexThreadId)}`
-  if (opts.initialPrompt?.trim()) innerCmd += ` ${shquote(opts.initialPrompt.trim())}`
+  if (opts.initialPrompt?.trim()) innerCmd += ` -- ${shquote(opts.initialPrompt.trim())}`
   return innerCmd
 }
 
