@@ -33,15 +33,24 @@ import { SessionFeatureChip } from '@/features/sessions/SessionFeatureChip'
 import { featuresApi, projectsApi, tasksApi, voiceApi } from '@/lib/ipc'
 import { navigateToFeature, navigateToTask } from '@/lib/nav'
 import { matchesQuery } from '@/lib/text-match'
-import { sessionSearchText, sortByUrgency } from '../session-switcher/session-search'
+import {
+  matchesSession,
+  sessionIdentityText,
+  sessionSearchText,
+  sortByUrgency,
+} from '../session-switcher/session-search'
 import { statusView } from '../session-switcher/status-view'
 import { liveSessionLabel } from '../session-switcher/session-label'
-import { useEndedSessions, useVisibleLiveSessions } from '../session-switcher/useGlobalSessions'
+import {
+  resumeEndedSession,
+  useEndedSessions,
+  useVisibleLiveSessions,
+} from '../session-switcher/useGlobalSessions'
 import { useCommandContext } from './context-commands'
 import { launcherCommandText, loadLauncherItems } from './launcher'
 import {
   capByGroup,
-  GARAGE_GROUP,
+  ENDED_GROUP,
   liveSessionGroup,
   SESSION_GROUP_CAPS,
   WAITING_GROUP,
@@ -57,7 +66,14 @@ import {
   TASK_GROUP,
   taskSearchText,
 } from './entity-results'
-import type { Feature, LauncherItem, LiveSessionInfo, Project, Repo, Task } from '../../../shared/types/ipc'
+import type {
+  Feature,
+  LauncherItem,
+  LiveSessionInfo,
+  Project,
+  Repo,
+  Task,
+} from '../../../shared/types/ipc'
 
 // Galeria interna de design: lazy para não entrar no chunk principal.
 const DesignGallery = lazy(() => import('@/features/design-gallery/DesignGallery'))
@@ -104,14 +120,20 @@ function sessionIcon(s: LiveSessionInfo): ReactNode {
 // Status colorido + projeto no slot de hint (direita da linha).
 function sessionHint(s: LiveSessionInfo): ReactNode {
   const view = statusView(s.status)
+  const identity = sessionIdentityText(s)
   return (
     <span className="flex items-center gap-2">
       <SessionFeatureChip sessionId={s.id} density="chip" />
       {s.projectName && <span className="max-w-28 truncate">{s.projectName}</span>}
-      <span className={`flex items-center gap-1 ${view.className}`}>
-        <Icon as={view.icon} size={11} className={view.spin ? 'animate-spin' : undefined} />
-        {view.label}
+      <span className="max-w-g32 truncate" title={identity}>
+        {identity}
       </span>
+      {s.status !== 'ended' && (
+        <span className={`flex items-center gap-g1 ${view.className}`}>
+          <Icon as={view.icon} size={11} className={view.spin ? 'animate-spin' : undefined} />
+          {view.label}
+        </span>
+      )}
     </span>
   )
 }
@@ -123,13 +145,12 @@ export function CommandPalette({
   onNewSession,
   activeCcSessionId,
 }: Props) {
-  const context = useCommandContext((s) => open ? s.current : null)
+  const context = useCommandContext((s) => (open ? s.current : null))
   const setArea = useAppStore((s) => s.setArea)
   const setActiveProject = useAppStore((s) => s.setActiveProject)
   const openSession = useAppStore((s) => s.openSession)
   const closePane = useAppStore((s) => s.closePane)
   const focusOrOpenSession = useAppStore((s) => s.focusOrOpenSession)
-  const resumeSession = useAppStore((s) => s.resumeSession)
 
   // Mesma fonte de dados do SessionSwitcher (hooks compartilhados).
   const liveSessions = useVisibleLiveSessions()
@@ -139,7 +160,7 @@ export function CommandPalette({
     () => graphNodes.filter((n) => n.status !== 'ended').map((n) => n.featureId),
     [graphNodes],
   )
-  const endedSessions = useEndedSessions(open)
+  const history = useEndedSessions(open)
   const motherOfChild = useMemo(() => motherOfChildMap(graphNodes), [graphNodes])
   const pinnedMotherIds = useMemo(
     () => new Set(graphNodes.filter((n) => n.isPinnedMother).map((n) => n.sessionId)),
@@ -147,6 +168,16 @@ export function CommandPalette({
   )
 
   const [query, setQuery] = useState('')
+  // Search the full history, but only build visible commands on live activity ticks.
+  const endedSessions = useMemo(() => {
+    const matches: LiveSessionInfo[] = []
+    for (const item of history.sessions ?? []) {
+      if (item.isResumable === false || !matchesSession(query, item)) continue
+      matches.push(item)
+      if (matches.length >= SESSION_GROUP_CAPS[ENDED_GROUP]) break
+    }
+    return matches
+  }, [history.sessions, query])
   const [active, setActive] = useState(0)
   const [projects, setProjects] = useState<Project[]>([])
   // Repos de todos os projetos, carregados lazy quando a palette abre.
@@ -385,19 +416,15 @@ export function CommandPalette({
       })
     }
 
-    // Encerradas retomáveis (todas as entradas de listEndedGlobal são
-    // retomáveis por construção) — Enter dispara o fluxo de resume existente.
-    for (const s of endedSessions ?? []) {
+    for (const s of endedSessions) {
       list.push({
-        id: `ended-session-${s.ccSessionId}`,
+        id: `ended-session-${s.id}`,
         label: liveSessionLabel(s),
         searchText: sessionSearchText(s),
         icon: sessionIcon(s),
-        // listEndedGlobal já entrega status 'ended' — o hint mostra "encerrada".
         hint: sessionHint(s),
-        group: GARAGE_GROUP,
-        run: () =>
-          void resumeSession(s.repo, s.projectName, s.projectIcon, s.projectColor, s.ccSessionId),
+        group: ENDED_GROUP,
+        run: () => void resumeEndedSession(s),
       })
     }
 
@@ -486,7 +513,6 @@ export function CommandPalette({
     openSession,
     closePane,
     focusOrOpenSession,
-    resumeSession,
     onOpenSettings,
     onNewSession,
   ])
@@ -604,6 +630,14 @@ export function CommandPalette({
         </div>
 
         <div ref={listRef} className="max-h-[50vh] overflow-y-auto py-1">
+          {mode === 'root' && history.failed && (
+            <div role="alert" className="px-g3 py-g2 text-caption text-text-dim">
+              Falha ao carregar sessões encerradas.{' '}
+              <button type="button" className="text-accent" onClick={history.retry}>
+                Tentar novamente
+              </button>
+            </div>
+          )}
           {filtered.length === 0 && (
             <div className="px-4 py-6 text-center text-xs text-[var(--color-text-dim)]">
               Nenhum resultado.

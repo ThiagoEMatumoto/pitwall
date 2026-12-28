@@ -41,6 +41,21 @@ describe('matchesSession', () => {
     expect(matchesSession('PROGNÓSTICOS', s)).toBe(true)
   })
 
+  it('finds providers, historical roles and the mother by name', () => {
+    const ended = session({
+      status: 'ended',
+      provider: 'codex',
+      isChild: true,
+      motherTitle: 'Correção de abas',
+    })
+    expect(matchesSession('codex', ended)).toBe(true)
+    expect(matchesSession('FILHA', ended)).toBe(true)
+    expect(matchesSession('correcao', ended)).toBe(true)
+    expect(sessionSearchText(ended)).toContain('Correção de abas')
+    expect(matchesSession('mae', session({ status: 'ended', isMother: true }))).toBe(true)
+    expect(matchesSession('claude', session())).toBe(true)
+  })
+
   it('empty query matches everything', () => {
     expect(matchesSession('', session())).toBe(true)
   })
@@ -49,11 +64,11 @@ describe('matchesSession', () => {
 describe('sessionSearchText', () => {
   it('joins fields with newline so queries do not match across field boundaries', () => {
     const s = session({ title: 'foo', name: 'bar', projectName: 'baz', repo })
-    expect(sessionSearchText(s)).toBe('foo\nbar\nbaz\nlegal-core')
+    expect(sessionSearchText(s)).toBe('foo\nbar\nbaz\nlegal-core\nClaude')
   })
 
   it('skips empty fields', () => {
-    expect(sessionSearchText(session({ title: 'só título' }))).toBe('só título')
+    expect(sessionSearchText(session({ title: 'só título' }))).toBe('só título\nClaude')
   })
 })
 

@@ -7,9 +7,10 @@ export const WAITING_GROUP = 'No box · sua vez'
 export const WORKING_GROUP = 'Sessões · trabalhando'
 export const FLAG_GROUP = 'Bandeira · atenção'
 export const GARAGE_GROUP = 'Na garagem · ociosa'
+export const ENDED_GROUP = 'Sessões encerradas'
 
 // Status vivo → grupo. 'waiting' pede decisão (sua vez); 'working'/'starting'
-// estão andando; 'idle'/'ended' na garagem. Não há status de erro no modelo,
+// estão andando; 'idle' na garagem. Não há status de erro no modelo,
 // então o grupo Bandeira fica vazio e é omitido pela render.
 export function liveSessionGroup(status: LiveStatus): string {
   switch (status) {
@@ -18,8 +19,9 @@ export function liveSessionGroup(status: LiveStatus): string {
     case 'working':
     case 'starting':
       return WORKING_GROUP
-    case 'idle':
     case 'ended':
+      return ENDED_GROUP
+    case 'idle':
     default:
       return GARAGE_GROUP
   }
@@ -32,6 +34,7 @@ export const SESSION_GROUP_CAPS: Record<string, number> = {
   [WORKING_GROUP]: 8,
   [FLAG_GROUP]: 8,
   [GARAGE_GROUP]: 5,
+  [ENDED_GROUP]: 5,
 }
 
 export function capByGroup<T extends { group: string }>(
