@@ -17,7 +17,7 @@ import {
   type PullRunTrigger,
 } from '../services/repo-pull-store'
 import { formatStuckAlert, reposToAlert, STUCK_RUN_THRESHOLD } from '../services/repo-pull-alerts'
-import { emitToast, notify } from '../services/notifications'
+import { emitToast, getNotifPrefs, notify } from '../services/notifications'
 import { validateBlankRepoName } from './blank-repo'
 import type { CloneMissingResult, PullRepoResult } from '../../../shared/types/ipc'
 
@@ -54,52 +54,54 @@ function repoNameFromUrl(url: string): string {
   return base.replace(/\.git$/, '')
 }
 
-// Clona os repos faltantes emitindo toast de progresso por-repo + um resumo
-// final. Compartilhado pelo handler manual (repos:clone-missing) e pelo gatilho
-// de boot (index.ts). No-op silencioso quando não há nada a clonar.
-export async function cloneMissingWithToasts(): Promise<CloneMissingResult[]> {
-  const results = await cloneMissingRepos(({ index, total, label }) => {
-    emitToast('Clonando repositórios', `Clonando ${index} de ${total}: ${label}`)
-  })
+// Manual actions already show progress on their buttons in ProjectsSidebar.
+// Only report the batch result, and stay quiet for a background no-op.
+export async function cloneMissingWithToasts(
+  trigger: 'auto' | 'manual' = 'auto',
+): Promise<CloneMissingResult[]> {
+  const results = await cloneMissingRepos()
   const cloned = results.filter((r) => r.status === 'cloned').length
   const errored = results.filter((r) => r.status === 'error').length
-  if (results.length > 0) {
-    const parts = [`${cloned} repo${cloned === 1 ? '' : 's'} clonado${cloned === 1 ? '' : 's'}`]
+  if (cloned || errored) {
+    const parts = []
+    if (cloned) parts.push(`${cloned} clonado${cloned === 1 ? '' : 's'}`)
     if (errored > 0) parts.push(`${errored} com erro`)
-    emitToast('Repositórios sincronizados', parts.join(' · '))
+    emitToast(errored ? 'Clonagem de repositórios' : 'Repositórios clonados', parts.join(' · '))
+  } else if (trigger === 'manual') {
+    emitToast('Repositórios em dia', 'Nenhum repositório para clonar.')
   }
   return results
 }
 
-// Puxa (ff-only) todos os repos emitindo toast de progresso por-repo + um resumo
-// final. Compartilhado pelo handler manual (repos:pull-all) e pelo cron
-// (repo-pull-scheduler.ts) — `trigger` distingue os dois na run persistida.
-// O resumo SEMPRE aparece no disparo manual (mesmo com 0 atualizados: o usuário
-// clicou e precisa de resposta) e sempre que houve erro; no cron, só quando há
-// algo a mostrar.
-// Toast some sozinho; repo travado run após run precisa de aviso que fique.
-// threshold+1 runs: é a run além do limiar que diz se a sequência acabou de
-// cruzá-lo (avisa) ou já vinha de antes (já avisou).
-function notifyStuckRepos(): void {
-  const stuck = reposToAlert(listPullRuns({ limit: STUCK_RUN_THRESHOLD + 1 }))
-  if (stuck.length > 0) notify(formatStuckAlert(stuck))
-}
-
 export async function pullAllWithToasts(trigger: PullRunTrigger): Promise<PullRepoResult[]> {
   const startedAt = Date.now()
-  const results = await pullAllRepos(({ index, total, label }) => {
-    emitToast('Atualizando repositórios', `git pull ${index} de ${total}: ${label}`)
+  const results = await pullAllRepos()
+  const { pulled, skipped, errored, reposTotal } = recordPullRun({
+    trigger,
+    startedAt,
+    finishedAt: Date.now(),
+    results,
   })
-  recordPullRun({ trigger, startedAt, finishedAt: Date.now(), results })
-  notifyStuckRepos()
-  const pulled = results.filter((r) => r.status === 'pulled').length
-  const skipped = results.filter((r) => r.status === 'skipped').length
-  const errored = results.filter((r) => r.status === 'error').length
-  if (trigger === 'manual' || pulled > 0 || errored > 0) {
-    const parts = [`${pulled} atualizado${pulled === 1 ? '' : 's'}`]
-    if (skipped > 0) parts.push(`${skipped} pulado${skipped === 1 ? '' : 's'}`)
-    if (errored > 0) parts.push(`${errored} com erro`)
-    emitToast('Repositórios atualizados', parts.join(' · '))
+  const stuck = reposToAlert(listPullRuns({ limit: STUCK_RUN_THRESHOLD + 1 }))
+  const parts = []
+  if (pulled) parts.push(`${pulled} atualizado${pulled === 1 ? '' : 's'}`)
+  if (skipped) parts.push(`${skipped} pulado${skipped === 1 ? '' : 's'}`)
+  if (errored) parts.push(`${errored} com erro`)
+  // notify also sends an in-app toast. Fold the summary into that one.
+  if (stuck.length && getNotifPrefs().enabled) {
+    const { title, body } = formatStuckAlert(stuck)
+    notify({ title, body: [...parts, body].join(' · ') })
+    return results
+  }
+  if (trigger === 'auto' && !pulled && !errored) return results
+  if (parts.length) {
+    emitToast('Sincronização de repositórios', parts.join(' · '))
+  } else if (reposTotal) {
+    const count =
+      reposTotal === 1 ? '1 repositório verificado' : `${reposTotal} repositórios verificados`
+    emitToast('Verificação concluída', count)
+  } else {
+    emitToast('Sincronização de repositórios', 'Nenhum repositório local para atualizar.')
   }
   return results
 }
@@ -229,12 +231,8 @@ export function registerGitIpc(): void {
   // Repos registrados no DB cujo path não existe no disco mas têm remote_url.
   ipcMain.handle('repos:list-missing', () => listMissingRepos())
 
-  // Clona os faltantes (concorrência limitada, credential-helper gh) com
-  // progresso via toast. Retorna o resumo por-repo.
-  ipcMain.handle('repos:clone-missing', () => cloneMissingWithToasts())
+  ipcMain.handle('repos:clone-missing', () => cloneMissingWithToasts('manual'))
 
-  // Pull ff-only de todos os repos locais (pula sujos/divergentes) com progresso
-  // via toast. Retorna o resumo por-repo.
   ipcMain.handle('repos:pull-all', () => pullAllWithToasts('manual'))
 
   // Pull ff-only de um único repo, resolvido por repoId ou path.
