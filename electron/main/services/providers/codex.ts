@@ -61,6 +61,8 @@ function privateContext(text: string): string {
 function buildCodexInnerCmd(opts: LaunchOpts): string {
   const { sandbox, approval } = codexPolicyFor(opts.permissionMode)
   let innerCmd = `${opts.command} --no-alt-screen -s ${shquote(sandbox)} -a ${shquote(approval)}${opts.mcpConfigArg}`
+  // An interactive update can exit successfully without opening the requested thread.
+  if (opts.codexThreadId) innerCmd += " -c 'check_for_update_on_startup=false'"
   if (opts.model) innerCmd += ` -m ${shquote(opts.model)}`
   if (opts.codexEffort) innerCmd += configFlag('model_reasoning_effort', opts.codexEffort)
   if (opts.codexAutoReview === true && opts.permissionMode === 'default' && !opts.codexThreadId) {

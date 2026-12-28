@@ -21,6 +21,7 @@ import type {
   DormantPaneInfo,
   PaneSnapshot,
   PermissionMode,
+  PtyExitEvent,
   Repo,
   ScopeOomEvent,
   Session,
@@ -402,10 +403,34 @@ export function isHibernatedSession(sessionId: string): boolean {
 }
 // sessions.id das PTYs que já saíram. O Terminal fecha a própria aba no pty:exit
 // (closePane): ali o aviso não pode dizer que a sessão segue rodando.
-const exitedSessionIds = new Set<string>()
+const exitedSessions = new Map<string, PtyExitEvent>()
 export function hasSessionExited(sessionId: string): boolean {
-  return exitedSessionIds.has(sessionId)
+  return exitedSessions.has(sessionId)
 }
+
+export function isInterruptedCodexResume(sessionId: string): boolean {
+  return exitedSessions.get(sessionId)?.codexResumeInterrupted === true
+}
+
+// The exit can arrive before the resume IPC reply or before the terminal mounts.
+// Keep the pane ID (layout and draft) and retry from the latest Pitwall session.
+function recoverInterruptedResume(pane: ActivePane): ActivePane {
+  const { session } = pane
+  if (!isInterruptedCodexResume(session.id)) return pane
+  const live = useAppStore.getState().liveSessions.find((s) => s.id === session.id)
+  return {
+    ...pane,
+    session: {
+      ...session,
+      id: DORMANT_ID_PREFIX + session.id,
+      status: 'exited',
+      title: live ? liveSessionLabel(live) : session.title,
+    },
+    dormant: true,
+    restoreError: 'o Codex saiu antes de se conectar ao Pitwall. Tente novamente.',
+  }
+}
+
 let offOom: (() => void) | null = null
 // Um wake em voo por paneId: ativação + clique + pedido do main ao mesmo tempo
 // resultam num único resume.
@@ -631,7 +656,9 @@ async function restoreCodexPane(snap: Extract<PaneSnapshot, { provider: 'codex' 
     session,
   }
   useAppStore.setState((s) =>
-    s.panes.some((p) => p.session.id === session.id) ? s : { panes: [...s.panes, pane] },
+    s.panes.some((p) => p.session.id === session.id)
+      ? s
+      : { panes: [...s.panes, recoverInterruptedResume(pane)] },
   )
   schedulePersist(useAppStore.getState().panes)
   void useAppStore.getState().refreshLiveSessions()
@@ -739,7 +766,7 @@ function paneShowsLive(pane: ActivePane, item: LiveSessionInfo): boolean {
 }
 
 function paneFromLiveSession(item: LiveSessionInfo, paneId: string): ActivePane {
-  return {
+  return recoverInterruptedResume({
     paneId,
     session: sessionFromLiveSession(item, paneId),
     repo: item.repo,
@@ -751,7 +778,7 @@ function paneFromLiveSession(item: LiveSessionInfo, paneId: string): ActivePane 
       : item.provider !== 'codex' && providerSupports(item.provider).chatView
         ? readPaneMode(item.ccSessionId)
         : 'terminal',
-  }
+  })
 }
 
 // Recarregar o renderer (ErrorBoundary, reload da janela) roda o restore de novo
@@ -898,6 +925,7 @@ interface AppState {
   // Sessão avulsa: spawn sem repo (cwd = scratch dir do backend).
   openQuickSession: (provider: AgentProviderId) => Promise<void>
   openSiblingSession: (pane: ActivePane) => Promise<string>
+  resumeCodexFromHistory: (id: string) => Promise<void>
   resumeSession: (
     repo: Repo | null,
     projectName: string | null,
@@ -1189,6 +1217,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     await get().openSession(null, null, null, null, undefined, { provider })
   },
 
+  resumeCodexFromHistory: async (id) => {
+    const sleeping = get().panes.find(
+      (p) => p.dormant && p.session.provider === 'codex' && paneRestoreId(p) === id,
+    )
+    if (sleeping) {
+      set({ focusPaneId: sleeping.paneId, area: 'projects' })
+      await get().wakeDormantPane(sleeping.paneId)
+      return
+    }
+    const session = await sessionsApi.resumeCodex(id)
+    await get().refreshLiveSessions()
+    const item = get().liveSessions.find((s) => s.id === session.id)
+    if (!item) throw new Error('Confira se o Codex iniciou na lista de sessões.')
+    await get().focusOrOpenSession(item)
+  },
+
   resumeSession: async (repo, projectName, projectIcon, projectColor, ccSessionId, paneId) => {
     // Já existe a aba dormindo desta conversa: acorda ELA (foco + wake), nunca uma
     // segunda pane para o mesmo cc.
@@ -1287,7 +1331,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           return null
         }
         adoptLiveSession(paneId, session)
-        return session.id
+        return isInterruptedCodexResume(session.id) ? null : session.id
       } catch (err) {
         const message = ipcErrorMessage(err)
         // A pane com erro de restore mostra o motivo novo no lugar do antigo.
@@ -1326,7 +1370,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!closed) return
     if (!closed.dormant) void sessionsApi.paneClosed(closed.session.id)
     const cancelExpiry = closed.dormant ? scheduleDraftExpiry(paneId) : () => {}
-    const running = !closed.dormant && !exitedSessionIds.has(closed.session.id)
+    const running = !closed.dormant && !hasSessionExited(closed.session.id)
     showToast({
       // Aba dormindo ou de PTY que já saiu não tem processo: ali "segue rodando"
       // seria mentira.
@@ -1346,7 +1390,7 @@ export const useAppStore = create<AppState>((set, get) => ({
               (cc && p.session.ccSessionId === cc),
           )
             ? s
-            : { panes: [...s.panes, closed] },
+            : { panes: [...s.panes, recoverInterruptedResume(closed)] },
         )
         schedulePersist(get().panes)
       },
@@ -1427,10 +1471,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Não duplica se algo (ex: focusOrOpenSession) já recriou a pane no meio.
       panes:
         pending.pane && !s.panes.some((p) => p.session.id === sessionId)
-          ? [...s.panes, pending.pane]
+          ? [...s.panes, recoverInterruptedResume(pending.pane)]
           : s.panes,
       liveSessions:
-        pending.live && !s.liveSessions.some((x) => x.id === sessionId)
+        pending.live &&
+        !hasSessionExited(sessionId) &&
+        !s.liveSessions.some((x) => x.id === sessionId)
           ? [...s.liveSessions, pending.live]
           : s.liveSessions,
     }))
@@ -1517,6 +1563,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     offWakeRequest = sessionsApi.onWakeRequest((request) => void answerWakeRequest(request))
     offDormantBecameLive = sessionsApi.onDormantBecameLive(onDormantBecameLive)
     offHibernated = sessionsApi.onHibernated(onHibernated)
+    offPtyExit = sessionsApi.onExit((e) => {
+      exitedSessions.set(e.sessionId, e)
+      if (e.codexResumeInterrupted && get().panes.some((p) => p.session.id === e.sessionId)) {
+        set((s) => ({ panes: s.panes.map(recoverInterruptedResume) }))
+        schedulePersist(get().panes)
+      }
+      void get().refreshLiveSessions()
+    })
     offAutoTitled = sessionsApi.onAutoTitled((e) => {
       set((s) => {
         const next = reconcileLiveSessions(
@@ -1557,13 +1611,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         const next = mergeGlobalActivity(s.liveSessions, batch)
         return next === s.liveSessions ? s : { liveSessions: next }
       })
-    })
-    // PTY que sai sozinha (filha do dock sem aba, antecessora do bastão, /exit)
-    // não passa por mutação nenhuma do store: sem este refetch ela ficava na
-    // lista — e no mapa, como "encerrada" — até outra coisa refazer o snapshot.
-    offPtyExit = sessionsApi.onExit((e) => {
-      exitedSessionIds.add(e.sessionId)
-      void get().refreshLiveSessions()
     })
     // Sessão criada pela Room (mãe via room:start-mother, ou outro caminho) não
     // emite evento de sessão nova: o main só avisa room:changed. Sem refetch aqui,
@@ -1695,7 +1742,11 @@ function adoptLiveSession(paneId: string, session: Session): void {
       panes: panes.map((p) => {
         if (p.paneId !== paneId || !p.dormant) return p
         const { dormant: _dormant, restoreError: _error, dormantReason: _reason, ...awake } = p
-        return { ...awake, session, mode: session.codexNative ? 'chat' : awake.mode }
+        return recoverInterruptedResume({
+          ...awake,
+          session,
+          mode: session.codexNative ? 'chat' : awake.mode,
+        })
       }),
     })
   }

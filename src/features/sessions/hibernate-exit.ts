@@ -1,4 +1,4 @@
-import { isHibernatedSession } from '@/store/appStore'
+import { isHibernatedSession, isInterruptedCodexResume } from '@/store/appStore'
 import type { TerminalLeaseHost } from './terminal-lease'
 
 // O que um Terminal faz quando a PTY sai. Hibernada não "encerrou": sem toast, e
@@ -10,6 +10,7 @@ export function exitAction(
   sessionId: string,
   leaseHost: TerminalLeaseHost | undefined,
 ): ExitAction {
-  if (!isHibernatedSession(sessionId)) return 'toast-and-close'
+  if (!isHibernatedSession(sessionId) && !isInterruptedCodexResume(sessionId))
+    return 'toast-and-close'
   return leaseHost ? 'close' : 'keep'
 }

@@ -27,12 +27,7 @@ export function CodexHistory() {
     setBusy(id)
     setError(null)
     try {
-      const session = await sessionsApi.resumeCodex(id)
-      const store = useAppStore.getState()
-      await store.refreshLiveSessions()
-      const item = useAppStore.getState().liveSessions.find((s) => s.id === session.id)
-      if (!item) throw new Error('Confira se o Codex iniciou na lista de sessões.')
-      await store.focusOrOpenSession(item)
+      await useAppStore.getState().resumeCodexFromHistory(id)
       setOpen(false)
     } catch (e) {
       setError(

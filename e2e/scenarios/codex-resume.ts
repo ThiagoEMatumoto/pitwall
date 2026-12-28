@@ -69,6 +69,13 @@ const log=path.join(dir,'rollout-2026-05-19T23-59-04-'+id+'.jsonl')
 function emit(type,payload){fs.appendFileSync(log,JSON.stringify({type,payload})+'\\n')}
 if(argv.includes('resume')){
  if(argv.at(-1)!==id || !fs.existsSync(log)) process.exit(2)
+ const interrupt=path.join(__dirname,'interrupt-resume')
+ if(fs.existsSync(interrupt)){
+  fs.unlinkSync(interrupt)
+  console.log('Update complete. Restart Codex.')
+  setTimeout(()=>process.exit(0),1200)
+  return
+ }
 }else{
  emit('session_meta',{source:'cli',id,cwd:process.cwd(),originator:process.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE})
  emit('event_msg',{type:'user_message',message:'Revisão da entrega.'})
@@ -166,10 +173,28 @@ setInterval(()=>{},5000)
   } finally {
     await app.close()
   }
-  for (const restart of [1, 2]) {
+  for (const restart of [1, 2, 3]) {
+    if (restart < 3) writeFileSync(join(fake.root, 'interrupt-resume'), '')
     const reopened = await launchProfile()
     try {
       await goToArea(reopened.page, 'projects')
+      if (restart < 3) {
+        const interrupted = reopened.page.getByTestId('dormant-pane')
+        await interrupted.getByRole('alert').filter({ hasText: 'Codex' }).waitFor()
+        const saved = await reopened.page.evaluate(() => window.api.workspace.getBootState())
+        assert.equal(saved.openPanes.length, 1)
+        assert.equal(saved.openPanes[0].paneId, originalPaneId)
+        assert.equal(saved.openPanes[0].provider, 'codex')
+        const retry = interrupted.getByRole('button', { name: 'Retomar Revisão da entrega' })
+        await retry.waitFor()
+        if (restart === 1) {
+          await reopened.page.screenshot({ path: join(out, 'interrupted.png') })
+          await retry.click()
+        } else {
+          await reopened.page.getByRole('button', { name: 'Retomar Codex', exact: true }).click()
+          await reopened.page.getByRole('button', { name: /Revisão da entrega.*Retomar/ }).click()
+        }
+      }
       const restored = await checkConversation(reopened.page, restart + 1)
       assert.equal(restored.paneId, originalPaneId)
       assert(!sessionIds.has(restored.id))
@@ -183,7 +208,7 @@ setInterval(()=>{},5000)
       await reopened.app.close()
     }
   }
-  console.log('PASS dois reinícios com uma aba Codex, mesma conversa e novos processos')
+  console.log('PASS retomada pela aba, pelo histórico e pelo boot, sem duplicar a conversa')
 } finally {
   fake.cleanup()
 }

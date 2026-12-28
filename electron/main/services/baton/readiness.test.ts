@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
-import { cancelBatonConnection, markBatonReady, waitForBatonClient } from './readiness'
+import {
+  cancelBatonConnection,
+  finishCodexTerminalResume,
+  markBatonReady,
+  trackCodexTerminalResume,
+  waitForBatonClient,
+} from './readiness'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -27,6 +33,19 @@ it('preserva os vínculos quando a CLI sai durante o login', async () => {
   await vi.advanceTimersByTimeAsync(250)
   await failed
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('tracks late terminal connections independently of the leadership timeout', async () => {
+  vi.useFakeTimers()
+  trackCodexTerminalResume('late')
+  trackCodexTerminalResume('interrupted')
+  const timedOut = expect(waitForBatonClient('late', () => true)).rejects.toThrow('5 minutos')
+  await vi.advanceTimersByTimeAsync(300_000)
+  await timedOut
+  markBatonReady('late')
+  expect(finishCodexTerminalResume('late')).toBe(false)
+  expect(finishCodexTerminalResume('interrupted')).toBe(true)
+  expect(finishCodexTerminalResume('interrupted')).toBe(false)
 })
 
 it('permite confirmar a pasta depois de 30s e recusa cancelar uma transferência concluída', async () => {

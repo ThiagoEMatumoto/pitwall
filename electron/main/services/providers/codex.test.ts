@@ -53,6 +53,14 @@ describe('codexProvider.buildLaunch', () => {
     expect(cmd).not.toContain('auto_review')
   })
 
+  it('skips the interactive update check only when resuming a Codex terminal', () => {
+    const option = "-c 'check_for_update_on_startup=false'"
+    expect(codexProvider.buildLaunch(base)).not.toContain(option)
+    const cmd = codexProvider.buildLaunch({ ...base, codexThreadId: 'abc' })
+    expect(cmd.split(" resume 'abc'")[0]).toContain(option)
+    expect(cmd).toMatch(/ resume 'abc'$/)
+  })
+
   it('routes eligible terminal requests to the Codex reviewer only on explicit opt-in', () => {
     const options = { ...base, permissionMode: 'default', codexAutoReview: true }
     const cmd = codexProvider.buildLaunch(options)

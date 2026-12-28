@@ -8,7 +8,7 @@ export function wakeIfDormant(paneId: string | null | undefined): void {
   // essa só volta pelo botão Retomar.
   if (!paneId || useAppStore.getState().lazyRestore !== true) return
   const pane = useAppStore.getState().panes.find((p) => p.paneId === paneId)
-  if (pane?.dormant) void useAppStore.getState().wakeDormantPane(paneId)
+  if (pane?.dormant && !pane.restoreError) void useAppStore.getState().wakeDormantPane(paneId)
 }
 
 // Tempo que a aba precisa ficar ativa para contar como escolha do usuário:
