@@ -9,7 +9,11 @@ import {
   type CodexOrigin,
 } from '../services/codex-thread'
 import { scrubHistory } from '../services/baton/local-briefing'
-import { waitForBatonClient } from '../services/baton/readiness'
+import {
+  finishCodexTerminalResume,
+  trackCodexTerminalResume,
+  waitForBatonClient,
+} from '../services/baton/readiness'
 import { currentSessionIds } from '../services/session-conversation'
 import { parseComplexity, type Complexity } from '../services/codex-routing'
 import { randomUUID } from 'node:crypto'
@@ -139,6 +143,7 @@ import type {
   AgentProviderId,
   AttentionRespondInput,
   SessionRenamedEvent,
+  PtyExitEvent,
   BacklogReply,
 } from '../../../shared/types/ipc'
 
@@ -1296,6 +1301,7 @@ export async function resumeCodexHandoffChild(
 
 // Só a descoberta autenticada do MCP pode reassociar a equipe que a sessão lidera.
 function transferWhenConnected(prior: string[], session: Session, origin: ResumeOrigin): void {
+  if (!session.codexNative && getMcpRuntime()) trackCodexTerminalResume(session.id)
   void waitForBatonClient(session.id, () => ptyManager.isRunning(session.id))
     .then(() => transferLeadershipToResumed(prior, session, origin))
     .catch(() => console.warn('[Codex] A retomada não confirmou os vínculos de equipe.'))
@@ -1678,7 +1684,10 @@ export function registerSessionIpc(): void {
         broadcast('sessions:hibernated', hibernated)
         if (hibernated.child) announceAsleepChild(e.sessionId)
       }
-      broadcast('pty:exit', e)
+      const exit: PtyExitEvent = finishCodexTerminalResume(e.sessionId)
+        ? { ...e, codexResumeInterrupted: true }
+        : e
+      broadcast('pty:exit', exit)
 
       // Limpa as imagens temporárias coladas/arrastadas nesta sessão — a CLI já
       // as anexou na entrega; o path injetado não serve depois do exit. Antes, o
@@ -2297,6 +2306,7 @@ export function registerSessionIpc(): void {
   })
 
   ipcMain.handle('sessions:kill', (_e, sessionId: string) => {
+    finishCodexTerminalResume(sessionId)
     ptyManager.kill(sessionId)
     getDb()
       .prepare(

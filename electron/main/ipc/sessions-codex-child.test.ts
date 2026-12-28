@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PtyExitEvent } from '../../../shared/types/ipc'
 import { migrations } from '../services/migrations/index'
 import { codexOriginator, codexTerminalThread } from '../services/codex-thread'
 import { createRollout } from '../services/test-support/codex-rollout'
@@ -17,6 +18,7 @@ const seam = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: never[]) => unknown>(),
   wakes: [] as unknown[][],
   sent: [] as unknown[],
+  exits: [] as PtyExitEvent[],
   heldReason: null as string | null,
   mcp: null as null | { url: string; token: string; port: number },
 }))
@@ -37,7 +39,11 @@ vi.mock('../services/custom-env', () => ({
 }))
 vi.mock('../services/feature-memory', () => ({ featureMemory: { onSessionExit: () => {} } }))
 vi.mock('../services/mcp/server', () => ({ getMcpRuntime: () => seam.mcp }))
-vi.mock('../services/notify', () => ({ broadcast: () => {} }))
+vi.mock('../services/notify', () => ({
+  broadcast: (channel: string, payload: unknown) => {
+    if (channel === 'pty:exit') seam.exits.push(payload as PtyExitEvent)
+  },
+}))
 vi.mock('../services/handoff/handoff-wake', async (original) => ({
   ...(await original<typeof import('../services/handoff/handoff-wake')>()),
   getWakeQueue: () => ({
@@ -99,6 +105,7 @@ beforeEach(() => {
   db.prepare("INSERT INTO app_prefs (key,value) VALUES ('codex_command',?)").run(stub.command)
   seam.wakes.length = 0
   seam.sent.length = 0
+  seam.exits.length = 0
   seam.heldReason = null
   seam.mcp = null
   vi.stubEnv('CODEX_HOME', join(root, 'codex-home'))
@@ -299,6 +306,27 @@ function firstTurn(sessionId: string) {
   const payload = { id, originator: codexOriginator(sessionId), cwd: repoDir, source: 'cli' }
   writeFileSync(path, JSON.stringify({ type: 'session_meta', payload }) + '\n')
 }
+
+it.each(['interrupted', 'connected', 'closed'] as const)(
+  'distinguishes a terminal resume that exited before MCP discovery (%s)',
+  async (outcome) => {
+    seam.mcp = { url: 'http://127.0.0.1:1/mcp', token: 't', port: 1 }
+    const original = spawnSession({ repoId: 'r1', provider: 'codex' })
+    firstTurn(original.id)
+    await stop(original.id)
+    expect(seam.exits.at(-1)?.codexResumeInterrupted).toBeUndefined()
+    const { id } = (await invoke('sessions:resume-codex', original.id, 'workspace')) as {
+      id: string
+    }
+    if (outcome === 'connected') markBatonReady(id)
+    if (outcome === 'closed') await invoke('sessions:kill', id)
+    else await stop(id)
+    await vi.waitFor(() => expect(seam.exits.at(-1)?.sessionId).toBe(id))
+    expect(seam.exits.at(-1)?.codexResumeInterrupted).toBe(
+      outcome === 'interrupted' ? true : undefined,
+    )
+  },
+)
 
 describe('retomada da filha Codex', () => {
   it('volta na mesma conversa com apelido, diretório, briefing e permissão', async () => {

@@ -1445,6 +1445,7 @@ export interface PtyExitEvent {
   sessionId: string
   exitCode: number
   signal: number | null
+  codexResumeInterrupted?: true
 }
 
 // 'session:feature-changed': o vínculo sessão→feature mudou no main (resolução

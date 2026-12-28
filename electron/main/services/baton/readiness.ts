@@ -3,7 +3,20 @@
 type Finish = (error?: Error) => void
 const waiting = new Map<string, { ready: () => void; cancel: () => void }>()
 
+// The leadership transfer has a deadline. A terminal waiting on login or an
+// update can take longer, so track its first connection until it actually exits.
+const connectingCodexTerminals = new Set<string>()
+
+export function trackCodexTerminalResume(sessionId: string): void {
+  connectingCodexTerminals.add(sessionId)
+}
+
+export function finishCodexTerminalResume(sessionId: string): boolean {
+  return connectingCodexTerminals.delete(sessionId)
+}
+
 export function markBatonReady(sessionId: string): void {
+  finishCodexTerminalResume(sessionId)
   waiting.get(sessionId)?.ready()
 }
 
