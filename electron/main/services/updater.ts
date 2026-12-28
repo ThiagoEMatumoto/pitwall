@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, powerMonitor, shell } from 'electron'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -12,15 +12,21 @@ import {
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import electronUpdater from 'electron-updater'
-import type { GithubAsset, UpdateFormat, UpdateStatus } from '../../../shared/types/ipc'
+import type {
+  GithubAsset,
+  UpdateCheckResult,
+  UpdateFormat,
+  UpdateStatus,
+} from '../../../shared/types/ipc'
 
 const { autoUpdater } = electronUpdater
 const execFileAsync = promisify(execFile)
 
 const PKEXEC_PATH = '/usr/bin/pkexec'
 
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
-const FOCUS_THROTTLE_MS = 60 * 1000
+const CHECK_INTERVAL_MS = 5 * 60_000
+const FOCUS_THROTTLE_MS = 2 * 60_000
+const CHECK_TIMEOUT_MS = 15_000
 const RELEASE_API = 'https://api.github.com/repos/ThiagoEMatumoto/pitwall/releases/latest'
 const RELEASE_PAGE = 'https://github.com/ThiagoEMatumoto/pitwall/releases/latest'
 
@@ -45,12 +51,16 @@ const updateTarget = resolveUpdateTarget()
 const currentFormat: UpdateFormat = updateTarget.format
 
 let latestRelease: GithubRelease | null = null
-let lastFocusCheck = 0
+let lastStatus: UpdateStatus | null = null
+let lastCheckAt = 0
+let etag: string | null = null
+let checking: Promise<UpdateCheckResult> | null = null
 // Sinaliza que um .deb foi instalado in-place via pkexec e o 'updates:install'
 // deve fazer relaunch+quit (em vez do quitAndInstall do electron-updater).
 let debInstalled = false
 
 function broadcast(status: UpdateStatus): void {
+  lastStatus = status
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send('update:status', status)
   }
@@ -93,28 +103,55 @@ function isNewer(latest: string, current: string): boolean {
   return false
 }
 
-async function checkForUpdate(): Promise<void> {
+function updateInProgress(): boolean {
+  return (
+    lastStatus?.state === 'downloading' ||
+    lastStatus?.state === 'downloaded' ||
+    lastStatus?.state === 'installing' ||
+    lastStatus?.state === 'installed'
+  )
+}
+
+function checkForUpdate(): Promise<UpdateCheckResult> {
+  if (!app.isPackaged) return Promise.resolve('disabled')
+  if (updateInProgress()) return Promise.resolve('busy')
+  if (checking) return checking
+  lastCheckAt = Date.now()
+  checking = fetchLatestRelease().finally(() => {
+    checking = null
+  })
+  return checking
+}
+
+async function fetchLatestRelease(): Promise<UpdateCheckResult> {
   try {
     const res = await fetch(RELEASE_API, {
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'pitwall',
+        ...(etag ? { 'If-None-Match': etag } : {}),
       },
     })
-    if (!res.ok) return
+    if (res.status === 304) return latestRelease ? 'available' : 'current'
+    if (!res.ok) return 'error'
 
     const release = (await res.json()) as GithubRelease
     const latestVersion = release.tag_name.replace(/^v/, '')
-
-    if (!isNewer(latestVersion, app.getVersion())) return
-
+    // The user may have started a download while this request was in flight.
+    if (updateInProgress()) return 'busy'
+    etag = res.headers.get('etag')
+    if (!isNewer(latestVersion, app.getVersion())) return 'current'
+    const announced = latestRelease?.tag_name === release.tag_name
     latestRelease = release
+    if (announced) return 'available'
     // Só o broadcast: o UpdateToast já mostra "atualização vX disponível /
     // Atualizar". Disparar notify aqui criava um 2º toast empilhado pro MESMO
     // evento.
     broadcast({ state: 'available', version: latestVersion, format: currentFormat })
+    return 'available'
   } catch {
-    // rede indisponível / API fora — silencioso, tentamos de novo no próximo ciclo.
+    return 'error'
   }
 }
 
@@ -127,7 +164,6 @@ async function downloadAssetToFile(url: string, destPath: string): Promise<void>
   const res = await fetch(url, { headers: { 'User-Agent': 'pitwall' } })
   if (!res.ok) throw new Error(`download falhou: HTTP ${res.status}`)
   // Progresso indeterminado: o download é uma compra única em memória.
-  broadcast({ state: 'downloading', percent: 0 })
   const buf = Buffer.from(await res.arrayBuffer())
   writeFileSync(destPath, buf)
   broadcast({ state: 'downloading', percent: 100 })
@@ -310,6 +346,8 @@ async function installDebWithPkexec(destPath: string, version: string): Promise<
 }
 
 export function initUpdater(): void {
+  ipcMain.handle('updates:get-status', () => lastStatus)
+  ipcMain.handle('updates:check', checkForUpdate)
   // Em dev não há artefato publicado nem APPIMAGE; o autoUpdater quebraria ao buscar feed.
   if (!app.isPackaged) return
 
@@ -329,8 +367,24 @@ export function initUpdater(): void {
   // quitAndInstall); assisted (deb/dmg) baixa manualmente e abre o instalador gráfico,
   // pois o electron-updater não suporta auto-install desses formatos.
   ipcMain.handle('updates:apply', async () => {
+    if (updateInProgress() || !latestRelease) return
+    broadcast({ state: 'downloading', percent: 0 })
     if (updateTarget.mode === 'native') {
-      void autoUpdater.checkForUpdates()
+      try {
+        const result = await autoUpdater.checkForUpdates()
+        if (!result?.downloadPromise) {
+          broadcast({ state: 'error', message: 'O download ainda não está disponível.' })
+          return
+        }
+        await result.downloadPromise
+      } catch (err) {
+        // The updater also emits an error for most failed requests.
+        if (lastStatus?.state !== 'error')
+          broadcast({
+            state: 'error',
+            message: err instanceof Error ? err.message : 'Falha ao baixar.',
+          })
+      }
       return
     }
     await applyAssistedUpdate(updateTarget.ext ?? '')
@@ -353,10 +407,9 @@ export function initUpdater(): void {
   void checkForUpdate()
   setInterval(() => void checkForUpdate(), CHECK_INTERVAL_MS)
 
-  app.on('browser-window-focus', () => {
-    const now = Date.now()
-    if (now - lastFocusCheck < FOCUS_THROTTLE_MS) return
-    lastFocusCheck = now
-    void checkForUpdate()
-  })
+  const checkOnReturn = () => {
+    if (Date.now() - lastCheckAt >= FOCUS_THROTTLE_MS) void checkForUpdate()
+  }
+  app.on('browser-window-focus', checkOnReturn)
+  powerMonitor.on('resume', checkOnReturn)
 }

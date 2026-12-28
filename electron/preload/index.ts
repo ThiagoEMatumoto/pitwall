@@ -364,6 +364,8 @@ const api: Api = {
     writeStatuslineScript: (content: string) => invoke('cc:statusline-script:write', { content }),
   },
   updates: {
+    getStatus: () => invoke('updates:get-status'),
+    check: () => invoke('updates:check'),
     onStatus: (handler) => subscribe<UpdateStatus>('update:status', handler),
     apply: () => invoke('updates:apply'),
     install: () => invoke('updates:install'),

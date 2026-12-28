@@ -254,7 +254,7 @@ export function AppShell() {
   // Com o peek aberto a pilha sai de cima do input de resposta (ver toast-placement).
   const toastPlacement = useToastPlacement(crewDockWidth, pistaHeight)
   useUpdateStatusFeed()
-  const updateShown = useUpdateToastShown()
+  const updateShown = useUpdateToastShown() && !settingsOpen
   const toastStyle = {
     right: toastPlacement.right,
     top: toastPlacement.top,

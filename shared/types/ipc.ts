@@ -1631,6 +1631,8 @@ export interface GithubAsset {
   browser_download_url: string
 }
 
+export type UpdateCheckResult = 'current' | 'available' | 'disabled' | 'error' | 'busy'
+
 export type UpdateStatus =
   | { state: 'available'; version: string; format?: UpdateFormat }
   | { state: 'downloading'; percent: number }
@@ -2665,6 +2667,8 @@ export interface Api {
     writeStatuslineScript(content: string): Promise<ClaudeWriteResult>
   }
   updates: {
+    getStatus(): Promise<UpdateStatus | null>
+    check(): Promise<UpdateCheckResult>
     onStatus(handler: (status: UpdateStatus) => void): () => void
     apply(): Promise<void>
     install(): Promise<void>

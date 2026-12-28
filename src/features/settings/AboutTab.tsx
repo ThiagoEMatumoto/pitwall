@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Code, Bug, MessageSquarePlus, Tag } from 'lucide-react'
 import { PitwallLogo } from '@/features/brand'
+import { UpdateSettings } from '@/features/updates/UpdateToast'
 import { appApi, shellApi } from '@/lib/ipc'
 import type { AppInfo } from '../../../shared/types/ipc'
 
@@ -80,6 +81,8 @@ export function AboutTab({ open }: { open: boolean }) {
           )}
         </div>
       </div>
+
+      <UpdateSettings />
 
       <div>
         <div className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-text-dim)]">
