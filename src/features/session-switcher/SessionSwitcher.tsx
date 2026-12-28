@@ -7,6 +7,12 @@ import { ShortcutHints } from '@/components/ui/ShortcutHints'
 import { OVERLAY_HINTS, type ShortcutHint } from '@/components/ui/shortcut-hints'
 import { openPaneKeys } from '@/features/handoffs/crew'
 import { renderProjectIcon } from '@/components/ui/projectIcon'
+import {
+  emptyHistoryFilter,
+  HistoryFilters,
+  HistoryIdentity,
+  matchesHistoryFilter,
+} from '@/features/sessions/HistoryFilters'
 import { SessionFeatureChip } from '@/features/sessions/SessionFeatureChip'
 import { useSessionGraph } from '@/features/sessions/session-graph-store'
 import {
@@ -18,13 +24,14 @@ import { MotherPinToggle } from '@/features/sessions/MotherPinToggle'
 import { useFocusFilterStore } from '@/lib/focus-filter-store'
 import { relativeTime } from '@/lib/time'
 import { useAppStore } from '@/store/appStore'
-import { matchesSession } from './session-search'
+import { matchesSession, sessionIdentityText } from './session-search'
 import { liveSessionLabel } from './session-label'
 import { statusView, type LiveStatus } from './status-view'
 import {
   listsCrew,
   crewOnlyLabel,
   useCrewOnlyCount,
+  resumeEndedSession,
   useEndedSessions,
   useVisibleLiveSessions,
   focusFilteredSessions,
@@ -34,6 +41,8 @@ import {
   withCrewSessions,
 } from './useGlobalSessions'
 import type { LiveSessionInfo } from '../../../shared/types/ipc'
+
+const HISTORY_PAGE_SIZE = 50
 
 const SWITCHER_HINTS: ShortcutHint[] = [
   ...OVERLAY_HINTS.slice(0, 2),
@@ -72,7 +81,6 @@ export function SessionSwitcher({ open, onClose }: Props) {
   const panes = useAppStore((s) => s.panes)
   const focusOrOpenSession = useAppStore((s) => s.focusOrOpenSession)
   const openSessionsInGrid = useAppStore((s) => s.openSessionsInGrid)
-  const resumeSession = useAppStore((s) => s.resumeSession)
 
   // Filhas de handoffs ativos ficam fora do seletor (hook compartilhado com o palette).
   const visibleSessions = useVisibleLiveSessions()
@@ -119,10 +127,10 @@ export function SessionSwitcher({ open, onClose }: Props) {
     [allLive, visibleSessions, crewListed],
   )
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  // Aba: sessões vivas (default) ou histórico de encerradas (retomáveis).
   const [tab, setTab] = useState<'active' | 'ended'>('active')
-  // null = ainda carregando (fetch sob demanda ao entrar na aba).
-  const endedSessions = useEndedSessions(open && tab === 'ended')
+  const [historyFilter, setHistoryFilter] = useState(emptyHistoryFilter)
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE)
+  const history = useEndedSessions(open && tab === 'ended')
   // Tick pra reavaliar os tempos relativos sem novos broadcasts.
   const [, setNow] = useState(() => Date.now())
   // Índice ativo da navegação por teclado (↑↓ + Enter), sobre a lista achatada
@@ -131,10 +139,13 @@ export function SessionSwitcher({ open, onClose }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setTab('active')
+      return
+    }
     setQuery('')
     setSelected(new Set())
-    setTab('active')
+    setHistoryFilter(emptyHistoryFilter)
     setActiveIdx(0)
     setShowCrew(false)
   }, [open])
@@ -193,22 +204,30 @@ export function SessionSwitcher({ open, onClose }: Props) {
     })
   }
 
-  // Busca também na aba de encerradas (mesmos campos).
-  const filteredEnded = useMemo(
-    () => (endedSessions ?? []).filter((s) => matchesSession(query, s)),
-    [endedSessions, query],
+  const filteredEnded = useMemo(() => {
+    const q = query.trim()
+    return (history.sessions ?? []).filter(
+      (s) => matchesHistoryFilter(s, historyFilter) && matchesSession(q, s),
+    )
+  }, [history.sessions, historyFilter, query])
+  const visibleEnded = useMemo(
+    () => filteredEnded.slice(0, historyLimit),
+    [filteredEnded, historyLimit],
   )
+  const hasMore = visibleEnded.length < filteredEnded.length
 
   // Lista achatada na ordem visual da aba corrente — alvo da navegação ↑↓.
   const flatItems = useMemo(
-    () => (tab === 'ended' ? filteredEnded : grouped.flatMap((g) => g.items)),
-    [tab, filteredEnded, grouped],
+    () => (tab === 'ended' ? visibleEnded : grouped.flatMap((g) => g.items)),
+    [tab, visibleEnded, grouped],
   )
   const idxByCc = useMemo(() => new Map(flatItems.map((it, i) => [it.ccSessionId, i])), [flatItems])
 
   useEffect(() => {
     setActiveIdx(0)
-  }, [query, tab])
+    setHistoryLimit(HISTORY_PAGE_SIZE)
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [query, tab, historyFilter])
 
   // Lista encolheu (broadcast ao vivo): mantém o índice dentro dos limites.
   useEffect(() => {
@@ -226,17 +245,16 @@ export function SessionSwitcher({ open, onClose }: Props) {
     onClose()
   }
 
-  // Encerrada com transcript → retomar via fluxo de resume existente (todas as
-  // entradas de listEndedGlobal são retomáveis por construção).
   function openEnded(item: LiveSessionInfo) {
-    void resumeSession(
-      item.repo,
-      item.projectName,
-      item.projectIcon,
-      item.projectColor,
-      item.ccSessionId,
-    )
+    if (item.isResumable === false) return
+    void resumeEndedSession(item)
     onClose()
+  }
+
+  function showMore() {
+    setHistoryLimit((limit) => limit + HISTORY_PAGE_SIZE)
+    setActiveIdx(visibleEnded.length)
+    inputRef.current?.focus()
   }
 
   function openGrid() {
@@ -248,7 +266,8 @@ export function SessionSwitcher({ open, onClose }: Props) {
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setActiveIdx((i) => Math.min(i + 1, flatItems.length - 1))
+      if (tab === 'ended' && hasMore && activeIdx === visibleEnded.length - 1) showMore()
+      else setActiveIdx((i) => Math.min(i + 1, Math.max(0, flatItems.length - 1)))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActiveIdx((i) => Math.max(i - 1, 0))
@@ -293,7 +312,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
           />
         </div>
 
-        <div className="flex items-center gap-g1 border-b border-[var(--color-border)] px-g3 py-g2">
+        <div className="flex flex-wrap items-center gap-g1 border-b border-border px-g3 py-g2">
           {(
             [
               { id: 'active', label: 'Ativas' },
@@ -303,7 +322,11 @@ export function SessionSwitcher({ open, onClose }: Props) {
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              aria-pressed={tab === t.id}
+              onClick={() => {
+                setTab(t.id)
+                inputRef.current?.focus()
+              }}
               className={`rounded-control px-g2 py-g1 text-caption transition ${
                 tab === t.id
                   ? 'bg-[var(--color-surface-2)] text-[var(--color-text)]'
@@ -313,39 +336,61 @@ export function SessionSwitcher({ open, onClose }: Props) {
               {t.label}
             </button>
           ))}
+          {tab === 'ended' && (
+            <div className="ml-auto min-w-0">
+              <HistoryFilters value={historyFilter} onChange={setHistoryFilter} />
+            </div>
+          )}
         </div>
 
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-g2 py-g2">
           {tab === 'ended' ? (
             <>
-              {endedSessions === null && (
-                <div className="px-g4 py-g8 text-center text-caption text-[var(--color-text-dim)]">
-                  carregando…
+              {history.failed ? (
+                <div role="alert" className="px-g4 py-g8 text-center text-caption text-text-dim">
+                  Falha ao carregar sessões encerradas.{' '}
+                  <button type="button" className="text-accent" onClick={history.retry}>
+                    Tentar novamente
+                  </button>
                 </div>
-              )}
-              {endedSessions !== null && filteredEnded.length === 0 && (
-                <div className="px-g4 py-g8 text-center text-caption text-[var(--color-text-dim)]">
-                  {endedSessions.length === 0
-                    ? 'Nenhuma sessão encerrada com transcript.'
+              ) : history.sessions === null ? (
+                <div role="status" className="px-g4 py-g8 text-center text-caption text-text-dim">
+                  Carregando…
+                </div>
+              ) : filteredEnded.length === 0 ? (
+                <div className="px-g4 py-g8 text-center text-caption text-text-dim">
+                  {history.sessions.length === 0
+                    ? 'Nenhuma sessão encerrada.'
                     : 'Nenhum resultado.'}
                 </div>
+              ) : (
+                <ul className="flex flex-col gap-px">
+                  {visibleEnded.map((item, index) => (
+                    <SessionRow
+                      key={item.id}
+                      item={item}
+                      accent={false}
+                      selected={false}
+                      selectable={false}
+                      showStatus={false}
+                      onScreen={false}
+                      dataIdx={index}
+                      keyboardActive={index === activeIdx}
+                      onToggle={() => {}}
+                      onOpen={() => openEnded(item)}
+                    />
+                  ))}
+                </ul>
               )}
-              <ul className="flex flex-col gap-px">
-                {filteredEnded.map((item) => (
-                  <SessionRow
-                    key={item.ccSessionId}
-                    item={item}
-                    accent={false}
-                    selected={false}
-                    selectable={false}
-                    onScreen={false}
-                    dataIdx={idxByCc.get(item.ccSessionId) ?? -1}
-                    keyboardActive={idxByCc.get(item.ccSessionId) === activeIdx}
-                    onToggle={() => {}}
-                    onOpen={() => openEnded(item)}
-                  />
-                ))}
-              </ul>
+              {hasMore && (
+                <button
+                  type="button"
+                  className="w-full rounded-control py-g2 text-label text-accent hover:bg-surface-2"
+                  onClick={showMore}
+                >
+                  Mostrar mais
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -453,7 +498,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
           )}
         </div>
 
-        {selectedItems.length > 0 ? (
+        {tab === 'active' && selectedItems.length > 0 ? (
           <div className="flex items-center justify-between gap-g3 border-t border-[var(--color-border)] bg-[var(--color-bg)] px-g3 py-g2">
             <span className="text-caption text-[var(--color-text-dim)] numeric-tabular">
               {selectedItems.length} selecionada{selectedItems.length === 1 ? '' : 's'}
@@ -477,7 +522,7 @@ export function SessionSwitcher({ open, onClose }: Props) {
           </div>
         ) : (
           <div className="border-t border-[var(--color-border)] px-g3 py-g2">
-            <ShortcutHints hints={SWITCHER_HINTS} />
+            <ShortcutHints hints={tab === 'active' ? SWITCHER_HINTS : OVERLAY_HINTS} />
           </div>
         )}
       </div>
@@ -533,6 +578,7 @@ function SessionRow({
 }: RowProps) {
   const view = statusView(item.status)
   const name = liveSessionLabel(item)
+  const unavailable = item.status === 'ended' && item.isResumable === false
   const preview = item.lastText?.replace(/\s+/g, ' ').trim()
 
   return (
@@ -561,7 +607,8 @@ function SessionRow({
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 flex-col gap-g0h text-left"
+        disabled={unavailable}
+        className="flex min-w-0 flex-1 flex-col gap-g0h text-left disabled:cursor-not-allowed"
       >
         <div className="flex min-w-0 items-center gap-g2">
           {nested && (
@@ -575,6 +622,9 @@ function SessionRow({
             </span>
           )}
           <span className="truncate text-label text-[var(--color-text)]">{name}</span>
+          {unavailable && (
+            <span className="ml-auto shrink-0 text-caption text-text-dim">Indisponível</span>
+          )}
           {motherTitle && !nested && (
             <span
               data-testid="switcher-row-mother-of-child"
@@ -615,7 +665,12 @@ function SessionRow({
           )}
         </div>
 
-        <div className="flex min-w-0 items-center gap-g2 text-caption text-[var(--color-text-dim)]">
+        <div className="flex min-w-0 max-w-full items-center gap-g2 text-caption text-text-dim">
+          {item.status === 'ended' ? (
+            <HistoryIdentity item={item} />
+          ) : (
+            <span className="shrink-0">{sessionIdentityText(item)}</span>
+          )}
           <span className="flex shrink-0 items-center gap-g1">
             {/* Projeto uma vez só: ícone na cor dele + nome (o ponto colorido
                 ao lado do ícone repetia a mesma informação). */}
@@ -636,7 +691,9 @@ function SessionRow({
             </span>
           )}
           <span className="shrink-0 numeric-tabular">{relativeTime(item.lastActivityAt)}</span>
-          {item.tokens && <span className="shrink-0 numeric-tabular">{item.tokens.output} tok</span>}
+          {item.tokens && (
+            <span className="shrink-0 numeric-tabular">{item.tokens.output} tok</span>
+          )}
           <SessionFeatureChip sessionId={item.id} featureId={featureId} density="chip" />
         </div>
 
@@ -651,7 +708,9 @@ function SessionRow({
           pinned={pinnedMother}
           onToggle={onTogglePinnedMother}
           hint="Alt+M"
-          className={pinnedMother ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}
+          className={
+            pinnedMother ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+          }
         />
       )}
     </li>

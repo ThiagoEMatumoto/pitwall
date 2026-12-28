@@ -191,8 +191,11 @@ setInterval(()=>{},5000)
           await reopened.page.screenshot({ path: join(out, 'interrupted.png') })
           await retry.click()
         } else {
-          await reopened.page.getByRole('button', { name: 'Retomar Codex', exact: true }).click()
-          await reopened.page.getByRole('button', { name: /Revisão da entrega.*Retomar/ }).click()
+          await reopened.page.keyboard.press('Control+Shift+A')
+          const dialog = reopened.page.locator('[data-modal-overlay]')
+          await dialog.getByRole('button', { name: 'Encerradas' }).click()
+          await dialog.getByRole('combobox', { name: 'Provedor' }).selectOption('codex')
+          await dialog.getByRole('button', { name: /Revisão da entrega.*Codex/ }).click()
         }
       }
       const restored = await checkConversation(reopened.page, restart + 1)

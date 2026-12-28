@@ -35,7 +35,9 @@ export function codexOriginator(session: string): string {
   return 'pitwall_' + session.replaceAll('-', '_')
 }
 
-function origin(row: Row): CodexOrigin | null {
+export function codexOrigin(
+  row: Pick<Row, 'launch_json' | 'id' | 'started_at'>,
+): CodexOrigin | null {
   try {
     const o = row.launch_json
       ? JSON.parse(row.launch_json).codexOrigin
@@ -204,7 +206,7 @@ function lookup(id: string) {
     .prepare(select + ' AND s.id=?')
     .get(id) as Row | undefined
   if (!row) return null
-  const o = origin(row)
+  const o = codexOrigin(row)
   const args = parseSpawnArgs(row.spawn_args)
   return o && args?.cwd ? { row, o, args, cwd: args.cwd } : null
 }
@@ -346,7 +348,7 @@ export function codexPriorSessions(sessionId: string): string[] {
   const item = lookup(sessionId)
   if (!item) return []
   return rows()
-    .filter((r) => r.id !== sessionId && origin(r)?.session === item.o.session)
+    .filter((r) => r.id !== sessionId && codexOrigin(r)?.session === item.o.session)
     .map((r) => r.id)
 }
 
@@ -384,16 +386,20 @@ export function saveCodexSessionTitle(
   return source
 }
 
-export async function codexHistory(running: (id: string) => boolean): Promise<CodexHistoryItem[]> {
+export async function codexHistory(
+  running: (id: string) => boolean,
+  repoId?: string,
+): Promise<CodexHistoryItem[]> {
   // Uma sessão recém-encerrada já pode ter publicado o primeiro turno.
   days.clear()
   const all = rows()
-  const seen = new Set(all.filter((r) => running(r.id)).map((r) => origin(r)?.session))
+  const seen = new Set(all.filter((r) => running(r.id)).map((r) => codexOrigin(r)?.session))
   const history: CodexHistoryItem[] = []
   for (const row of all) {
-    const o = origin(row)
+    const o = codexOrigin(row)
     if (!o || seen.has(o.session)) continue
     seen.add(o.session)
+    if (repoId !== undefined && row.repo_id !== repoId) continue
     const args = parseSpawnArgs(row.spawn_args)
     history.push({
       sessionId: row.id,
@@ -410,7 +416,6 @@ export async function codexHistory(running: (id: string) => boolean): Promise<Co
         !!args?.cwd &&
         (args.codexNative ? !!nativeThread(row) : !!(await findCodexThread(o, args.cwd))),
     })
-    if (history.length >= 50) break
   }
   return history
 }
@@ -425,7 +430,7 @@ export async function codexResumeTarget(
   // history picker strict, but recover saved tabs by their original marker.
   const latest =
     source === 'workspace' && saved
-      ? rows().find((r) => origin(r)?.session === saved.o.session)
+      ? rows().find((r) => codexOrigin(r)?.session === saved.o.session)
       : null
   const item = latest && latest.id !== id ? lookup(latest.id) : saved
   const native = item?.args.codexNative ? nativeThread(item.row) : null
@@ -433,7 +438,7 @@ export async function codexResumeTarget(
     ? native?.id
     : item && (await findCodexThread(item.o, item.cwd))?.id
   if (!threadId || !item) throw new Error('Conversa do Codex indisponível neste perfil.')
-  const prior = rows().filter((r) => origin(r)?.session === item.o.session)
+  const prior = rows().filter((r) => codexOrigin(r)?.session === item.o.session)
   if (prior.some((r) => running(r.id))) throw new Error('Esta conversa já está aberta no Pitwall.')
   if (prior[0]?.id !== item.row.id)
     throw new Error('Atualize a lista antes de retomar esta conversa.')

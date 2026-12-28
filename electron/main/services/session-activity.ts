@@ -2,6 +2,7 @@ import { nativeCodex, nativeActivity } from './codex-native'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import {
+  type Stats,
   existsSync,
   readFileSync,
   openSync,
@@ -13,7 +14,7 @@ import {
   read as readCb,
   close as closeCb,
 } from 'node:fs'
-import { stat as statAsync } from 'node:fs/promises'
+import { open, stat as statAsync } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import chokidar, { FSWatcher } from 'chokidar'
 import {
@@ -297,6 +298,34 @@ export function readTranscriptTitle(path: string): string | null {
   const titles = { ...scan.state }
   stepTitles(titles, scan.partial)
   return titles.customTitle ?? titles.aiTitle
+}
+
+// History can contain gigabytes of transcripts. Only inspect the title records
+// near the ends of a file, leaving the exact scan for a single open conversation.
+const historyTitles = new Map<string, { mtimeMs: number; size: number; title: string | null }>()
+export async function readHistoryTitle(
+  path: string,
+  { mtimeMs, size }: Stats,
+): Promise<string | null> {
+  const cached = historyTitles.get(path)
+  if (cached?.mtimeMs === mtimeMs && cached.size === size) return cached.title
+  const titles: TranscriptTitles = { aiTitle: null, customTitle: null }
+  const file = await open(path, 'r')
+  try {
+    const chunk = Buffer.alloc(Math.min(size, TAIL_BYTES))
+    const readAt = async (position: number) => {
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, position)
+      for (const line of chunk.toString('utf8', 0, bytesRead).split('\n')) stepTitles(titles, line)
+    }
+    await readAt(0)
+    if (size > chunk.length) await readAt(size - chunk.length)
+  } finally {
+    await file.close()
+  }
+  const title = titles.customTitle ?? titles.aiTitle
+  if (historyTitles.size >= 2048) historyTitles.delete(historyTitles.keys().next().value!)
+  historyTitles.set(path, { mtimeMs, size, title })
+  return title
 }
 
 interface ContentItem {

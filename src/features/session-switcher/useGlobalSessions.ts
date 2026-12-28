@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { showToast } from '@/features/notifications/toast-store'
+import { ipcErrorMessage } from '@/lib/ipc-error'
 import { sessionsApi } from '@/lib/ipc'
 import { hiddenCrewSessionIds, openPaneKeys } from '@/features/handoffs/crew'
 import { pendingEndSessionIds, useAppStore, type ActivePane } from '@/store/appStore'
@@ -174,22 +176,50 @@ export function useMapSessionIds(): ReadonlySet<string> {
   )
 }
 
-// Encerradas retomáveis, carregadas sob demanda quando `enabled` liga.
-// null = ainda carregando (ou fetch nem disparou).
-export function useEndedSessions(enabled: boolean): LiveSessionInfo[] | null {
-  const [ended, setEnded] = useState<LiveSessionInfo[] | null>(null)
+// Both overlays stay mounted while hidden. Release the history on close
+// and discard stale responses if the user has since reopened the list.
+export function useEndedSessions(enabled: boolean) {
+  const [ended, setEnded] = useState<LiveSessionInfo[] | 'failed' | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    if (!enabled) return
     setEnded(null)
+    if (!enabled) return
     let cancelled = false
-    void sessionsApi.listEndedGlobal().then((list) => {
-      if (!cancelled) setEnded(list)
-    })
+    void sessionsApi.listEndedGlobal().then(
+      (list) => {
+        if (!cancelled) setEnded(list)
+      },
+      () => {
+        if (!cancelled) setEnded('failed')
+      },
+    )
     return () => {
       cancelled = true
     }
-  }, [enabled])
-  return ended
+  }, [enabled, attempt])
+  return {
+    sessions: Array.isArray(ended) ? ended : null,
+    failed: ended === 'failed',
+    retry: () => setAttempt((n) => n + 1),
+  }
+}
+
+export async function resumeEndedSession(item: LiveSessionInfo): Promise<void> {
+  if (item.isResumable === false) return
+  const store = useAppStore.getState()
+  try {
+    if (item.provider === 'codex') await store.resumeCodexFromHistory(item.id)
+    else
+      await store.resumeSession(
+        item.repo,
+        item.projectName,
+        item.projectIcon,
+        item.projectColor,
+        item.ccSessionId,
+      )
+  } catch (error) {
+    showToast({ title: 'Não foi possível retomar a sessão', body: ipcErrorMessage(error) })
+  }
 }
 
 export { orderByFeature } from './order-by-feature'

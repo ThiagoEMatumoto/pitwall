@@ -1,8 +1,8 @@
 import { app, ipcMain } from 'electron'
+import { listCodexHistory, listEndedSessions, listRepoSessions } from './session-history'
 import { readCodexMessages } from '../services/codex-chat'
 import { codexConversationIds } from '../services/codex-conversation'
 import {
-  codexHistory,
   codexOriginator,
   codexResumeTarget,
   saveCodexSessionTitle,
@@ -132,7 +132,6 @@ import type {
   SpawnSessionInput,
   ResumeSessionInput,
   ResumeSessionResult,
-  SessionSummary,
   FeatureSessionSummary,
   SessionFeatureLink,
   LiveSessionInfo,
@@ -1816,7 +1815,7 @@ export function registerSessionIpc(): void {
     requireNativeCodex(id).answer(key, z.enum(['accept', 'decline']).parse(decision)),
   )
   ipcMain.handle('sessions:codex-messages', (_e, id: string) => readCodexMessages(id))
-  ipcMain.handle('sessions:codex-history', () => codexHistory((id) => ptyManager.isRunning(id)))
+  ipcMain.handle('sessions:codex-history', () => listCodexHistory(new Set(ptyManager.runningIds())))
   const resumingCodex = new Set<string>()
   ipcMain.handle('sessions:resume-codex', async (_e, id: string, source?: 'workspace') => {
     if (resumingCodex.has(id)) throw new Error('Retomada em andamento.')
@@ -1937,81 +1936,9 @@ export function registerSessionIpc(): void {
     return resumed instanceof Promise ? resumed.then((r) => r.session) : resumed.session
   })
 
-  ipcMain.handle('sessions:list-by-repo', async (_e, repoId: string): Promise<SessionSummary[]> => {
-    const db = getDb()
-    // Uma mesma cc_session_id pode ter VÁRIAS linhas (cada resume abre outra), e
-    // o DISTINCT de antes escondia id/feature_id. Pegamos a linha mais recente
-    // como representante — e o vínculo com a feature da primeira linha que o
-    // tiver, pra retomada de sessão antiga não perder a marca da frente.
-    const rows = db
-      .prepare(
-        `SELECT id, cc_session_id, title, feature_id FROM sessions
-          WHERE repo_id = ? AND cc_session_id IS NOT NULL ORDER BY started_at DESC`,
-      )
-      .all(repoId) as {
-      id: string
-      cc_session_id: string
-      title: string | null
-      feature_id: string | null
-    }[]
-
-    const byCcId = new Map<string, (typeof rows)[number]>()
-    for (const row of rows) {
-      const seen = byCcId.get(row.cc_session_id)
-      if (!seen) {
-        byCcId.set(row.cc_session_id, row)
-        continue
-      }
-      // Linha mais nova pode ter nascido sem título/vínculo: herda das antigas.
-      if (!seen.feature_id && row.feature_id) seen.feature_id = row.feature_id
-      if (!seen.title && row.title) seen.title = row.title
-    }
-
-    const liveIndex = await buildSessionsFileIndexAsync()
-    const summaries: SessionSummary[] = []
-
-    for (const row of byCcId.values()) {
-      const ccSessionId = row.cc_session_id
-      const transcript = findTranscriptPath(ccSessionId)
-      if (!transcript) continue // sem transcript real — spawn vazio, descarta.
-
-      const indexed = liveIndex.get(ccSessionId)
-      const isLive = !!indexed && isPidAlive(indexed.pid)
-
-      let name: string | null
-      let lastActivityAt: number | null
-      let status: SessionSummary['status']
-
-      if (isLive) {
-        name = indexed.name ?? readTranscriptTitle(transcript) ?? row.title
-        lastActivityAt = indexed.updatedAt
-        const mapped = mapStatus(indexed.status)
-        status = mapped === 'starting' || mapped === 'ended' ? 'idle' : mapped
-      } else {
-        name = readTranscriptTitle(transcript) ?? row.title
-        try {
-          lastActivityAt = statSync(transcript).mtimeMs
-        } catch {
-          lastActivityAt = null
-        }
-        status = 'ended'
-      }
-
-      summaries.push({
-        id: row.id,
-        ccSessionId,
-        featureId: row.feature_id,
-        name,
-        title: row.title,
-        status,
-        lastActivityAt,
-        isLive,
-      })
-    }
-
-    summaries.sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
-    return summaries
-  })
+  ipcMain.handle('sessions:list-by-repo', (_e, repoId: string) =>
+    listRepoSessions(new Set(ptyManager.runningIds()), repoId),
+  )
 
   // Sessões de uma feature, da mais recente pra mais antiga. Dá ao painel da
   // feature o histórico de trabalho e o cc_session_id que o `sessions:resume`
@@ -2185,74 +2112,9 @@ export function registerSessionIpc(): void {
     return out
   })
 
-  // Histórico global de sessões ENCERRADAS (filtro "Encerradas" do switcher):
-  // linhas do DB sem PTY viva, dedup por cc_session_id (a mais recente vence) e
-  // só com transcript no disco — sem transcript não há o que retomar nem exibir
-  // (mesmo gate do sessions:list-by-repo). Todas as entradas são retomáveis.
-  ipcMain.handle('sessions:list-ended-global', (): LiveSessionInfo[] => {
-    const db = getDb()
-
-    // ccSessionIds com PTY viva neste app: uma sessão retomada deixa linhas
-    // antigas 'exited' no DB — não podem aparecer como encerradas de novo.
-    const liveCc = new Set<string>()
-    const ccOf = db.prepare('SELECT cc_session_id FROM sessions WHERE id = ?')
-    for (const sessionId of ptyManager.runningIds()) {
-      const row = ccOf.get(sessionId) as { cc_session_id: string | null } | undefined
-      if (row?.cc_session_id) liveCc.add(row.cc_session_id)
-    }
-
-    const rows = db
-      .prepare(
-        `SELECT
-           s.id AS session_id,
-           s.cc_session_id AS cc_session_id,
-           s.title AS session_title,
-           s.title_source AS session_title_source,
-           s.auto_title AS session_auto_title,
-           s.auto_title_source AS session_auto_title_source,
-           s.ended_at AS ended_at,
-           r.id AS repo_id, r.project_id AS repo_project_id, r.label AS repo_label,
-           r.path AS repo_path, r.role AS repo_role, r.link_kind AS repo_link_kind,
-           r.source AS repo_source, r.position AS repo_position, r.created_at AS repo_created_at,
-           p.name AS project_name, p.icon AS project_icon, p.color AS project_color
-         FROM sessions s
-         LEFT JOIN repos r ON r.id = s.repo_id
-         LEFT JOIN projects p ON p.id = r.project_id
-         WHERE s.cc_session_id IS NOT NULL AND s.status != 'running'
-         ORDER BY s.ended_at DESC
-         LIMIT 200`,
-      )
-      .all() as (LiveSessionJoinRow & { session_id: string; ended_at: number | null })[]
-
-    const seen = new Set<string>()
-    const out: LiveSessionInfo[] = []
-    for (const row of rows) {
-      if (seen.has(row.cc_session_id) || liveCc.has(row.cc_session_id)) continue
-      seen.add(row.cc_session_id)
-      const transcript = findTranscriptPath(row.cc_session_id)
-      if (!transcript) continue // spawn que nunca conversou — descarta.
-      const { repo, projectName, projectIcon, projectColor } = mapLiveSessionRepo(row)
-      out.push({
-        id: row.session_id,
-        ccSessionId: row.cc_session_id,
-        name: readTranscriptTitle(transcript) ?? row.session_title,
-        title: row.session_title_source === 'manual' ? row.session_title : null,
-        status: 'ended',
-        repo,
-        projectName,
-        projectIcon,
-        projectColor,
-        lastActivityAt: row.ended_at,
-        lastText: null,
-        isResumable: true,
-        titleSource: row.session_title_source,
-        autoTitle: row.session_auto_title ?? null,
-        autoTitleSource: row.session_auto_title_source ?? null,
-      })
-      if (out.length >= 50) break
-    }
-    return out
-  })
+  ipcMain.handle('sessions:list-ended-global', () =>
+    listEndedSessions(new Set(ptyManager.runningIds())),
+  )
 
   // Resposta inline da fila de atenção (sem abrir o terminal): o main re-parseia
   // a tela e recusa se o menu mudou desde o que o usuário viu.

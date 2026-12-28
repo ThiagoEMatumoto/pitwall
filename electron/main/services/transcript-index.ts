@@ -101,6 +101,7 @@ export class TranscriptIndex {
       return []
     }
     const found: string[] = []
+    const seen = new Set<string>()
     for (const dir of dirs) {
       let files: string[]
       try {
@@ -111,9 +112,12 @@ export class TranscriptIndex {
       for (const file of files) {
         if (!file.endsWith('.jsonl')) continue
         const id = file.slice(0, -'.jsonl'.length)
-        if (this.paths.has(id)) continue
+        // Keep the first match in this scan, even if a previous scan found
+        // the same conversation under a project directory that has since moved.
+        if (seen.has(id)) continue
+        seen.add(id)
+        if (!this.paths.has(id)) found.push(id)
         this.paths.set(id, join(root, dir, file))
-        found.push(id)
       }
     }
     // Um listener que lança não pode pular os outros nem rejeitar a varredura (o

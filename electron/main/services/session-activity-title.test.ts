@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('./db', () => ({ getDb: () => ({}) }))
 
-import { readTranscriptTitle } from './session-activity'
+import { readHistoryTitle, readTranscriptTitle } from './session-activity'
 
 // Forma real das linhas de título (claude 2.1.351, conferida num JSONL do disco).
 const aiTitle = (title: string) =>
@@ -75,6 +75,15 @@ describe('readTranscriptTitle — leitura incremental', () => {
     expect(readTranscriptTitle(path)).toBe('Antigo')
     writeFileSync(path, `${userLine('conversa nova e mais longa que a anterior')}\n${aiTitle('Novo')}\n`)
     expect(readTranscriptTitle(path)).toBe('Novo')
+  })
+
+  it('reads the history title at either end, preferring the latest rename after an append', async () => {
+    const path = join(dir, 'large.jsonl')
+    const padding = userLine('x'.repeat(256 * 1024))
+    writeFileSync(path, [customTitle('Original'), padding, aiTitle('Auto')].join('\n'))
+    expect(await readHistoryTitle(path, statSync(path))).toBe('Original')
+    appendFileSync(path, '\n' + customTitle('Renamed'))
+    expect(await readHistoryTitle(path, statSync(path))).toBe('Renamed')
   })
 
   it('sem arquivo: null', () => {

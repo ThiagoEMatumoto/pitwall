@@ -126,7 +126,15 @@ vi.mock('../services/db', () => ({
           seam.lastFeatureSessionsSql = sql
           return seam.featureSessionRows
         }
-        if (sql.includes('WHERE repo_id = ?')) return seam.repoSessionRows
+        if (sql.includes('s.provider, s.feature_id, s.launch_json')) {
+          return seam.repoSessionRows.map((row) => ({
+            ...row,
+            repo_id: 'r1',
+            provider: 'claude',
+            session_title: row.title,
+            ended_at: 123,
+          }))
+        }
         return []
       },
     }),
@@ -174,7 +182,15 @@ vi.mock('../services/mcp/config', () => ({
   writeSessionMcpClientConfig: () => '/tmp/mcp-session.json',
   removeSessionMcpConfig: () => {},
 }))
+vi.mock('../services/transcript-index', () => ({
+  transcriptIndex: {
+    onGrow: () => {},
+    refresh: async () => [],
+    lookup: () => import.meta.filename,
+  },
+}))
 vi.mock('../services/session-activity', () => ({
+  readHistoryTitle: async () => null,
   sessionActivityService: {},
   findTranscriptPath: () => '/tmp/transcript.jsonl',
   buildSessionsFileIndex: () => new Map(),
@@ -482,8 +498,13 @@ describe('sessions:list-by-repo', () => {
         name: 'Fechar o loop',
         title: 'Fechar o loop',
         status: 'ended',
-        lastActivityAt: null,
+        lastActivityAt: 123,
         isLive: false,
+        provider: 'claude',
+        isResumable: true,
+        isChild: false,
+        isMother: false,
+        motherTitle: null,
       },
     ])
   })

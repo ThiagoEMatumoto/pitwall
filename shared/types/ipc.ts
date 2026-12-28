@@ -384,7 +384,15 @@ export interface CreateHandoffInput {
 // que recebe o briefing destilado da antecessora. A antecessora NÃO é encerrada —
 // quem a encerra é o humano, quando quiser.
 
-export interface CodexHistoryItem {
+export interface SessionHistoryIdentity {
+  provider?: AgentProviderId
+  // An intermediate session can lead its own team and still be a child.
+  isMother?: boolean
+  isChild?: boolean
+  motherTitle?: string | null
+}
+
+export interface CodexHistoryItem extends SessionHistoryIdentity {
   sessionId: string
   title: string
   project: string | null
@@ -1361,7 +1369,8 @@ export interface ResumeSessionInput {
   fromHibernation?: boolean
 }
 
-export interface SessionSummary {
+export interface SessionSummary extends SessionHistoryIdentity {
+  isResumable?: boolean
   /** `sessions.id` interno — chave do índice sessão → feature no renderer. */
   id: string
   ccSessionId: string
@@ -1483,9 +1492,10 @@ export interface SessionActivity {
 // Snapshot de uma sessão viva (PTY rodando neste app) para a lista global "Agents".
 // Cruza a linha do DB (id numérico/UUID, ccSessionId, repo) com o estado ao vivo
 // dos sessions/<pid>.json e o enriquecimento do JSONL (lastText/tokens).
-export interface LiveSessionInfo {
+export interface LiveSessionInfo extends SessionHistoryIdentity {
   codexNative?: boolean
   id: string
+  /** Claude conversation ID, or sessions.id for Codex. */
   ccSessionId: string
   name: string | null
   title: string | null
@@ -1508,9 +1518,6 @@ export interface LiveSessionInfo {
   // cwd real da sessão (sessions/<pid>.json do claude): o worktree da feature,
   // não o checkout do repo. Ausente = sessão fora do índice.
   cwd?: string | null
-  // Ausente = 'claude'. Sessão sem id nativo (Codex) vem com ccSessionId = id
-  // (sessions.id): é a chave com que o batch global a atualiza.
-  provider?: AgentProviderId
   // Título de exibição (sessions.auto_title, só não-filha): vence o nome do CLI,
   // perde para o rename manual. Nunca é o endereço (`-n`).
   autoTitle?: string | null
@@ -2492,7 +2499,7 @@ export interface Api {
     codexMessages(sessionId: string): Promise<import('../codex-chat').CodexMessage[]>
     codexHistory(): Promise<CodexHistoryItem[]>
     resumeCodex(sessionId: string, source?: 'workspace'): Promise<Session>
-    /** Sessões Claude encerradas com transcript no disco. */
+    /** Closed conversations from both providers. Check isResumable before opening. */
     listEndedGlobal(): Promise<LiveSessionInfo[]>
     watchGlobalActivity(): void
     unwatchGlobalActivity(): void
